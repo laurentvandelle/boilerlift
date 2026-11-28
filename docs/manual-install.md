@@ -23,7 +23,7 @@ This installs the `lift` command (`boilerlift` is an alias). It is optional: in 
    npm install
    ```
 
-   It creates the folder, which must be new or empty, with `boilerlift.config.ts` and one target, `dev`, an example workflow `workflows/hello.workflow.ts`, `.env.example` and the Agent kit. To start without `lift init`, see [Without `lift init`](#without-lift-init).
+   It creates the folder, which must be new or empty, with `boilerlift.config.ts` and one target, `prod`, an example workflow `workflows/hello.workflow.ts`, `.env.example` and the Agent kit. To start without `lift init`, see [Without `lift init`](#without-lift-init).
 
 2. Copy `.env.example` to `.env` (git-ignored), then set `N8N_URL` and `N8N_API_KEY` (n8n → Settings → n8n API):
 

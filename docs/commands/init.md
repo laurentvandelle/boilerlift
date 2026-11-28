@@ -21,7 +21,7 @@ The project is the [Project template](https://github.com/laurentvandelle/boilerl
 
 | File | What it is |
 | --- | --- |
-| `boilerlift.config.ts` | One target, `dev`: `url` from `N8N_URL`, `apiKey` from `N8N_API_KEY`, workflows in `./workflows` (see [Configure your targets](../configuration.md)) |
+| `boilerlift.config.ts` | One target, `prod`: `url` from `N8N_URL`, `apiKey` from `N8N_API_KEY`, workflows in `./workflows` (see [Configure your targets](../configuration.md)) |
 | `workflows/hello.workflow.ts` | An example workflow: a manual trigger, then a Code node, with no credentials |
 | `code/hello.ts`, `code/hello.test.ts` | The JavaScript of that Code node, as a function the workflow inlines with `toString()`, and its Vitest test |
 | `package.json` | `"type": "module"`, the `#code/*` import, `boilerlift`, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds`, `clean` and `n8n` |
@@ -42,7 +42,7 @@ It also writes the Agent kit, for AI agents:
 | `workflows/AGENTS.md`, `code/AGENTS.md` | The rules of each folder |
 | `ARCHITECTURE.md`, `GLOSSARY.md` | The layout of the project, and the words of n8n and Boilerlift |
 | `docs/` | How to write the instruction files, the tests and an architecture decision |
-| `.claude/skills/BOILERLIFT:ship/` | The entry skill: `/BOILERLIFT:ship <what the workflow should do>` interviews the user (trigger, inputs, services and credentials, expected result), shows a mermaid diagram of the nodes and a short summary, and on the user's "Shared understanding" writes the files, runs `npm run verify` and `lift deploy -t dev --dry-run`, deploys a draft on `dev` and gives the QA scenarios. It publishes only on a separate yes |
+| `.claude/skills/BOILERLIFT:ship/` | The entry skill: `/BOILERLIFT:ship <what the workflow should do>` interviews the user (trigger, inputs, services and credentials, expected result), shows a mermaid diagram of the nodes and a short summary, and on the user's "Shared understanding" writes the files, runs `npm run verify` and `lift deploy -t prod --dry-run`, deploys a draft on `prod` and gives the QA scenarios. It publishes only on a separate yes |
 | `.claude/skills/BOILERLIFT:interviewing/` | An interview on any topic, in rounds of multiple-choice questions, until shared understanding |
 | `.claude/skills/BOILERLIFT:plan/` | The summary of the workflow, in a strict template, shown in the chat only |
 | `.claude/skills/BOILERLIFT:qa/` | The QA scenarios to run in n8n on the deployed draft |
