@@ -11,7 +11,7 @@ The person may have no technical background. Speak plainly, explain each step in
 - **Never read `.env`**, and never print, `cat`, `grep` or otherwise show its content. Check the connection with `npx lift ping --json` instead: it never prints the key.
 - **Warn the person not to paste the key in the chat.** If they paste it anyway, do not repeat it, do not write it anywhere, and tell them to regenerate it in n8n.
 - **Never write a secret to a file shared through Git.** The key goes in `.env` only. `lift init` writes a `.gitignore` that keeps `.env` out of Git.
-- **Publish nothing.** This session stops at a draft on the `dev` target. Do not run `lift publish`, and do not deploy to any target other than `dev`.
+- **Publish nothing.** This session stops at a draft on the `prod` target. Do not run `lift publish`, and do not deploy to any target other than `prod`.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
 
 ## Before you start: find where to resume
@@ -24,7 +24,7 @@ The person may have started before. Run these checks in order, and stop at the f
 | 2. Git | `git --version` prints a version |
 | 3. Project folder | the project folder holds `boilerlift.config.ts` (ask for the folder name if you do not know it) and `node_modules/` |
 | 4. Connection | `.env` exists in the project folder (check with `test -f .env`, never by reading it), and `npx lift ping --json` exits 0 |
-| 5. Example deployed | `npx lift status -t dev --json` gives `hello` a state other than `missing` |
+| 5. Example deployed | `npx lift status -t prod --json` gives `hello` a state other than `missing` |
 
 Tell the person where they resume, in one sentence, for example "Node.js and your project are ready: we resume at the connection to n8n." Then go on from that step. When every check passes, go to step 6.
 
@@ -99,7 +99,7 @@ Explain that the project already holds an example workflow, `workflows/hello.wor
 Run:
 
 ```sh
-npx lift deploy -t dev
+npx lift deploy -t prod
 ```
 
 It creates the workflow `hello`, shown as **Hello from Boilerlift** in n8n. If it fails, read the message and its next step, explain it, fix the cause with the person, and run it again.
@@ -120,6 +120,6 @@ Congratulate them: Boilerlift is set up. Then explain how to create their own wo
 - **In Claude Code**: type `/BOILERLIFT:ship <what the workflow should do>`, for example `/BOILERLIFT:ship every Monday, send me a summary of new rows in my Google Sheet`.
 - **With another AI agent**: ask it to follow `.claude/skills/BOILERLIFT:ship/SKILL.md` for that workflow.
 
-It asks them about the workflow, builds it, checks it, deploys it as a draft on `dev` and gives them the tests to run in n8n.
+It asks them about the workflow, builds it, checks it, deploys it as a draft on `prod` and gives them the tests to run in n8n.
 
 Do not start a workflow in this session. Stop here.
