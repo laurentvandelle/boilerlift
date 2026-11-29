@@ -13,7 +13,7 @@ lift init my-app --json   # the result as JSON, for scripts and AI agents
 
 `lift init` needs [git](https://git-scm.com/downloads) on the PATH and a network connection: it fetches the Project template with `git clone --depth 1` of the tag `vX.Y.Z` of [boilerlift-template](https://github.com/laurentvandelle/boilerlift-template), where `X.Y.Z` is the version of `lift` that runs. The clone goes into a temp folder, which is removed afterwards.
 
-The folder must be new, empty, or hold only `.git`: init never writes into a folder that holds anything else. To bring an existing project to a new version of Boilerlift, see the [migration guide](../migration.md).
+The folder must be new, empty, or hold only `.git`: init never writes into a folder that holds anything else. To bring an existing project to a new version of Boilerlift, see the [upgrade guide](../upgrade.md).
 
 ## What it writes
 
@@ -76,7 +76,7 @@ The project is not ready yet. Run these commands, in order, to finish the setup:
 | Situation | Exit | What is written |
 | --- | --- | --- |
 | No folder given, or two | 1 | Nothing |
-| The folder is a file, or holds anything but `.git` | 1 | Nothing. The message names the folder and links the [migration guide](../migration.md) |
+| The folder is a file, or holds anything but `.git` | 1 | Nothing. The message names the folder and links the [upgrade guide](../upgrade.md) |
 | git is not installed, or not on the PATH | 13 | Nothing. The message names the template URL and links the git download page |
 | boilerlift-template has no tag for this version (a local or unreleased build) | 13 | Nothing. The message names the missing tag. There is no fallback to `main` |
 | The network is down, or the repository cannot be reached | 13 | Nothing. The message gives git's own reason |

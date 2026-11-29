@@ -93,7 +93,7 @@ describe('initCommand', () => {
         stderr: [
           'Cannot create a project in my-app: the folder is not empty.',
           '  → Name a new or empty folder, for example lift init my-workflows.',
-          '  → To bring an existing project to a new version, see https://github.com/laurentvandelle/boilerlift/blob/main/docs/migration.md',
+          '  → To bring an existing project to a new version, see https://github.com/laurentvandelle/boilerlift/blob/main/docs/upgrade.md',
           '',
         ].join('\n'),
       },
@@ -102,12 +102,12 @@ describe('initCommand', () => {
     ]);
   });
 
-  test('Should exit 1 and write nothing, linking the migration guide, when the folder given is an existing file', async () => {
+  test('Should exit 1 and write nothing, linking the upgrade guide, when the folder given is an existing file', async () => {
     const folder = fakeProjectFolder({ template: TEMPLATE, contents: { kind: 'file' } });
 
     const result = await initCommand.run({ positionals: ['notes.txt'], values: {} }, fakeContext(folder.context));
 
-    expect([result.exitCode, result.stderr.split('\n')[0], result.stderr.includes('docs/migration.md'), folder.writes]).toEqual([
+    expect([result.exitCode, result.stderr.split('\n')[0], result.stderr.includes('docs/upgrade.md'), folder.writes]).toEqual([
       1,
       'Cannot create a project in notes.txt: it is a file, not a folder.',
       true,

@@ -11,7 +11,7 @@ Each release adds its section below this line, newest first, as `## [X.Y.Z] - YY
 ### Added
 
 - New projects get a TypeScript ESLint config, `eslint.config.mts`, that `npm run verify` type-checks.
-- A [migration guide](https://github.com/laurentvandelle/boilerlift/blob/main/docs/migration.md) explains how to move an existing project to the Project template of a new version.
+- A [upgrade guide](https://github.com/laurentvandelle/boilerlift/blob/main/docs/upgrade.md) explains how to move an existing project to the Project template of a new version.
 
 ### Changed
 
