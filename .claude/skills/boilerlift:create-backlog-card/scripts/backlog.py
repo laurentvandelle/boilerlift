@@ -4,13 +4,12 @@
 Subcommands:
   context                          check gh auth, print the project's Card type and Status options
   read   --issue N                 print an issue and its Type/Status in the project
-  create --type T --label L --title X --body-file F [--parent N] [--dry-run]
-                                   create the issue with label L, add it to the project, Card type=T, Status=Ready;
+  create --type T --title X --body-file F [--parent N] [--dry-run]
+                                   create the issue, add it to the project, Card type=T, Status=Ready;
                                    with --parent, attach it as a sub-issue of issue N
-  update --issue N --type T --label L --title X --body-file F [--dry-run]
+  update --issue N --type T --title X --body-file F [--dry-run]
                                    rewrite an existing card in place, add it to the project if missing,
-                                   Card type=T, Status=Ready only when Status is empty or Backlog;
-                                   swaps any other type label (bug, documentation, enhancement) for L, keeps the rest
+                                   Card type=T, Status=Ready only when Status is empty or Backlog
   link   --parent N --issue M [--dry-run]
                                    attach issue M as a sub-issue of issue N (finishes a create that failed there)
   block  --issue M --blocked-by N[,K] [--dry-run]
@@ -26,14 +25,13 @@ Subcommands:
   setup-type-field [--dry-run]     create the single-select field "Card type" (run only after the user agrees)
 
 --issue, --parent, --cards, --blocked-by and --duplicate-of take a number, #N, or an issue URL of the repository.
---label is the issue's native type label: bug, documentation or enhancement.
-
-Labels are applied only when they exist in the repository: a missing one is skipped, the write still
-happens, and the JSON of create, update and close carries "warnings" (for example "label documentation missing").
+A card's kind is its Card type field, never a label: create and update leave labels alone.
+close adds its label only when it exists in the repository: a missing one is skipped, the issue is
+still closed, and the JSON carries "warnings" (for example "label wontfix missing").
 
 Examples:
   backlog.py context
-  backlog.py create --type story --label enhancement --title "Add lift diff command" --body-file /tmp/card1.md
+  backlog.py create --type story --title "Add lift diff command" --body-file /tmp/card1.md
 
 stdout: one JSON object.  stderr: a single "error:" line on failure.
 """
@@ -57,8 +55,7 @@ BACKLOG = "Backlog"
 # GitHub reserves the field name "Type" (issue types), so the project field is "Card type"
 TYPE_FIELD = "Card type"
 CLOSE_REASONS = ["not planned", "duplicate"]
-# native GitHub labels: one type label per card, one close label per issue closed with no card
-TYPE_LABELS = ["bug", "documentation", "enhancement"]
+# native GitHub label added to an issue closed with no card
 CLOSE_LABELS = {"not planned": "wontfix", "duplicate": "duplicate"}
 # the board's "Item added to project" rule sets Backlog asynchronously, so a fresh card is checked again
 SETTLE_TRIES, SETTLE_DELAY = 3, 3.0
@@ -154,13 +151,6 @@ def triage_comment(cards: list[int]) -> str:
     noun = "card" if len(cards) == 1 else "cards"
     return (f"Triaged into backlog {noun}:\n\n{lines}\n\n"
             "This issue closes on its own once every card above is closed.")
-
-
-def label_diff(current: list[str], wanted: str) -> tuple[list[str], list[str]]:
-    """(to add, to remove) so the issue ends with `wanted` as its only type label, other labels untouched."""
-    remove = [l for l in current if l in TYPE_LABELS and l != wanted]
-    add = [] if wanted in current else [wanted]
-    return add, remove
 
 
 def close_label(reason: str) -> str:
@@ -263,14 +253,10 @@ def cmd_create(a) -> dict:
     same = [d for d in dupes if d["title"].strip().lower() == a.title.strip().lower()]
     if same:
         raise Fail(5, f"open issue already titled this way: {same[0]['url']}")
-    labels, warnings = present_labels([a.label], repo_labels())
     if a.dry_run:
-        return {"dry_run": True, "would_create": {"title": a.title, "type": a.type, "labels": labels, "status": READY,
-                                                  "parent": parent, "body_chars": len(body)}, "warnings": warnings}
-    args = ["issue", "create", "--repo", REPO, "--title", a.title, "--body-file", a.body_file]
-    for l in labels:
-        args += ["--label", l]
-    url = gh(*args, parse=False).strip().splitlines()[-1]
+        return {"dry_run": True, "would_create": {"title": a.title, "type": a.type, "status": READY,
+                                                  "parent": parent, "body_chars": len(body)}}
+    url = gh("issue", "create", "--repo", REPO, "--title", a.title, "--body-file", a.body_file, parse=False).strip().splitlines()[-1]
     num = int(url.rsplit("/", 1)[-1])
     try:
         item = add_to_project(url)
@@ -286,7 +272,7 @@ def cmd_create(a) -> dict:
             attach(parent, num)
         except Fail as e:
             raise Fail(e.code, f"issue created at {url} but not attached to #{parent} ({e}) -- rerun with: link --parent {parent} --issue {num}")
-    return {"created": url, "type": a.type, "labels": labels, "status": READY, "parent": parent, "warnings": warnings}
+    return {"created": url, "type": a.type, "status": READY, "parent": parent}
 
 
 def cmd_update(a) -> dict:
@@ -298,24 +284,16 @@ def cmd_update(a) -> dict:
     status = (issue["project_item"] or {}).get("status")
     if status and status.lower() == BACKLOG.lower():
         status = None  # a card in Backlog has now passed the Definition of Ready: it moves to Ready
-    add, remove = label_diff(issue["labels"], a.label)
-    add, warnings = present_labels(add, repo_labels())
-    labels = [l for l in issue["labels"] if l not in remove] + add
     if a.dry_run:
         return {"dry_run": True, "would_update": issue["url"], "title": a.title, "type": a.type,
-                "status": status or READY, "add_labels": add, "remove_labels": remove, "warnings": warnings}
-    args = ["issue", "edit", str(num), "--repo", REPO, "--title", a.title, "--body-file", a.body_file]
-    for l in add:
-        args += ["--add-label", l]
-    for l in remove:
-        args += ["--remove-label", l]
-    gh(*args, parse=False)
+                "status": status or READY}
+    gh("issue", "edit", str(num), "--repo", REPO, "--title", a.title, "--body-file", a.body_file, parse=False)
     item = add_to_project(issue["url"])
     set_field(p, item, p["type"], a.type)
     if not status:
         set_field(p, item, p["status"], READY)
         status = READY
-    return {"updated": issue["url"], "type": a.type, "status": status, "labels": labels, "warnings": warnings}
+    return {"updated": issue["url"], "type": a.type, "status": status}
 
 
 def cmd_link(a) -> dict:
@@ -433,7 +411,6 @@ def main() -> int:
         else:
             s.add_argument("--parent")
         s.add_argument("--type", required=True, choices=TYPES)
-        s.add_argument("--label", required=True, choices=TYPE_LABELS)
         s.add_argument("--title", required=True)
         s.add_argument("--body-file", required=True)
         s.add_argument("--dry-run", action="store_true")

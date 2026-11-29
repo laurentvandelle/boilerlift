@@ -20,7 +20,7 @@ Rules for the whole run:
 - **The split approval is the only go-ahead.** Nothing is created or edited on GitHub before the user explicitly approves the split, because issues are visible to others. After that, create the cards without asking again, then offer adjustments.
 - **`scripts/backlog.py` owns every GitHub call.** On a non-zero exit, report its `error:` line and stop: hand-written `gh` calls skip its duplicate and field checks.
 - **An untriaged issue is never edited.** Its author's words are the record of what they asked: its cards are new sub-issues. Only an issue that is already a card is rewritten in place.
-- **A card carries only its body, its title, one type label, `Card type`, `Status` and its "blocked by" links.** The type label is a native GitHub label, so the issue list filters by kind of work: `bug` for a bug card, `documentation` for a docs-only card (it changes only user docs: README, `docs/`, `GLOSSARY.md`, ADRs or CHANGELOG), `enhancement` for every other card, investigations and cards that change agent instruction files (`AGENTS.md`, `SKILL.md`) included. Estimates, assignees and links to other tools are decided when someone picks the card up, not at creation.
+- **A card carries only its body, its title, `Card type`, `Status` and its "blocked by" links.** Its kind of work is its `Card type`, not a label: `create` and `update` add or remove no label. Native type labels (`bug`, `documentation`, `enhancement`) belong to the untriaged issues from `/boilerlift:inbox`. Estimates, assignees and links to other tools are decided when someone picks the card up, not at creation.
 - **Facts come from the user or the code.** A coding agent takes every line of a card as true, so an unknown value stays `unknown` (rules in [card-templates.md](card-templates.md)), and any other gap becomes a question.
 - **With no one to answer** (an unattended run), go through step 4 and stop: write the drafted split and cards to the scratch folder, report their paths and the open questions, and create nothing, because a card built on guesses costs more than a late one.
 
@@ -113,11 +113,11 @@ On a `FAIL` caused by missing information, go back to step 4 with a targeted rou
 ### 8. Create the cards and report
 
 For each card, in split order:
-- input was an untriaged issue: `backlog.py create --parent N --type "[type]" --label [label] --title "[title]" --body-file [file]`
-- input was free text: `backlog.py create --type "[type]" --label [label] --title "[title]" --body-file [file]`
-- the existing card itself: `backlog.py update --issue N --type "[type]" --label [label] --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`; swaps any other of `bug`, `documentation` and `enhancement` for `[label]` and keeps every other label)
+- input was an untriaged issue: `backlog.py create --parent N --type "[type]" --title "[title]" --body-file [file]`
+- input was free text: `backlog.py create --type "[type]" --title "[title]" --body-file [file]`
+- the existing card itself: `backlog.py update --issue N --type "[type]" --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`, leaves its labels as they are)
 
-`[label]` is the card's type label (see the rules above). The parent issue's labels are never changed.
+The parent issue's labels are never changed.
 
 Once every card of an untriaged issue exists, run `backlog.py triage --issue N --cards [numbers, comma-separated]`: it comments the cards on the parent and archives the parent's board item, so the board shows only cards. Skip it when no card was created.
 
@@ -125,11 +125,11 @@ Once every card exists, link the dependencies: for each card whose **Depends on*
 
 An approved `No card` row: write the one-line reason to a scratch file and run `backlog.py close --issue N --reason "not planned" --comment-file [file]`, or `--reason duplicate --duplicate-of M` for a duplicate. It adds `wontfix` (not planned) or `duplicate` before closing, and keeps the issue's other labels.
 
-`create`, `update` and `close` apply a label only when it exists in the repository. A missing one does not stop the write: the JSON's `warnings` names it (`label documentation missing`); print each warning in your reply.
+`close` applies its label only when it exists in the repository. A missing one does not stop the close: the JSON's `warnings` names it (`label wontfix missing`); print each warning in your reply.
 
 An exit 6 after the issue was created names its URL and the command that finishes it (`update --issue M`, then `link --parent N --issue M` when the sub-issue link failed): run that, never a second `create`. Exit 5 means an open issue already has that title: show its URL and ask whether to rewrite that one instead or rename the card. Stop and wait.
 
-Then report, per card: the issue link and title, the type and label, the issues it is blocked by, and any `-> owner:` question left, plus the parent's link when there is one. Ask whether to adjust anything now that the cards exist.
+Then report, per card: the issue link and title, the type, the issues it is blocked by, and any `-> owner:` question left, plus the parent's link when there is one. Ask whether to adjust anything now that the cards exist.
 
 ## Gotchas
 

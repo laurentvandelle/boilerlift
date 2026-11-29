@@ -97,28 +97,6 @@ class TriageCommentTest(unittest.TestCase):
         self.assertIn("backlog card:", comment)
 
 
-class LabelDiffTest(unittest.TestCase):
-    def test_should_add_the_label_when_the_issue_has_no_type_label(self):
-        add, remove = backlog.label_diff(["good first issue"], "enhancement")
-
-        self.assertEqual((add, remove), (["enhancement"], []))
-
-    def test_should_swap_the_type_label_and_keep_the_rest_when_the_card_becomes_a_bug(self):
-        add, remove = backlog.label_diff(["enhancement", "good first issue"], "bug")
-
-        self.assertEqual((add, remove), (["bug"], ["enhancement"]))
-
-    def test_should_change_nothing_when_the_issue_already_has_only_that_type_label(self):
-        add, remove = backlog.label_diff(["bug", "help wanted"], "bug")
-
-        self.assertEqual((add, remove), ([], []))
-
-    def test_should_remove_every_other_type_label_when_the_issue_has_several(self):
-        add, remove = backlog.label_diff(["bug", "documentation", "enhancement"], "documentation")
-
-        self.assertEqual((add, remove), ([], ["bug", "enhancement"]))
-
-
 class CloseLabelTest(unittest.TestCase):
     def test_should_pick_duplicate_when_the_reason_is_duplicate(self):
         label = backlog.close_label("duplicate")
