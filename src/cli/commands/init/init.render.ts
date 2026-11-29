@@ -7,7 +7,7 @@ import { EXIT_INIT_WRITE_FAILED, EXIT_OK, EXIT_USAGE, ExitCode, FailureExitCode,
 export const NEXT_STEPS_HEADING = 'The project is not ready yet. Run these commands, in order, to finish the setup:';
 
 /** The guide for a project that already exists: create a new one with init, then move its files into it. */
-export const MIGRATION_GUIDE_URL = 'https://github.com/laurentvandelle/boilerlift/blob/main/docs/migration.md';
+export const UPGRADE_GUIDE_URL = 'https://github.com/laurentvandelle/boilerlift/blob/main/docs/upgrade.md';
 
 const GIT_INSTALL_URL = 'https://git-scm.com/downloads';
 
@@ -48,7 +48,7 @@ export function renderFolderNotEmpty(folder: string, format: { json: boolean }):
 }
 
 function existingProjectHints(): string[] {
-  return [NAME_A_FOLDER, `To bring an existing project to a new version, see ${MIGRATION_GUIDE_URL}`];
+  return [NAME_A_FOLDER, `To bring an existing project to a new version, see ${UPGRADE_GUIDE_URL}`];
 }
 
 function renderWritten(files: InitFile[], folder: InitFolder, format: { json: boolean }): CliResult {

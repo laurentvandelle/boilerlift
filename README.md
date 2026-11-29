@@ -24,7 +24,7 @@ Read https://raw.githubusercontent.com/laurentvandelle/boilerlift/main/docs/get-
 and follow it to set up Boilerlift with me, one step at a time.
 ```
 
-Paste it into your AI agent (Claude Code, Cursor, Codex…). It checks Node.js and Git, creates your project, connects it to your n8n instance and deploys an example workflow as a draft, asking you one question at a time.
+Paste it into your AI agent (Claude Code, Cursor, Codex…). It sets up your project and connects it to your n8n instance, then teaches you Boilerlift step by step on an example workflow, one question at a time. If you already have workflows in n8n, it can bring the ones you pick into your project.
 
 Developer, or no AI agent? See the [manual install](https://github.com/laurentvandelle/boilerlift/blob/main/docs/manual-install.md).
 
