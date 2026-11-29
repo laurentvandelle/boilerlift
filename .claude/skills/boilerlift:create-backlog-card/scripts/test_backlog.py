@@ -97,5 +97,34 @@ class TriageCommentTest(unittest.TestCase):
         self.assertIn("backlog card:", comment)
 
 
+class CloseLabelTest(unittest.TestCase):
+    def test_should_pick_duplicate_when_the_reason_is_duplicate(self):
+        label = backlog.close_label("duplicate")
+
+        self.assertEqual(label, "duplicate")
+
+    def test_should_pick_wontfix_when_the_reason_is_not_planned(self):
+        label = backlog.close_label("not planned")
+
+        self.assertEqual(label, "wontfix")
+
+
+class PresentLabelsTest(unittest.TestCase):
+    def test_should_keep_the_label_when_it_exists_in_the_repository(self):
+        labels, warnings = backlog.present_labels(["wontfix"], ["duplicate", "wontfix"])
+
+        self.assertEqual((labels, warnings), (["wontfix"], []))
+
+    def test_should_drop_the_label_and_warn_when_it_is_missing_from_the_repository(self):
+        labels, warnings = backlog.present_labels(["documentation"], ["bug", "enhancement"])
+
+        self.assertEqual((labels, warnings), ([], ["label documentation missing"]))
+
+    def test_should_warn_nothing_when_no_label_is_wanted(self):
+        labels, warnings = backlog.present_labels([], ["bug"])
+
+        self.assertEqual((labels, warnings), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()

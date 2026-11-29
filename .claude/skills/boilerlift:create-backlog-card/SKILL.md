@@ -20,7 +20,7 @@ Rules for the whole run:
 - **The split approval is the only go-ahead.** Nothing is created or edited on GitHub before the user explicitly approves the split, because issues are visible to others. After that, create the cards without asking again, then offer adjustments.
 - **`scripts/backlog.py` owns every GitHub call.** On a non-zero exit, report its `error:` line and stop: hand-written `gh` calls skip its duplicate and field checks.
 - **An untriaged issue is never edited.** Its author's words are the record of what they asked: its cards are new sub-issues. Only an issue that is already a card is rewritten in place.
-- **A card carries only its body, its title, `Card type`, `Status` and its "blocked by" links.** Estimates, assignees and links to other tools are decided when someone picks the card up, not at creation.
+- **A card carries only its body, its title, `Card type`, `Status` and its "blocked by" links.** Its kind of work is its `Card type`, not a label: `create` and `update` add or remove no label. Native type labels (`bug`, `documentation`, `enhancement`) belong to the untriaged issues from `/boilerlift:inbox`. Estimates, assignees and links to other tools are decided when someone picks the card up, not at creation.
 - **Facts come from the user or the code.** A coding agent takes every line of a card as true, so an unknown value stays `unknown` (rules in [card-templates.md](card-templates.md)), and any other gap becomes a question.
 - **With no one to answer** (an unattended run), go through step 4 and stop: write the drafted split and cards to the scratch folder, report their paths and the open questions, and create nothing, because a card built on guesses costs more than a late one.
 
@@ -115,13 +115,17 @@ On a `FAIL` caused by missing information, go back to step 4 with a targeted rou
 For each card, in split order:
 - input was an untriaged issue: `backlog.py create --parent N --type "[type]" --title "[title]" --body-file [file]`
 - input was free text: `backlog.py create --type "[type]" --title "[title]" --body-file [file]`
-- the existing card itself: `backlog.py update --issue N --type "[type]" --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`)
+- the existing card itself: `backlog.py update --issue N --type "[type]" --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`, leaves its labels as they are)
+
+The parent issue's labels are never changed.
 
 Once every card of an untriaged issue exists, run `backlog.py triage --issue N --cards [numbers, comma-separated]`: it comments the cards on the parent and archives the parent's board item, so the board shows only cards. Skip it when no card was created.
 
 Once every card exists, link the dependencies: for each card whose **Depends on** is not `none`, run `backlog.py block --issue [card] --blocked-by [numbers, comma-separated]`, with split rows turned into the issue numbers just created. One direction is enough: GitHub shows the blocking side on the other issue. A dependency on a card that waits (failed the Definition of Ready) is not linked; report it instead. A link that fails leaves the cards as they are: report its `rerun with:` command, never recreate a card.
 
-An approved `No card` row: write the one-line reason to a scratch file and run `backlog.py close --issue N --reason "not planned" --comment-file [file]`, or `--reason duplicate --duplicate-of M` for a duplicate.
+An approved `No card` row: write the one-line reason to a scratch file and run `backlog.py close --issue N --reason "not planned" --comment-file [file]`, or `--reason duplicate --duplicate-of M` for a duplicate. It adds `wontfix` (not planned) or `duplicate` before closing, and keeps the issue's other labels.
+
+`close` applies its label only when it exists in the repository. A missing one does not stop the close: the JSON's `warnings` names it (`label wontfix missing`); print each warning in your reply.
 
 An exit 6 after the issue was created names its URL and the command that finishes it (`update --issue M`, then `link --parent N --issue M` when the sub-issue link failed): run that, never a second `create`. Exit 5 means an open issue already has that title: show its URL and ask whether to rewrite that one instead or rename the card. Stop and wait.
 

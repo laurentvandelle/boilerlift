@@ -18,12 +18,16 @@ Subcommands:
   triage --issue N --cards 35,36 [--dry-run]
                                    comment the cards on parent issue N, then archive its board item
   close  --issue N --reason "not planned"|duplicate [--duplicate-of M] --comment-file F [--dry-run]
-                                   close an issue that gets no card, with a one-line reason
+                                   close an issue that gets no card, with a one-line reason; first adds the
+                                   label duplicate (reason duplicate) or wontfix (reason not planned)
   status --issue N --status S [--only-from A,B] [--dry-run]
                                    set the card's Status; skipped when the current Status is not in --only-from
   setup-type-field [--dry-run]     create the single-select field "Card type" (run only after the user agrees)
 
 --issue, --parent, --cards, --blocked-by and --duplicate-of take a number, #N, or an issue URL of the repository.
+A card's kind is its Card type field, never a label: create and update leave labels alone.
+close adds its label only when it exists in the repository: a missing one is skipped, the issue is
+still closed, and the JSON carries "warnings" (for example "label wontfix missing").
 
 Examples:
   backlog.py context
@@ -51,6 +55,8 @@ BACKLOG = "Backlog"
 # GitHub reserves the field name "Type" (issue types), so the project field is "Card type"
 TYPE_FIELD = "Card type"
 CLOSE_REASONS = ["not planned", "duplicate"]
+# native GitHub label added to an issue closed with no card
+CLOSE_LABELS = {"not planned": "wontfix", "duplicate": "duplicate"}
 # the board's "Item added to project" rule sets Backlog asynchronously, so a fresh card is checked again
 SETTLE_TRIES, SETTLE_DELAY = 3, 3.0
 
@@ -145,6 +151,21 @@ def triage_comment(cards: list[int]) -> str:
     noun = "card" if len(cards) == 1 else "cards"
     return (f"Triaged into backlog {noun}:\n\n{lines}\n\n"
             "This issue closes on its own once every card above is closed.")
+
+
+def close_label(reason: str) -> str:
+    return CLOSE_LABELS[reason]
+
+
+def present_labels(wanted: list[str], existing: list[str]) -> tuple[list[str], list[str]]:
+    """(labels that exist in the repository, one warning per label that does not)."""
+    have = {l.lower() for l in existing}
+    keep = [l for l in wanted if l.lower() in have]
+    return keep, [f"label {l} missing" for l in wanted if l.lower() not in have]
+
+
+def repo_labels() -> list[str]:
+    return [l["name"] for l in gh("label", "list", "--repo", REPO, "--json", "name", "--limit", "200")]
 
 
 ITEM_QUERY = """
@@ -337,12 +358,16 @@ def cmd_close(a) -> dict:
     issue = read_issue(num)
     if issue["state"] != "OPEN":
         raise Fail(4, f"issue #{num} is already closed")
+    add, warnings = present_labels([close_label(a.reason)], repo_labels())
     if a.dry_run:
-        return {"dry_run": True, "would_close": issue["url"], "reason": a.reason, "duplicate_of": dup, "comment": comment}
+        return {"dry_run": True, "would_close": issue["url"], "reason": a.reason, "duplicate_of": dup,
+                "add_labels": add, "comment": comment, "warnings": warnings}
+    for l in add:
+        gh("issue", "edit", str(num), "--repo", REPO, "--add-label", l, parse=False)
     args = ["issue", "close", str(num), "--repo", REPO, "--comment", comment]
     args += ["--duplicate-of", str(dup)] if dup else ["--reason", a.reason]
     gh(*args, parse=False)
-    return {"closed": issue["url"], "reason": a.reason, "duplicate_of": dup}
+    return {"closed": issue["url"], "reason": a.reason, "duplicate_of": dup, "labels_added": add, "warnings": warnings}
 
 
 def cmd_status(a) -> dict:
