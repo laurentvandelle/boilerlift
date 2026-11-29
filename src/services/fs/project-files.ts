@@ -227,6 +227,15 @@ export function ask(prompt: string, streams: PromptStreams): Promise<string | un
   });
 }
 
+/** `CommandContext.readStdin`: every chunk of `input` until it ends, as UTF-8 text. */
+export async function readStream(input: AsyncIterable<string | Uint8Array>): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of input) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 /** True when a file system call failed because the path does not exist (`ENOENT`). */
 function isMissingFile(error: unknown): boolean {
   return isRecord(error) && error.code === 'ENOENT';

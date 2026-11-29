@@ -1,6 +1,6 @@
 import { CliResult, CommandDefinition, CommandOption } from '#src/cli/cli.model';
 import { GLOBAL_OPTIONS, commandOptions } from '#src/cli/commands/help/help.options';
-import { TARGETS_HELP } from '#src/cli/targets.render';
+import { ONE_TARGET_HELP, TARGETS_HELP } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE } from '#src/cli/exit-codes';
 
 /** A help text on stdout, exit 0. */
@@ -44,10 +44,10 @@ export function renderCommandHelp(command: CommandDefinition): string {
     `Usage: ${usageLine(command)}`,
     command.summary,
     ...(command.help.description === undefined ? [] : [command.help.description]),
-    ...(command.targets ? [TARGETS_HELP] : []),
+    ...(command.targets ? [command.allTargets ? TARGETS_HELP : ONE_TARGET_HELP] : []),
     `Options:\n${table(optionRows(commandOptions(command)))}`,
     `Exit codes:\n${table(command.help.exitCodes.map(([code, meaning]): Row => [String(code), meaning]))}${
-      command.targets ? 'With --all, the exit code is the highest of the targets.\n' : ''
+      command.targets && command.allTargets ? 'With --all, the exit code is the highest of the targets.\n' : ''
     }`,
   ];
   return sections.map((section) => section.replace(/\n$/, '')).join('\n\n') + '\n';
@@ -65,7 +65,7 @@ function usageLine(command: CommandDefinition): string {
     'lift',
     command.name,
     ...(command.help.positionals === undefined ? [] : [command.help.positionals]),
-    ...(command.targets ? ['[--target <name> | --all]'] : []),
+    ...(command.targets ? [command.allTargets ? '[--target <name> | --all]' : '[--target <name>]'] : []),
     ...options,
   ].join(' ');
 }

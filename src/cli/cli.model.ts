@@ -12,7 +12,8 @@ import {
   TemplateFetchError,
   TemplateFile,
 } from '#src/core/config/config.model';
-import { ConnectedTarget } from '#src/core/n8n/n8n.model';
+import { ConnectionConfig } from '#src/core/config/config.model';
+import { ConnectedTarget, N8nApi } from '#src/core/n8n/n8n.model';
 
 export type {
   BoilerliftConfig,
@@ -110,6 +111,11 @@ export interface SelectedTargets {
  */
 export interface NeedSources extends CommandContext {
   targets: SelectedTargets;
+  /**
+   * Builds the `N8nApi` of a target's instance on `ctx.fetch`, for an API call of any method and path (`lift api`).
+   * Every other command reaches n8n through the `N8nClient` of its targets.
+   */
+  n8nApi: (connection: ConnectionConfig, options: { timeoutMs: number }) => N8nApi;
 }
 
 export type NeedName = keyof NeedSources;
@@ -158,6 +164,11 @@ export interface CommandSpec<
    * config error (as JSON too when a `json` format option is given).
    */
   needs: readonly Needs[];
+  /**
+   * `false` for a command that needs `'targets'` but runs on one target only: it takes `--target`, not `--all`, and
+   * its help leaves `--all` out. Leave it out otherwise.
+   */
+  allTargets?: false;
   /** The work every mode shares. An `err` is a render that ends the command early: no handler runs. */
   prepare?: (input: TypedCommandInput<Options>, deps: Deps<Needs>) => Promise<Result<Prepared, CliResult>>;
   /** One handler per mode option, by its name: it runs instead of `default` when its flag is given. `{}` without one. */
@@ -236,6 +247,11 @@ export interface CommandContext {
    */
   createFile(path: string, text: string): Promise<FileCreation>;
   /**
+   * Reads the whole of stdin, until it closes, as UTF-8 text. A command that reads a body from stdin (`lift api … -`)
+   * checks `isInteractive` first: from a terminal, it would wait for a person to type it.
+   */
+  readStdin(): Promise<string>;
+  /**
    * True when stdin is a terminal, so a person can answer a question. A command that must not ask a script or an agent
    * (clean, before it archives) checks it before `ask`.
    */
@@ -254,8 +270,10 @@ export interface CommandDefinition {
   summary: string;
   help: CommandHelp;
   allowPositionals: boolean;
-  /** True when the command needs `'targets'`: it then takes `--target` and `--all`. */
+  /** True when the command needs `'targets'`: it then takes `--target`, and `--all` unless `allTargets` is false. */
   targets: boolean;
+  /** False for a command that runs on one target only: it takes `--target` but not `--all`. */
+  allTargets: boolean;
   options: Readonly<Record<string, CommandOption>>;
   /** The names of the mode options: dispatch rejects more than one at a time. */
   modes: readonly string[];

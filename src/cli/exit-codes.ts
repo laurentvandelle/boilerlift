@@ -1,3 +1,4 @@
+import { ApiCallOutcome } from '#src/core/api/api-call.model';
 import { CheckFailure, ConnectionReport } from '#src/core/connection/connection.model';
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { DeployErrorKind, RunEnd } from '#src/core/deliver/deploy.model';
@@ -58,6 +59,9 @@ export const EXIT_INIT_WRITE_FAILED = 12;
 /** init could not get the Project template of its version (git missing, network, no such tag): nothing was written. */
 export const EXIT_TEMPLATE_UNAVAILABLE = 13;
 
+/** lift api got an error status other than 401 from the instance: n8n's body is on stdout. */
+export const EXIT_API_CALL_FAILED = 14;
+
 /** Every exit code a command can return. EXIT_UNEXPECTED is EXIT_USAGE's code, so the union lists it once. */
 export type ExitCode =
   | typeof EXIT_OK
@@ -73,7 +77,8 @@ export type ExitCode =
   | typeof EXIT_CREDENTIALS_WRITE_FAILED
   | typeof EXIT_CONFIRMATION_NEEDED
   | typeof EXIT_INIT_WRITE_FAILED
-  | typeof EXIT_TEMPLATE_UNAVAILABLE;
+  | typeof EXIT_TEMPLATE_UNAVAILABLE
+  | typeof EXIT_API_CALL_FAILED;
 
 /** The exit code of a failure: any code but EXIT_OK. */
 export type FailureExitCode = Exclude<ExitCode, typeof EXIT_OK>;
@@ -205,5 +210,19 @@ export function templateFetchExitCode(error: TemplateFetchError): typeof EXIT_TE
   case 'tag-not-found':
   case 'fetch-failed':
     return EXIT_TEMPLATE_UNAVAILABLE;
+  }
+}
+
+/** The exit code of an API call: 0 for a success status, 4 for a rejected API key (401), 14 for another error status, 3 without an answer. */
+export function apiCallExitCode(outcome: ApiCallOutcome): ExitCode {
+  switch (outcome.kind) {
+  case 'answered':
+    return EXIT_OK;
+  case 'key-rejected':
+    return EXIT_API_KEY_REJECTED;
+  case 'http-error':
+    return EXIT_API_CALL_FAILED;
+  case 'unreachable':
+    return EXIT_UNREACHABLE;
   }
 }

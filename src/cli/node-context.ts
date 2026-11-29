@@ -14,6 +14,7 @@ import {
   loadWorkflowFiles,
   readLockFile,
   readPath,
+  readStream,
   writeTextFile,
   writeTextFileInFolder,
 } from '#src/services/fs/project-files';
@@ -38,6 +39,7 @@ export function nodeContext(cwd: string): CommandContext {
     loadCredentialsFiles: (dir) => loadCredentialsFiles(cwd, dir),
     writeCredentialsFile: (path, text) => writeTextFileInFolder(resolve(cwd, path), text),
     ask: (prompt) => ask(prompt, { input: process.stdin, output: process.stderr }),
+    readStdin: () => readStream(process.stdin),
     isInteractive: process.stdin.isTTY === true,
     color: outputColor(process.env, process.stdout.isTTY === true && process.stderr.isTTY === true),
     readPath: (path) => readPath(resolve(cwd, path)),

@@ -26,6 +26,7 @@ export function fakeContext(overrides: Partial<CommandContext> = {}): CommandCon
     readLockFile: () => Promise.resolve(undefined),
     writeLockFile: () => Promise.reject(new Error('writeLockFile was called, but this test does not expect a lock file write')),
     ask: () => Promise.reject(new Error('ask was called, but this test does not expect a question')),
+    readStdin: () => Promise.reject(new Error('readStdin was called, but this test does not expect to read stdin')),
     isInteractive: false,
     color: false,
     loadCredentialsFiles: () => Promise.resolve([]),

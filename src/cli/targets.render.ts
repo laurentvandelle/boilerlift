@@ -11,14 +11,20 @@ import { CredentialError, UnresolvedCredential } from '#src/core/deliver/deploy.
 import { LockFileError } from '#src/core/lock/lock-file.model';
 import { API_PATH } from '#src/core/n8n/n8n-api';
 
-/** The help section of every command that runs on targets: where they are declared, and how one is picked. */
-export const TARGETS_HELP = `Targets (declared in ./${CONFIG_FILE}):
+const TARGETS_DECLARED = `Targets (declared in ./${CONFIG_FILE}):
   url     Root URL of the n8n instance (Boilerlift adds ${API_PATH})
   apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
           file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
-          first, and a variable already set in the environment wins.
+          first, and a variable already set in the environment wins.`;
+
+/** The help section of every command that runs on targets: where they are declared, and how one is picked. */
+export const TARGETS_HELP = `${TARGETS_DECLARED}
 With one target declared, the command runs on it. With several, name one with --target,
 or run on every one in turn with --all.`;
+
+/** The help section of a command that runs on one target only (`allTargets: false`): it has no --all. */
+export const ONE_TARGET_HELP = `${TARGETS_DECLARED}
+With one target declared, the command runs on it. With several, name one with --target.`;
 
 /** What a command that runs on targets produced for one of them: its text, its --json payload and its recap line. */
 export interface TargetRun {
@@ -133,9 +139,13 @@ export function credentialStop(target: string, error: CredentialError): { lines:
   }
 }
 
-/** Targets that cannot be used: exit 1, nothing ran. With --json, the error and the declared targets on stdout too. */
-export function renderConfigError(error: ConfigError, format: { json: boolean }): CliResult {
-  const next = error.kind === 'target-required' ? 'Name one with --target <name>, or run on every one with --all.\n' : '';
+/**
+ * Targets that cannot be used: exit 1, nothing ran. With --json, the error and the declared targets on stdout too.
+ * `all: false` is a command without --all: the fix names --target only.
+ */
+export function renderConfigError(error: ConfigError, format: { json: boolean; all?: boolean }): CliResult {
+  const fix = format.all === false ? 'Name one with --target <name>.\n' : 'Name one with --target <name>, or run on every one with --all.\n';
+  const next = error.kind === 'target-required' ? fix : '';
   const message = `${describeConfigError(error)}${next}`;
   if (!format.json) {
     return { exitCode: EXIT_USAGE, stdout: '', stderr: message };

@@ -14,10 +14,11 @@
 ## Shape
 
 - A service implements a port declared in `core/`. The port's types stay in `core/`; only what carries I/O (`fetch`, the options) lives here.
-- `http/http.ts` is the one place that calls `fetch`: `getRequest`, `postRequest`, `putRequest` and `deleteRequest` take the URL, the headers, the JSON body to send, and a `response` reader (`jsonBody(parser)` or `textBody`). They return the read body, an `http-error` with the `message` of a JSON error body, an `invalid-response` when the reader rejects the body, or `unreachable` with a reason a person can act on.
+- `http/http.ts` is the one place that calls `fetch`: `getRequest`, `postRequest`, `putRequest`, `patchRequest` and `deleteRequest` take the URL, the headers, the body to send (`body`, a value sent as JSON, or `rawBody`, a text sent as given), and a `response` reader (`jsonBody(parser)` or `textBody`). They return the read body, an `http-error` with the body as received and the `message` of a JSON error body, an `invalid-response` when the reader rejects the body, or `unreachable` with a reason a person can act on.
 - `fs/project-files.ts` holds the file adapters behind the file fields of `CommandContext` (`loadProjectConfig`, `loadWorkflowFiles`, `readLockFile`, `createFile`, `ask`…). They take absolute paths, or `cwd` where they return paths relative to it; `cli/node-context.ts` resolves the rest. They return the file shapes of `core/` (`WorkflowFile`, `CredentialsFile`, `ProjectConfigFile`, `TemplateFile`, `FileCreation`).
 - `git/project-template.ts` fetches the Project template for `CommandContext.fetchProjectTemplate`: a shallow `git clone` of the tag `v<version>` of `PROJECT_TEMPLATE_URL` into a temp folder, read without `.git/`, then removed. git runs through the `GitRunner` it is given (`gitRunner` for the real process), and a failure comes back as a `TemplateFetchError` of `core/config/`.
 - `n8n/n8n-client.ts` implements `N8nClient` by calling those methods directly, one per endpoint: the URLs, the API key header, paging, and one parser of `n8n/n8n-response.ts` per body. Add no request wrapper between the client and `http/`. Why: `docs/adr/0007-adapters-live-in-services.md`.
+- `n8n/n8n-api-client.ts` implements `N8nApi`, for `lift api`: one request of any method to `<url>/api/v1<path>` with the API key header, the body sent as given, the answer kept as text. Why a second adapter: `docs/adr/0021-api-calls-go-through-their-own-port.md`.
 
 ## Tests
 

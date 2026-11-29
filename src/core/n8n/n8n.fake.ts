@@ -3,8 +3,11 @@ import { API_PATH } from '#src/core/n8n/n8n-api';
 import { isTagId, isWorkflowId } from '#src/core/n8n/n8n-ids';
 import {
   ApiAnswer,
+  ApiCallAnswer,
+  ApiCallFailure,
   ApiFailure,
   ConnectedTarget,
+  N8nApi,
   N8nClient,
   N8nCredential,
   N8nListedWorkflow,
@@ -49,12 +52,14 @@ export interface FakeN8nOptions {
   failures?: ApiFailure[];
 }
 
-/** An in-memory n8n instance with two doors onto one store: an `N8nClient` and a `fetch`. */
+/** An in-memory n8n instance with three doors onto one store: an `N8nClient`, an `N8nApi` and a `fetch`. */
 export interface FakeN8n {
   /** The instance behind the `N8nClient` port, for core tests. */
   client: N8nClient;
   /** The same instance behind HTTP, answering like the n8n public API, for command tests (`ctx.fetch`). */
   fetch: typeof fetch;
+  /** The same instance behind the `N8nApi` port, for core tests of an API call: it goes through `fetch`. */
+  api: N8nApi;
   /** The workflows the instance holds now. */
   workflows: N8nWorkflow[];
   /** The tags the instance holds now. */
@@ -316,7 +321,25 @@ export function fakeN8n({
     }
   };
 
-  return { client, fetch: answerHttp, workflows, tags, credentials, calls, requests };
+  const api: N8nApi = {
+    request: async ({ method, path, body }): Promise<Result<ApiCallAnswer, ApiCallFailure>> => {
+      const url = new URL(`https://n8n.example.com${API_PATH}${path}`);
+      const call = `${method} ${url.pathname}`;
+      try {
+        const response = await answerHttp(url, { method, ...(body === undefined ? {} : { body }) });
+        const text = await response.text();
+        if (response.ok) {
+          return ok({ call, status: response.status, body: text });
+        }
+        const message = errorMessage(text);
+        return err({ kind: 'http-error', call, status: response.status, body: text, ...(message === undefined ? {} : { message }) });
+      } catch (error) {
+        return err({ kind: 'unreachable', call, reason: error instanceof Error ? error.message : String(error) });
+      }
+    },
+  };
+
+  return { client, fetch: answerHttp, api, workflows, tags, credentials, calls, requests };
 }
 
 function answered<T>(call: string, body: T): Result<ApiAnswer<T>, ApiFailure> {
@@ -371,6 +394,16 @@ function respondToProbe(result: Result<ProbeAnswer, ProbeFailure>): Response {
     return new Response('', { status: failure.status });
   case 'unreachable':
     throw new Error(failure.reason);
+  }
+}
+
+/** The `message` of a JSON error body, as n8n writes it. */
+function errorMessage(text: string): string | undefined {
+  try {
+    const body: unknown = JSON.parse(text);
+    return isRecord(body) && typeof body.message === 'string' ? body.message : undefined;
+  } catch {
+    return undefined;
   }
 }
 
