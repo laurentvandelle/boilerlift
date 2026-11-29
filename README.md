@@ -42,6 +42,7 @@ Developer, or no AI agent? See the [manual install](https://github.com/laurentva
 - [`lift clean`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/clean.md): archive the workflows you removed from the project, or delete them for good with `--delete`, after a confirmation
 - [`lift reset`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/reset.md): remove every workflow Boilerlift deployed on one target, after you type its name
 - [`lift creds sync`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/creds.md): write the credentials of your instance to your project, and see the ones your workflows miss
+- [`lift api`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/api.md): make one call to the n8n public API of a target, with its API key, for what no other command does
 
 `lift help` lists every command and `lift help <command>` its options; `lift version` prints the installed version.
 
