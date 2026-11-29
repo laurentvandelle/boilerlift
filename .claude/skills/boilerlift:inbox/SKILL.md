@@ -25,22 +25,23 @@ The idea: $ARGUMENTS
    - Keep commands, flags, names, code and `$` variables exactly as typed, with no backticks added around them.
 
    Write it as `-` bullet points, even a one-sentence idea (a single bullet). A single-topic idea gets flat bullets, one per point. An idea with several sub-topics gets one top-level bullet per sub-topic, its points nested under it with 2 spaces, all in this one issue.
-4. **Create the issue** in one call, with the body on stdin:
+4. **Pick the label** from the idea's wording: `bug` when it describes a malfunction (something that breaks or behaves wrongly), `documentation` when the subject is only about docs, `enhancement` otherwise. When in doubt, `enhancement`.
+5. **Create the issue** in one call, with the body on stdin:
 
    ```bash
-   ${CLAUDE_SKILL_DIR}/scripts/inbox.py --title "Show workflow diff before deploy" <<'BOILERLIFT_IDEA_EOF'
+   ${CLAUDE_SKILL_DIR}/scripts/inbox.py --title "Show workflow diff before deploy" --label enhancement <<'BOILERLIFT_IDEA_EOF'
    - lift deploy could print a diff of the changed nodes before pushing
    BOILERLIFT_IDEA_EOF
    ```
 
-   Replace the title and the bullet lines with yours. Keep the quoted `'BOILERLIFT_IDEA_EOF'` delimiter, so quotes, backticks and `$` in the idea reach GitHub unchanged.
-5. **Report** in one line: `Captured #[number]: [title] -- [url]`. Nothing else, no follow-up question.
+   Replace the title, the label and the bullet lines with yours. Keep the quoted `'BOILERLIFT_IDEA_EOF'` delimiter, so quotes, backticks and `$` in the idea reach GitHub unchanged.
+6. **Report** in one line: `Captured #[number]: [title] -- [url]`. Nothing else, no follow-up question, except one line per entry of the JSON's `warnings` (a label missing from the repository: the issue was created without it).
 
-On a non-zero exit, show its `error:` line. Exit 2 is a title or stdin problem: fix the title or the heredoc and retry once with the same cleaned body. Cleanup happens once, before the first call; the retry never rewrites the body. Any other exit (3 auth, 4 gh missing, 6 GitHub) is not yours to fix: stop. Run only this script, never a hand-written `gh` call, because it is the only pre-approved command.
+On a non-zero exit, show its `error:` line. Exit 2 is a title, label or stdin problem: fix the title, the `--label` or the heredoc and retry once with the same cleaned body. Cleanup happens once, before the first call; the retry never rewrites the body. Any other exit (3 auth, 4 gh missing, 6 GitHub) is not yours to fix: stop. Run only this script, never a hand-written `gh` call, because it is the only pre-approved command.
 
 ## Gotchas
 
-- The issue gets no label. Project 3's own automations add every new issue, yours or someone else's, to the board in the `Backlog` status, so make no project call: a second one would only slow capture down. `/boilerlift:create-backlog-card` later keeps it as the parent of its cards and archives it from the board.
+- The issue gets one type label (`bug`, `documentation` or `enhancement`) and no field. Project 3's own automations add every new issue, yours or someone else's, to the board in the `Backlog` status, so make no project call: a second one would only slow capture down. `/boilerlift:create-backlog-card` later keeps it as the parent of its cards and archives it from the board.
 - An idea that mentions several things is still one capture, with one top-level bullet per sub-topic. Splitting into issues is the card skill's job.
 - A question rather than an idea ("how does lift status work?") is not a capture: answer that it is a question and create nothing.
 
@@ -48,7 +49,7 @@ On a non-zero exit, show its `error:` line. Exit 2 is a title or stdin problem: 
 
 Input: `/boilerlift:inbox euh lift status devrait montrer euh depuis quand un workflow n'a pas été déployé, peut-être en jours`
 
-Call: `inbox.py --title "Show time since last deploy in lift status"` with this body on stdin:
+Call: `inbox.py --title "Show time since last deploy in lift status" --label enhancement` with this body on stdin:
 
 ```markdown
 - lift status should show how long it has been since a workflow was last deployed
