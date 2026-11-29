@@ -9,6 +9,7 @@ const fakeCommand: CommandDefinition = {
   help: { description: 'Goes where you say.', exitCodes: [[0, 'Arrived']] },
   allowPositionals: false,
   targets: true,
+  allTargets: true,
   options: { place: { type: 'string', short: 'p', description: 'Where to go' } },
   modes: [],
   run: () => Promise.resolve({ exitCode: 0, stdout: '', stderr: '' }),

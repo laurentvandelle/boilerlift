@@ -1,4 +1,5 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { apiCommand } from '#src/cli/commands/api/api.command';
 import { cleanCommand } from '#src/cli/commands/clean/clean.command';
 import { credsSyncCommand } from '#src/cli/commands/creds-sync/creds-sync.command';
 import { deployCommand } from '#src/cli/commands/deploy/deploy.command';
@@ -21,4 +22,5 @@ export const COMMANDS: readonly CommandDefinition[] = [
   cleanCommand,
   resetCommand,
   credsSyncCommand,
+  apiCommand,
 ];

@@ -113,7 +113,7 @@ describe('createN8nClient public API calls', () => {
 
     const result = await client.readApiSpec();
 
-    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /api/v1/openapi.yml', status: 404 } });
+    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /api/v1/openapi.yml', status: 404, body: 'Not Found' } });
   });
 
   test('Should POST with the API key and no body when it archives a workflow', async () => {
@@ -190,7 +190,7 @@ describe('createN8nClient public API calls', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: { kind: 'http-error', call: 'POST /api/v1/workflows', status: 400, message: 'request/body must have name' },
+      error: { kind: 'http-error', call: 'POST /api/v1/workflows', status: 400, body: '{"message":"request/body must have name"}', message: 'request/body must have name' },
     });
   });
 
@@ -305,7 +305,7 @@ describe('createN8nClient public API calls', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: { kind: 'http-error', call: 'GET /api/v1/workflows', status: 401, message: 'unauthorized' },
+      error: { kind: 'http-error', call: 'GET /api/v1/workflows', status: 401, body: '{"message":"unauthorized"}', message: 'unauthorized' },
     });
     expect(calls).toHaveLength(1);
   });
@@ -330,7 +330,7 @@ describe('createN8nClient public API calls', () => {
 
     expect(result).toEqual({
       ok: false,
-      error: { kind: 'http-error', call: 'GET /api/v1/workflows/abc', status: 404, message: 'Not Found' },
+      error: { kind: 'http-error', call: 'GET /api/v1/workflows/abc', status: 404, body: '{"message":"Not Found"}', message: 'Not Found' },
     });
   });
 

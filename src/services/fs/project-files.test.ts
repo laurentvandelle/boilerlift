@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   loadWorkflowFiles,
   readLockFile,
   readPath,
+  readStream,
   writeTextFile,
   writeTextFileInFolder,
 } from '#src/services/fs/project-files';
@@ -333,5 +335,17 @@ describe('isFile', () => {
     const checks = [await isFile(join(cwd, 'notes.txt')), await isFile(cwd), await isFile(join(cwd, 'missing'))];
 
     expect(checks).toEqual([true, false, false]);
+  });
+});
+
+describe('readStream', () => {
+  test('Should return every chunk as one UTF-8 text when the stream ends', async () => {
+    const input = Readable.from([Buffer.from('{"name":'), Buffer.from('"café"}\n')]);
+
+    await expect(readStream(input)).resolves.toBe('{"name":"café"}\n');
+  });
+
+  test('Should return an empty text when the stream ends without data', async () => {
+    await expect(readStream(Readable.from([]))).resolves.toBe('');
   });
 });

@@ -16,7 +16,7 @@ const noBarrelOrRelative = {
 };
 
 /** The core/ folders: cli/ and the commands may import any of them (src/AGENTS.md). */
-const CORE = ['compile', 'deliver', 'status', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'config', 'n8n', 'connection', 'common'];
+const CORE = ['compile', 'deliver', 'status', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'connection', 'common'];
 
 /**
  * The src/services/ folders: adapters to the outside world. Only cli/targets-need.ts imports services/n8n/ and only
@@ -203,6 +203,7 @@ export default tseslint.config(
         { type: 'removal', pattern: 'src/core/removal' },
         { type: 'lock', pattern: 'src/core/lock' },
         { type: 'credentials', pattern: 'src/core/credentials' },
+        { type: 'api', pattern: 'src/core/api' },
         { type: 'config', pattern: 'src/core/config' },
         { type: 'n8n', pattern: 'src/core/n8n' },
         { type: 'connection', pattern: 'src/core/connection' },
@@ -295,6 +296,12 @@ export default tseslint.config(
               allow: { to: { element: { type: ['credentials', 'compile', 'config', 'n8n'] } } },
             },
             {
+              // api/ is lift api: it checks the arguments of an API call, sends it through the N8nApi port of n8n/ and
+              // redacts the API key of the target from what comes back.
+              from: { element: { type: 'api' } },
+              allow: { to: { element: { type: ['api', 'config', 'n8n'] } } },
+            },
+            {
               from: { element: { type: 'config' } },
               allow: { to: { element: { type: 'config' } } },
             },
@@ -370,8 +377,8 @@ export default tseslint.config(
             },
             {
               from: { element: { type: ['config', 'n8n', 'common'] } },
-              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials'] } } },
-              message: 'A shared core/ folder imports neither compile/, deliver/, status/, publish/, clean/, reset/, removal/, lock/ nor credentials/ (src/core/AGENTS.md).',
+              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
+              message: 'A shared core/ folder imports neither compile/, deliver/, status/, publish/, clean/, reset/, removal/, lock/, credentials/ nor api/ (src/core/AGENTS.md).',
             },
             {
               from: { element: { type: 'lock' } },

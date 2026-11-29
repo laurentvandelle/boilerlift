@@ -12,7 +12,7 @@ import {
   TargetSelection,
 } from '#src/cli/cli.model';
 import { paint, paintText } from '#src/cli/output.render';
-import { resolveTargets } from '#src/cli/targets-need';
+import { n8nApiFor, resolveTargets } from '#src/cli/targets-need';
 import { Result, ok } from '#src/core/common/result';
 
 /**
@@ -39,6 +39,7 @@ export function defineCommand(spec: ErasedSpec): CommandDefinition {
     help: spec.help,
     allowPositionals: spec.allowPositionals,
     targets: needsTargets,
+    allTargets: spec.allTargets !== false,
     options: spec.options,
     modes,
     run: async (raw, ctx): Promise<CliResult> => {
@@ -57,7 +58,7 @@ function painted(ctx: CommandContext): CommandContext {
 /** Resolves the needs, then runs `prepare`, the handler of the mode, and `render`. */
 async function runCommand(spec: ErasedSpec, input: ErasedInput, ctx: CommandContext): Promise<CliResult> {
   const needsTargets = spec.needs.some((need) => need === 'targets');
-  const deps = await needSources(ctx, needsTargets, input);
+  const deps = await needSources(ctx, { targets: needsTargets, all: spec.allTargets !== false }, input);
   if (!deps.ok) {
     return deps.error;
   }
@@ -82,6 +83,7 @@ interface ErasedSpec {
   allowPositionals: boolean;
   options: Readonly<Record<string, CommandOption>>;
   needs: readonly NeedName[];
+  allTargets?: false;
   prepare?: (input: ErasedInput, deps: NeedSources) => Promise<Result<unknown, CliResult>>;
   default: ErasedHandler;
   modes?: Readonly<Record<string, ErasedHandler>>;
@@ -112,17 +114,23 @@ interface ErasedView {
  * The needs, resolved. The command reads only the ones it declares: the types hide the others. `targets` is resolved
  * only when declared, so a command without it never reads the project config.
  */
-async function needSources(ctx: CommandContext, needsTargets: boolean, input: ErasedInput): Promise<Result<NeedSources, CliResult>> {
-  if (!needsTargets) {
+async function needSources(
+  ctx: CommandContext,
+  needs: { targets: boolean; all: boolean },
+  input: ErasedInput,
+): Promise<Result<NeedSources, CliResult>> {
+  const n8nApi = n8nApiFor(ctx);
+  if (!needs.targets) {
     return ok({
       ...ctx,
+      n8nApi,
       get targets(): never {
         throw new Error("This command reads targets without declaring 'targets' in its needs");
       },
     });
   }
-  const targets = await resolveTargets(ctx, input.target, input.format.json === true);
-  return targets.ok ? ok({ ...ctx, targets: targets.value }) : targets;
+  const targets = await resolveTargets(ctx, input.target, { json: input.format.json === true, all: needs.all });
+  return targets.ok ? ok({ ...ctx, n8nApi, targets: targets.value }) : targets;
 }
 
 /**

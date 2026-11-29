@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isRecord } from '#src/core/common/is-record';
-import { createHttp, jsonBody, textBody } from '#src/services/http/http';
+import { DEFAULT_TIMEOUT_MS, createHttp, jsonBody, textBody } from '#src/services/http/http';
 import { JsonParser } from '#src/services/http/http.model';
 
 interface Call {
@@ -76,6 +76,32 @@ describe('createHttp', () => {
     expect(calls[0]?.init?.body).toBeUndefined();
   });
 
+  test('Should send a PATCH with its JSON body when it patches a URL', async () => {
+    const { fetch, calls } = answering('{}');
+
+    const result = await createHttp({ fetch }).patchRequest('https://example.com/items/1', { body: { a: 1 }, response: textBody });
+
+    expect(result).toEqual({ ok: true, value: { call: 'PATCH /items/1', status: 200, body: '{}' } });
+    expect(calls[0]?.init?.method).toBe('PATCH');
+    expect(calls[0]?.init?.body).toBe('{"a":1}');
+  });
+
+  test('Should send a raw body as given with its content type when the request has one', async () => {
+    const { fetch, calls } = answering('');
+
+    await createHttp({ fetch }).postRequest('https://example.com/items', {
+      rawBody: { text: '{ "a" : 1 }', contentType: 'application/json' },
+      response: textBody,
+    });
+
+    expect(calls[0]?.init?.body).toBe('{ "a" : 1 }');
+    expect(calls[0]?.init?.headers).toEqual({ accept: 'application/json', 'content-type': 'application/json' });
+  });
+
+  test('Should wait 20 s for an answer when no timeout is given', () => {
+    expect(DEFAULT_TIMEOUT_MS).toBe(20_000);
+  });
+
   test('Should return the parsed body when a JSON answer matches its parser', async () => {
     const { fetch } = answering('{"a":1}');
 
@@ -111,7 +137,7 @@ describe('createHttp', () => {
 
     const result = await createHttp({ fetch }).getRequest(ITEMS_URL, { response: textBody });
 
-    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /items', status: 404, message: 'nope' } });
+    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /items', status: 404, body: '{"message":"nope"}', message: 'nope' } });
   });
 
   test('Should report an http-error without a message when the error body has none', async () => {
@@ -119,7 +145,7 @@ describe('createHttp', () => {
 
     const result = await createHttp({ fetch }).getRequest(ITEMS_URL, { response: textBody });
 
-    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /items', status: 500 } });
+    expect(result).toEqual({ ok: false, error: { kind: 'http-error', call: 'GET /items', status: 500, body: '' } });
   });
 
   test.each([

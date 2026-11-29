@@ -143,3 +143,38 @@ export interface N8nClient {
 export interface ConnectedTarget extends Target {
   client: N8nClient;
 }
+
+/** The methods an API call may use. */
+export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** An API call: its method, its path after `/api/v1` (query string included), and the JSON text to send as given. */
+export interface ApiRequest {
+  method: ApiMethod;
+  path: string;
+  body?: string;
+}
+
+/** An API call that got a success status, with the body as received. `call` names it, `GET /api/v1/workflows`. */
+export interface ApiCallAnswer {
+  call: string;
+  status: number;
+  body: string;
+}
+
+/**
+ * Why an API call failed.
+ * - `unreachable`: no answer, or a network error, described for a person in `reason`.
+ * - `http-error`: an error status, with the body as received, and the n8n `message` when the body has one.
+ */
+export type ApiCallFailure =
+  | { kind: 'unreachable'; call: string; reason: string }
+  | { kind: 'http-error'; call: string; status: number; body: string; message?: string };
+
+/**
+ * The public API of an instance, for an API call of any method and path (`lift api`). Its answer is never parsed:
+ * the per-endpoint `N8nClient` stays the port of every other command (ADR 0021).
+ */
+export interface N8nApi {
+  /** Sends `request` to `<url>/api/v1<path>` with `X-N8N-API-KEY`, and returns the body as received. */
+  request(request: ApiRequest): Promise<Result<ApiCallAnswer, ApiCallFailure>>;
+}

@@ -65,6 +65,20 @@ const targetCommand: CommandDefinition = defineCommand({
   render: (names, { target }) => ({ exitCode: 0, stdout: `${JSON.stringify(target)} ${names}\n`, stderr: '' }),
 });
 
+/** A command that runs on one target only (`allTargets: false`): it takes --target, not --all. */
+const oneTargetCommand: CommandDefinition = defineCommand({
+  name: 'aim-one',
+  summary: 'Print the selected target',
+  help: { exitCodes: [[0, 'The target is printed']] },
+  allowPositionals: false,
+  options: {},
+  needs: ['targets'],
+  allTargets: false,
+  modes: {},
+  default: (_prepared, { targets }) => Promise.resolve(targets.selected.map(({ name }) => name).join(',')),
+  render: (names) => ({ exitCode: 0, stdout: `${names}\n`, stderr: '' }),
+});
+
 /** A command of two words, as `creds sync`, that runs on targets and prints its selection. */
 const groupedCommand: CommandDefinition = defineCommand({
   name: 'pair up',
@@ -81,7 +95,7 @@ const groupedCommand: CommandDefinition = defineCommand({
 const ctx: CommandContext = fakeContext({
   version: '1.2.3',
   loadProjectConfig: fakeTwoTargets(),
-  registry: [helpCommand, versionCommand, echoCommand, pickCommand, throwingCommand, targetCommand, groupedCommand],
+  registry: [helpCommand, versionCommand, echoCommand, pickCommand, throwingCommand, targetCommand, oneTargetCommand, groupedCommand],
 });
 const GLOBAL_HELP = renderGlobalHelp(ctx.registry);
 
@@ -109,6 +123,7 @@ Commands:
   clean       Archive the workflows you removed from the project
   reset       Remove every workflow Boilerlift deployed on one target
   creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
 
 Options:
   -h, --help           Show this help
@@ -298,6 +313,45 @@ describe('crashResult', () => {
     const result = await runCli(['aim', '--help'], ctx);
 
     expect(result.stdout).toContain('-t, --target <name>  Run on this target of boilerlift.config.ts');
+  });
+
+  test('Should reject --all as an unknown option when the command runs on one target only', async () => {
+    const result = await runCli(['aim-one', '--all'], ctx);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Unknown option '--all'");
+  });
+
+  test('Should reject --all before the name as an unknown option when the command runs on one target only', async () => {
+    const result = await runCli(['--all', 'aim-one'], ctx);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Unknown option '--all'");
+  });
+
+  test('Should run on the named target when a command that runs on one target only gets --target', async () => {
+    const result = await runCli(['aim-one', '-t', 'prod'], ctx);
+
+    expect(result).toEqual({ exitCode: 0, stdout: 'prod\n', stderr: '' });
+  });
+
+  test('Should leave --all out of the help when the command runs on one target only', async () => {
+    const result = await runCli(['aim-one', '--help'], ctx);
+
+    expect(result.stdout).toContain('Usage: lift aim-one [--target <name>]\n');
+    expect(result.stdout).toContain('-t, --target <name>  Run on this target of boilerlift.config.ts');
+    expect(result.stdout).toContain('With several, name one with --target.\n');
+    expect(result.stdout).not.toContain('--all');
+  });
+
+  test('Should name --target alone as the fix when a command that runs on one target only names none of several', async () => {
+    const result = await runCli(['aim-one'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: 'boilerlift.config.ts declares several targets, and the command names none.\nAvailable targets: dev, prod\nName one with --target <name>.\n',
+    });
   });
 
   test('Should run a command of two words with its options when both words are given', async () => {
