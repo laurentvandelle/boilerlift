@@ -2,14 +2,17 @@
 """Capture a boilerlift idea as a GitHub issue.
 
 Usage:
-  inbox.py --title "Short English title" <<'EOF'
+  inbox.py --title "Short English title" --label enhancement <<'EOF'
   the idea, in English
   EOF
 
-The body is read from stdin. The issue gets no label and no field: project 3's own automations
-put it in the board's Backlog column with no Card type, and /boilerlift:create-backlog-card triages it later.
+The body is read from stdin. --label is the issue's native type label: bug, documentation or enhancement.
+The label is applied only when it exists in the repository: a missing one is skipped, the issue is still
+created, and "warnings" names it (for example "label documentation missing"). The issue gets no field:
+project 3's own automations put it in the board's Backlog column with no Card type, and
+/boilerlift:create-backlog-card triages it later.
 
-stdout: one JSON object {"url", "number", "title"}.  stderr: a single "error:" line on failure.
+stdout: one JSON object {"url", "number", "title", "labels", "warnings"}.  stderr: a single "error:" line on failure.
 """
 from __future__ import annotations
 
@@ -21,10 +24,11 @@ import sys
 
 REPO = "laurentvandelle/boilerlift"
 MAX_TITLE = 80
+LABELS = ["bug", "documentation", "enhancement"]
 
 EXIT_CODES = """\
 exit 0  issue created
-exit 2  bad title or empty body: fix the title only, never the body
+exit 2  bad title, missing --label or empty body: fix the title or the label only, never the body
 exit 3  gh not authenticated or token expired
 exit 4  gh CLI not installed
 exit 6  a gh call failed"""
@@ -46,13 +50,28 @@ def gh(*args: str, stdin: str | None = None) -> str:
     return proc.stdout
 
 
-def create(title: str, body: str) -> str:
-    return gh("issue", "create", "--repo", REPO, "--title", title, "--body-file", "-", stdin=body)
+def present_labels(wanted: list[str], existing: list[str]) -> tuple[list[str], list[str]]:
+    """(labels that exist in the repository, one warning per label that does not)."""
+    have = {l.lower() for l in existing}
+    keep = [l for l in wanted if l.lower() in have]
+    return keep, [f"label {l} missing" for l in wanted if l.lower() not in have]
+
+
+def repo_labels() -> list[str]:
+    return [l["name"] for l in json.loads(gh("label", "list", "--repo", REPO, "--json", "name", "--limit", "200"))]
+
+
+def create(title: str, body: str, labels: list[str]) -> str:
+    args = ["issue", "create", "--repo", REPO, "--title", title, "--body-file", "-"]
+    for l in labels:
+        args += ["--label", l]
+    return gh(*args, stdin=body)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, epilog=EXIT_CODES, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--title", required=True)
+    ap.add_argument("--label", required=True, choices=LABELS)
     a = ap.parse_args()
     title = a.title.strip()
     if sys.stdin.isatty():
@@ -70,7 +89,8 @@ def main() -> int:
         print("error: gh CLI not found -- install it from https://cli.github.com", file=sys.stderr)
         return 4
     try:
-        out = create(title, body).strip().splitlines()
+        labels, warnings = present_labels([a.label], repo_labels())
+        out = create(title, body, labels).strip().splitlines()
     except Fail as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code
@@ -79,7 +99,7 @@ def main() -> int:
     if "/issues/" not in url or not number.isdigit():
         print(f"error: gh issue create returned no issue URL (got {url!r}) -- check the repo issues before retrying", file=sys.stderr)
         return 6
-    print(json.dumps({"url": url, "number": int(number), "title": title}))
+    print(json.dumps({"url": url, "number": int(number), "title": title, "labels": labels, "warnings": warnings}))
     return 0
 
 
