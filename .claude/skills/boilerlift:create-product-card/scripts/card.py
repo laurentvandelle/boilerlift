@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Read and write boilerlift backlog cards: issues in the repo, items in GitHub project 3.
+"""Read and write boilerlift product cards: issues in the repo, items in GitHub project 3.
+
+Every command that sets a card's board Status (create, update, status) also sets the issue's native
+GitHub status to match: board Ready is native Todo, any other Status is the native status of the same
+name. A native update GitHub refuses leaves the board Status set and adds a "warnings" entry.
 
 Subcommands:
   context                          check gh auth, print the project's Card type and Status options
@@ -22,6 +26,9 @@ Subcommands:
                                    label duplicate (reason duplicate) or wontfix (reason not planned)
   status --issue N --status S [--only-from A,B] [--dry-run]
                                    set the card's Status; skipped when the current Status is not in --only-from
+                                   (the native status is still set from the current Status)
+  sync-native [--dry-run]          set the native status of every open product card whose native status
+                                   differs from its board Status; changes nothing else
   setup-type-field [--dry-run]     create the single-select field "Card type" (run only after the user agrees)
 
 --issue, --parent, --cards, --blocked-by and --duplicate-of take a number, #N, or an issue URL of the repository.
@@ -30,8 +37,8 @@ close adds its label only when it exists in the repository: a missing one is ski
 still closed, and the JSON carries "warnings" (for example "label wontfix missing").
 
 Examples:
-  backlog.py context
-  backlog.py create --type story --title "Add lift diff command" --body-file /tmp/card1.md
+  card.py context
+  card.py create --type story --title "Add lift diff command" --body-file /tmp/card1.md
 
 stdout: one JSON object.  stderr: a single "error:" line on failure.
 """
@@ -52,6 +59,8 @@ REPO = "laurentvandelle/boilerlift"
 TYPES = ["story", "tech story", "bug", "investigation"]
 READY = "Ready"  # a created card has passed the Definition of Ready
 BACKLOG = "Backlog"
+# board Status -> native issue status, by lowercase name; a Status missing here keeps its own name
+NATIVE_BY_BOARD = {"ready": "Todo"}
 # GitHub reserves the field name "Type" (issue types), so the project field is "Card type"
 TYPE_FIELD = "Card type"
 CLOSE_REASONS = ["not planned", "duplicate"]
@@ -149,7 +158,7 @@ def blockers_to_add(issue: int, wanted: list[int], existing: list[int]) -> list[
 def triage_comment(cards: list[int]) -> str:
     lines = "\n".join(f"- #{n}" for n in cards)
     noun = "card" if len(cards) == 1 else "cards"
-    return (f"Triaged into backlog {noun}:\n\n{lines}\n\n"
+    return (f"Triaged into product {noun}:\n\n{lines}\n\n"
             "This issue closes on its own once every card above is closed.")
 
 
@@ -171,6 +180,7 @@ def repo_labels() -> list[str]:
 ITEM_QUERY = """
 query($owner:String!,$name:String!,$num:Int!){repository(owner:$owner,name:$name){issue(number:$num){
  id number databaseId title body url state stateReason author{login} labels(first:30){nodes{name}}
+ status{name}
  parent{number url}
  blockedBy(first:50){nodes{number}}
  closedByPullRequestsReferences(first:10,includeClosedPrs:false){nodes{url state headRefName}}
@@ -196,7 +206,7 @@ def read_issue(num: int) -> dict:
             "body": issue["body"], "url": issue["url"], "state": issue["state"],
             "author": (issue["author"] or {}).get("login"), "labels": [l["name"] for l in issue["labels"]["nodes"]],
             "parent": issue["parent"], "blocked_by": [n["number"] for n in issue["blockedBy"]["nodes"]],
-            "open_prs": prs, "project_item": item}
+            "native_status": (issue.get("status") or {}).get("name"), "open_prs": prs, "project_item": item}
 
 
 def set_field(p: dict, item_id: str, field: dict, option: str) -> None:
@@ -216,6 +226,66 @@ def settle_status(p: dict, num: int, wanted: str) -> None:
         if item and (item["status"] or "").lower() == wanted.lower():
             return
         set_field(p, item["id"] if item else add_to_project(read_issue(num)["url"]), p["status"], wanted)
+
+
+def native_for(board: str) -> str:
+    """The native issue status that matches a board Status."""
+    return NATIVE_BY_BOARD.get(board.lower(), board)
+
+
+NATIVE_QUERY = """
+query($owner:String!,$name:String!){repository(owner:$owner,name:$name){planningStatuses(first:50){nodes{id name}}}}
+"""
+
+SET_NATIVE = """
+mutation($issue:ID!,$status:ID!){setIssueStatus(input:{issueId:$issue,statusId:$status}){clientMutationId}}
+"""
+
+_native_options: dict[str, str] | None = None
+
+
+def native_options() -> dict[str, str]:
+    """The repository's native issue statuses, lowercase name -> id, read once per run."""
+    global _native_options
+    if _native_options is None:
+        owner, name = REPO.split("/")
+        data = gh("api", "graphql", "-f", f"query={NATIVE_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}")
+        nodes = ((((data.get("data") or {}).get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
+        _native_options = {n["name"].lower(): n["id"] for n in nodes}
+    return _native_options
+
+
+def native_warning(num: int, want: str, why: str) -> str:
+    return f'#{num}: native status not set ({why}) -- set it to "{want}" by hand'
+
+
+def set_native(num: int, node_id: str, board: str) -> list[str]:
+    """Set the issue's native status from its board Status; a refusal becomes a warning, never a failure."""
+    want = native_for(board)
+    try:
+        status_id = native_options().get(want.lower())
+        if not status_id:
+            return [native_warning(num, want, f'no native status "{want}" in {REPO}')]
+        gh("api", "graphql", "-f", f"query={SET_NATIVE}", "-f", f"issue={node_id}", "-f", f"status={status_id}", parse=False)
+    except Fail as e:
+        return [native_warning(num, want, str(e))]
+    return []
+
+
+def native_drift(items: list[dict]) -> list[dict]:
+    """Open product cards of REPO whose native status differs from the one their board Status maps to.
+
+    Each item: {"repo", "state", "type", "board", "native", "number", "url", "node_id"}.
+    """
+    out = []
+    for i in items:
+        if i["repo"] != REPO or i["state"] != "OPEN" or not i["type"] or not i["board"]:
+            continue
+        want = native_for(i["board"])
+        if (i["native"] or "").lower() != want.lower():
+            out.append({"number": i["number"], "url": i["url"], "node_id": i["node_id"],
+                        "board": i["board"], "native": i["native"], "set": want})
+    return out
 
 
 def attach(parent: int, child: int) -> None:
@@ -255,7 +325,8 @@ def cmd_create(a) -> dict:
         raise Fail(5, f"open issue already titled this way: {same[0]['url']}")
     if a.dry_run:
         return {"dry_run": True, "would_create": {"title": a.title, "type": a.type, "status": READY,
-                                                  "parent": parent, "body_chars": len(body)}}
+                                                  "native_status": native_for(READY), "parent": parent,
+                                                  "body_chars": len(body)}}
     url = gh("issue", "create", "--repo", REPO, "--title", a.title, "--body-file", a.body_file, parse=False).strip().splitlines()[-1]
     num = int(url.rsplit("/", 1)[-1])
     try:
@@ -267,12 +338,17 @@ def cmd_create(a) -> dict:
         # the issue exists: finish it with update, not a second create (which would hit exit 5)
         then = f" then: link --parent {parent} --issue {num}" if parent else ""
         raise Fail(e.code, f"issue created at {url} but project fields failed ({e}) -- rerun with: update --issue {num}{then}")
+    try:
+        warnings = set_native(num, read_issue(num)["node_id"], READY)
+    except Fail as e:
+        warnings = [native_warning(num, native_for(READY), str(e))]
     if parent:
         try:
             attach(parent, num)
         except Fail as e:
             raise Fail(e.code, f"issue created at {url} but not attached to #{parent} ({e}) -- rerun with: link --parent {parent} --issue {num}")
-    return {"created": url, "type": a.type, "status": READY, "parent": parent}
+    return {"created": url, "type": a.type, "status": READY, "native_status": native_for(READY), "parent": parent,
+            "warnings": warnings}
 
 
 def cmd_update(a) -> dict:
@@ -286,14 +362,16 @@ def cmd_update(a) -> dict:
         status = None  # a card in Backlog has now passed the Definition of Ready: it moves to Ready
     if a.dry_run:
         return {"dry_run": True, "would_update": issue["url"], "title": a.title, "type": a.type,
-                "status": status or READY}
+                "status": status or READY, "native_status": native_for(status or READY)}
     gh("issue", "edit", str(num), "--repo", REPO, "--title", a.title, "--body-file", a.body_file, parse=False)
     item = add_to_project(issue["url"])
     set_field(p, item, p["type"], a.type)
     if not status:
         set_field(p, item, p["status"], READY)
         status = READY
-    return {"updated": issue["url"], "type": a.type, "status": status}
+    warnings = set_native(num, issue["node_id"], status)
+    return {"updated": issue["url"], "type": a.type, "status": status, "native_status": native_for(status),
+            "warnings": warnings}
 
 
 def cmd_link(a) -> dict:
@@ -380,12 +458,64 @@ def cmd_status(a) -> dict:
     current = (issue["project_item"] or {}).get("status")
     only_from = [s.strip() for s in (a.only_from or "").split(",") if s.strip()]
     if not status_allowed(current, only_from):
-        return {"skipped": True, "issue": issue["url"], "status": current, "reason": f"not in {only_from}"}
+        # the board stays as it is, but the native status still follows it
+        native = native_for(current)
+        if a.dry_run:
+            return {"dry_run": True, "skipped": True, "issue": issue["url"], "status": current,
+                    "reason": f"not in {only_from}", "would_set_native": native}
+        return {"skipped": True, "issue": issue["url"], "status": current, "reason": f"not in {only_from}",
+                "native_status": native, "warnings": set_native(num, issue["node_id"], current)}
     if a.dry_run:
-        return {"dry_run": True, "would_set": issue["url"], "from": current, "status": a.status}
+        return {"dry_run": True, "would_set": issue["url"], "from": current, "status": a.status,
+                "native_status": native_for(a.status)}
     item = (issue["project_item"] or {}).get("id") or add_to_project(issue["url"])
     set_field(p, item, p["status"], a.status)
-    return {"issue": issue["url"], "from": current, "status": a.status}
+    return {"issue": issue["url"], "from": current, "status": a.status, "native_status": native_for(a.status),
+            "warnings": set_native(num, issue["node_id"], a.status)}
+
+
+ITEMS_QUERY = """
+query($owner:String!,$num:Int!,$after:String){user(login:$owner){projectV2(number:$num){
+ items(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{
+  content{... on Issue{id number url state status{name} repository{nameWithOwner}}}
+  fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}
+"""
+
+
+def project_cards() -> list[dict]:
+    """Every issue item of project 3, with its Card type, board Status and native status."""
+    out, after = [], None
+    while True:
+        args = ["api", "graphql", "-f", f"query={ITEMS_QUERY}", "-f", f"owner={OWNER}", "-F", f"num={PROJECT}"]
+        if after:
+            args += ["-f", f"after={after}"]
+        page = (((gh(*args).get("data") or {}).get("user") or {}).get("projectV2") or {}).get("items")
+        if page is None:
+            raise Fail(4, f"project {PROJECT} of {OWNER} not found")
+        for node in page["nodes"]:
+            c = node.get("content") or {}
+            if "number" not in c:
+                continue  # a draft item or a pull request
+            values = {v["field"]["name"]: v["name"] for v in node["fieldValues"]["nodes"] if v.get("field")}
+            out.append({"repo": c["repository"]["nameWithOwner"], "state": c["state"], "number": c["number"],
+                        "url": c["url"], "node_id": c["id"], "native": (c.get("status") or {}).get("name"),
+                        "type": values.get(TYPE_FIELD), "board": values.get("Status")})
+        if not page["pageInfo"]["hasNextPage"]:
+            return out
+        after = page["pageInfo"]["endCursor"]
+
+
+def cmd_sync_native(a) -> dict:
+    drift = native_drift(project_cards())
+    if a.dry_run:
+        return {"dry_run": True, "would_set": [{k: d[k] for k in ("url", "board", "native", "set")} for d in drift]}
+    done, warnings = [], []
+    for d in drift:
+        w = set_native(d["number"], d["node_id"], d["board"])
+        warnings += w
+        if not w:
+            done.append({k: d[k] for k in ("url", "board", "native", "set")})
+    return {"set": done, "warnings": warnings}
 
 
 def cmd_setup(a) -> dict:
@@ -426,6 +556,7 @@ def main() -> int:
     cl.add_argument("--comment-file", required=True); cl.add_argument("--dry-run", action="store_true"); cl.set_defaults(fn=cmd_close)
     stt = sub.add_parser("status"); stt.add_argument("--issue", required=True); stt.add_argument("--status", required=True)
     stt.add_argument("--only-from"); stt.add_argument("--dry-run", action="store_true"); stt.set_defaults(fn=cmd_status)
+    sn = sub.add_parser("sync-native"); sn.add_argument("--dry-run", action="store_true"); sn.set_defaults(fn=cmd_sync_native)
     st = sub.add_parser("setup-type-field"); st.add_argument("--dry-run", action="store_true"); st.set_defaults(fn=cmd_setup)
     a = ap.parse_args()
     if not shutil.which("gh"):

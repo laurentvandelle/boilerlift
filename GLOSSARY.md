@@ -64,3 +64,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Project template**: the files every new project starts from, kept in the `boilerlift-template` repository, which is edited there and nowhere else. Each Boilerlift version `X.Y.Z` has its own template, tagged `vX.Y.Z`, that depends on that version; `lift init` creates the project from the template of its own version. Its default branch always holds the template of the latest version, so "Use this template" on GitHub gives the same files. _Avoid_: boilerplate, starter, scaffold, template repo.
 - **Template branch**: the boilerlift-template branch that a boilerlift pull request or release is checked against: the branch with the pull request branch's name, else `main`.
 - **Guarded command**: a command the agent runs only after the user's yes in the chat: publish, a real clean or reset, a deploy that isn't `-t prod`, or an n8n API write. In Claude Code, the hook of the Agent kit asks the user to approve it once more. _Avoid_: dangerous command, protected action.
+
+### Product cards
+
+- **Product card**: an issue of boilerlift with Card type set on project 3. _Avoid_: backlog card, ticket.

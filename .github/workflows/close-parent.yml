@@ -1,6 +1,6 @@
 name: Close parent issue 🧹
 
-# A parent is an issue that /boilerlift:create-backlog-card triaged into cards, its sub-issues. When the
+# A parent is an issue that /boilerlift:create-product-card triaged into cards, its sub-issues. When the
 # last card closes, this closes the parent (completed if a card was done, else not planned) with a
 # comment, so its reporter is notified. It never reopens a parent. The logic lives in
 # .github/scripts/close_parent.py.

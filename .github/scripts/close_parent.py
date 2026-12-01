@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Closes the parent of a closed issue once all its sub-issues are closed (step `close` of close-parent.yml).
 
-A parent is an issue triaged by /boilerlift:create-backlog-card: its cards are its sub-issues. It closes
+A parent is an issue triaged by /boilerlift:create-product-card: its cards are its sub-issues. It closes
 as `completed` when at least one card was completed, else as `not planned`, with a comment listing the
 cards. It never reopens anything. Reads ISSUE_NUMBER and GITHUB_REPOSITORY; gh uses GH_TOKEN.
 """

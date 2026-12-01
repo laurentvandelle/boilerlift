@@ -1,6 +1,6 @@
-# Test prompts for boilerlift:create-backlog-card
+# Test prompts for boilerlift:create-product-card
 
-Re-run after each edit of the skill or a model change, in a fresh session. Use `--dry-run` on `backlog.py create`/`update` unless the run is meant to create real issues.
+Re-run after each edit of the skill or a model change, in a fresh session. Use `--dry-run` on `card.py create`/`update` unless the run is meant to create real issues.
 
 ## 1. Free-text story
 Prompt: "lift deploy should tell me what changed before pushing, like a diff"
@@ -11,7 +11,7 @@ Prompt: "lift deploy should tell me what changed before pushing, like a diff"
 
 ## 2. Existing card
 Prompt: "refine #[N] for the backlog" (an issue in project 3 with `Card type` set and a vague body)
-- `backlog.py read` runs and its JSON is saved to the scratch folder before any write.
+- `card.py read` runs and its JSON is saved to the scratch folder before any write.
 - Split card 1 is the card itself; `update --issue N` is used, not `create`.
 - Status kept if already set.
 
@@ -44,5 +44,5 @@ Same as 1, with no one answering.
 - Nothing is created; drafted split and cards are written to the scratch folder and their paths reported.
 
 ## Trigger queries
-Should trigger: "add a backlog card for X", "write a user story for the status command", "open a bug ticket: deploy fails on n8n 1.40", "turn #14 into a proper card", "we need a spike on n8n webhooks", "create issues for this feature: [notes]".
+Should trigger: "add a product card for X", "write a user story for the status command", "open a bug ticket: deploy fails on n8n 1.40", "turn #14 into a proper card", "we need a spike on n8n webhooks", "create issues for this feature: [notes]".
 Should not: "ship #14" (boilerlift:ship), "interview me about this plan" (boilerlift:interviewing), "write QA scenarios for PR 31" (boilerlift:report), "fix issue #14" (coding), "release v0.3.0" (release).
