@@ -1,4 +1,4 @@
-# Backlog card templates
+# Product card templates
 
 Contents: Choosing the type · 1. Story · 2. Tech story · 3. Bug · 4. Investigation · Definition of Ready
 

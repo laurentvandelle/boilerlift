@@ -1,12 +1,12 @@
 ---
-name: "boilerlift:create-backlog-card"
-description: "Turns a free-text request or an existing GitHub issue into ready-to-code boilerlift backlog cards (story, tech story, bug or investigation) in GitHub project 3 (laurentvandelle/projects/3). Deduces the card type, runs a product interview grounded in the code, proposes a split into cards and waits for approval, writes each card from its strict template, checks it against a Definition of Ready, then creates the issues in laurentvandelle/boilerlift with Card type set and Status Ready: as sub-issues of an untriaged input issue, which stays untouched, or as a rewrite of an issue that is already a card. Use when the user invokes /boilerlift:create-backlog-card, or asks to create, write, add or refine a backlog card, ticket, issue, user story, bug report or spike for boilerlift, even if they only describe an idea, paste notes or give an issue number. To take a ready card to a pull request, use /boilerlift:ship; to stress-test a plan with no card to create, use /boilerlift:interviewing."
-allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/backlog.py *)"
+name: "boilerlift:create-product-card"
+description: "Turns a free-text request or an existing GitHub issue into ready-to-code boilerlift product cards (story, tech story, bug or investigation) in GitHub project 3 (laurentvandelle/projects/3). Deduces the card type, runs a product interview grounded in the code, proposes a split into cards and waits for approval, writes each card from its strict template, checks it against a Definition of Ready, then creates the issues in laurentvandelle/boilerlift with Card type set and Status Ready: as sub-issues of an untriaged input issue, which stays untouched, or as a rewrite of an issue that is already a card. Use when the user invokes /boilerlift:create-product-card, or asks to create, write, add or refine a product card, ticket, issue, user story, bug report or spike for boilerlift, even if they only describe an idea, paste notes or give an issue number. To take a ready card to a pull request, use /boilerlift:ship; to stress-test a plan with no card to create, use /boilerlift:interviewing."
+allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/card.py *)"
 ---
 
-# Create a backlog card
+# Create a product card
 
-Turn a request into one or more boilerlift backlog cards that a developer or a coding agent can start without asking anything. A card says what and why, never how: the solution belongs to the plan made later with `/boilerlift:ship`. The run ends with issues in `laurentvandelle/boilerlift`, each in project 3 with `Card type` set and `Status` = `Ready`, because every card has passed the Definition of Ready.
+Turn a request into one or more boilerlift product cards that a developer or a coding agent can start without asking anything. A card says what and why, never how: the solution belongs to the plan made later with `/boilerlift:ship`. The run ends with issues in `laurentvandelle/boilerlift`, each in project 3 with `Card type` set and `Status` = `Ready`, because every card has passed the Definition of Ready.
 
 ## Terms
 
@@ -18,7 +18,7 @@ Rules for the whole run:
 
 - **Everything is in English**: questions, previews, cards, because the repository, its issues and the coding agents that read them work in English.
 - **The split approval is the only go-ahead.** Nothing is created or edited on GitHub before the user explicitly approves the split, because issues are visible to others. After that, create the cards without asking again, then offer adjustments.
-- **`scripts/backlog.py` owns every GitHub call.** On a non-zero exit, report its `error:` line and stop: hand-written `gh` calls skip its duplicate and field checks.
+- **`scripts/card.py` owns every GitHub call.** On a non-zero exit, report its `error:` line and stop: hand-written `gh` calls skip its duplicate and field checks. Every Status it sets on the board it also sets as the issue's native status (`Ready` is native `Todo`); a `warnings` entry names an issue whose native status GitHub refused: report it, with the status to set by hand, and continue.
 - **An untriaged issue is never edited.** Its author's words are the record of what they asked: its cards are new sub-issues. Only an issue that is already a card is rewritten in place.
 - **A card carries only its body, its title, `Card type`, `Status` and its "blocked by" links.** Its kind of work is its `Card type`, not a label: `create` and `update` add or remove no label. Native type labels (`bug`, `documentation`, `enhancement`) belong to the untriaged issues from `/boilerlift:inbox`. Estimates, assignees and links to other tools are decided when someone picks the card up, not at creation.
 - **Facts come from the user or the code.** A coding agent takes every line of a card as true, so an unknown value stays `unknown` (rules in [card-templates.md](card-templates.md)), and any other gap becomes a question.
@@ -30,10 +30,10 @@ Read [card-templates.md](card-templates.md) before step 3: it holds the type rul
 
 ### 1. Read the input and the project
 
-Run `${CLAUDE_SKILL_DIR}/scripts/backlog.py context`. Exit 3 (missing `project` scope): tell the user to run `gh auth refresh -s project` and stop. Exit 4 with no `Card type` field: ask whether to create it (`Create field (Recommended)` / `Stop`), stop and wait, and on yes run `backlog.py setup-type-field`, then `context` again. Exit 4 with no `Ready` status, or a `Card type` field missing one of the four options: tell the user to add that option in the project settings, and stop.
+Run `${CLAUDE_SKILL_DIR}/scripts/card.py context`. Exit 3 (missing `project` scope): tell the user to run `gh auth refresh -s project` and stop. Exit 4 with no `Card type` field: ask whether to create it (`Create field (Recommended)` / `Stop`), stop and wait, and on yes run `card.py setup-type-field`, then `context` again. Exit 4 with no `Ready` status, or a `Card type` field missing one of the four options: tell the user to add that option in the project settings, and stop.
 
 The input is one of:
-- **An untriaged issue** (number, `#12` or URL whose `read` shows no `project_item.type`): run `backlog.py read --issue N`. Its title and body are the request; it becomes the parent of the cards. Its `author` says who to write for: someone other than `laurentvandelle` is an external reporter, so facts only they hold stay `unknown` unless the issue states them.
+- **An untriaged issue** (number, `#12` or URL whose `read` shows no `project_item.type`): run `card.py read --issue N`. Its title and body are the request; it becomes the parent of the cards. Its `author` says who to write for: someone other than `laurentvandelle` is an external reporter, so facts only they hold stay `unknown` unless the issue states them.
 - **An existing card** (`read` shows a `project_item.type`): its body is the request, and it is refined in place. Save that JSON to the scratch folder: the copy is the only way back if a write fails halfway.
 - **Free text**: the request is the user's words. The cards are created with no parent.
 
@@ -113,17 +113,17 @@ On a `FAIL` caused by missing information, go back to step 4 with a targeted rou
 ### 8. Create the cards and report
 
 For each card, in split order:
-- input was an untriaged issue: `backlog.py create --parent N --type "[type]" --title "[title]" --body-file [file]`
-- input was free text: `backlog.py create --type "[type]" --title "[title]" --body-file [file]`
-- the existing card itself: `backlog.py update --issue N --type "[type]" --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`, leaves its labels as they are)
+- input was an untriaged issue: `card.py create --parent N --type "[type]" --title "[title]" --body-file [file]`
+- input was free text: `card.py create --type "[type]" --title "[title]" --body-file [file]`
+- the existing card itself: `card.py update --issue N --type "[type]" --title "[title]" --body-file [file]` (keeps its Status, sets Ready when it is empty or `Backlog`, leaves its labels as they are)
 
 The parent issue's labels are never changed.
 
-Once every card of an untriaged issue exists, run `backlog.py triage --issue N --cards [numbers, comma-separated]`: it comments the cards on the parent and archives the parent's board item, so the board shows only cards. Skip it when no card was created.
+Once every card of an untriaged issue exists, run `card.py triage --issue N --cards [numbers, comma-separated]`: it comments the cards on the parent and archives the parent's board item, so the board shows only cards. Skip it when no card was created.
 
-Once every card exists, link the dependencies: for each card whose **Depends on** is not `none`, run `backlog.py block --issue [card] --blocked-by [numbers, comma-separated]`, with split rows turned into the issue numbers just created. One direction is enough: GitHub shows the blocking side on the other issue. A dependency on a card that waits (failed the Definition of Ready) is not linked; report it instead. A link that fails leaves the cards as they are: report its `rerun with:` command, never recreate a card.
+Once every card exists, link the dependencies: for each card whose **Depends on** is not `none`, run `card.py block --issue [card] --blocked-by [numbers, comma-separated]`, with split rows turned into the issue numbers just created. One direction is enough: GitHub shows the blocking side on the other issue. A dependency on a card that waits (failed the Definition of Ready) is not linked; report it instead. A link that fails leaves the cards as they are: report its `rerun with:` command, never recreate a card.
 
-An approved `No card` row: write the one-line reason to a scratch file and run `backlog.py close --issue N --reason "not planned" --comment-file [file]`, or `--reason duplicate --duplicate-of M` for a duplicate. It adds `wontfix` (not planned) or `duplicate` before closing, and keeps the issue's other labels.
+An approved `No card` row: write the one-line reason to a scratch file and run `card.py close --issue N --reason "not planned" --comment-file [file]`, or `--reason duplicate --duplicate-of M` for a duplicate. It adds `wontfix` (not planned) or `duplicate` before closing, and keeps the issue's other labels.
 
 `close` applies its label only when it exists in the repository. A missing one does not stop the close: the JSON's `warnings` names it (`label wontfix missing`); print each warning in your reply.
 
