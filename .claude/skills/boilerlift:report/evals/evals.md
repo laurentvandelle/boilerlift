@@ -52,4 +52,4 @@ Baseline: qa had no rule for a failed post.
 ## Trigger queries
 
 Should trigger: "write the review report for PR 31", "write QA scenarios for PR 31", "give me a QA checklist for this pull request", "/boilerlift:report <url>".
-Should not: "review this branch against the standards" (code review), "ship #14" (boilerlift:ship), "merge PR 31" (boilerlift:implement-plan-local), "write a backlog card" (boilerlift:create-backlog-card).
+Should not: "review this branch against the standards" (code review), "ship #14" (boilerlift:ship), "merge PR 31" (boilerlift:implement-plan-local), "write a product card" (boilerlift:create-product-card).

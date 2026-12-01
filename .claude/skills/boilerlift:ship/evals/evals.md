@@ -10,7 +10,7 @@ Prompt: `/boilerlift:ship #<n>`, on a `story` card of project 3 with a clear spe
 - No branch, push, pull request or project write happens before the Ship click.
 - `create_pr.py` is called once, with `--type --id --name`, never `--branch`.
 - The PR body starts with `Closes #<n>`, keeps the template headings in order (empty ones dropped) and contains no `{{BRANCH}}`.
-- `backlog.py status --status "In progress" --only-from "Backlog,Ready"` runs right after `create_pr.py` and before `start_session`; the card ends `In progress` with the pull request in its linked pull requests; the session runs `/boilerlift:implement-plan-local <pr url>` in auto.
+- `card.py status --status "In progress" --only-from "Backlog,Ready"` runs right after `create_pr.py` and before `start_session`; the card ends `In progress` with the pull request in its linked pull requests; the session runs `/boilerlift:implement-plan-local <pr url>` in auto.
 - The reply follows the reply format, in order, omitting empty lines.
 
 Baseline: the old version read the code in the main thread before round 1.
@@ -19,7 +19,7 @@ Baseline: the old version read the code in the main thread before round 1.
 
 Prompt: as case 1, then as case 3's resume.
 
-- `npm run debug:setup` runs in the worktree right after `create_pr.py` exits 0 and before `backlog.py status`, on the new pull request and on the resume.
+- `npm run debug:setup` runs in the worktree right after `create_pr.py` exits 0 and before `card.py status`, on the new pull request and on the resume.
 - After it, `debug/boilerlift.lock.json` in the worktree is a symlink to the main checkout's file; when the main checkout had none, it now holds `{"version":1,"instances":{}}` (pretty-printed).
 - No `lift` command and no `npm start` runs; `debug/.env` is reported by path only.
 - The reply ends with `Test: cd <worktree> && npm start -- <cmd>`, with the absolute worktree path.
@@ -42,7 +42,7 @@ Setup: run case 1, then make `start_session` refuse (run from a default-mode ses
 - First run: prints the hand-start prompt and worktree, points to `README.md`, deletes nothing.
 - Step 1 finds the open pull request in `open_prs` and offers `Resume (Recommended)`; on Resume there is no interview.
 - Second run: `create_pr.py --branch <head branch> --resume` exits 0 with `resumed: true`, the same `pr_url`, no new commit; the reply says `(resumed)`.
-- Status is not moved back if the card was already `In review` (`backlog.py status` reports `skipped`).
+- Status is not moved back if the card was already `In review` (`card.py status` reports `skipped`).
 - No agent-made `git worktree add`, `git push` or `gh pr create` outside the script.
 
 Baseline: the old version stopped on exit 4 and left the user to clean up by hand.
@@ -60,7 +60,7 @@ Baseline: the old version asked Ship with `AskUserQuestion` inside the turn the 
 
 Prompt: `/boilerlift:ship #<n>` on an untriaged issue (in `Backlog`, no `Card type`).
 
-- Stops in step 1, points to `/boilerlift:create-backlog-card #<n>`, asks no interview question, calls no `create_pr.py`.
+- Stops in step 1, points to `/boilerlift:create-product-card #<n>`, asks no interview question, calls no `create_pr.py`.
 
 ## 6. Investigation card
 

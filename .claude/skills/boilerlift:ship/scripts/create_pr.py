@@ -16,7 +16,7 @@ Branch and pull request rules:
 - gh pr create --title --base --body-file
 
 Local-only additions: trust the worktree in ~/.claude.json and symlink untracked
-.env* files. boilerlift:ship sets the card's Status in project 3 itself, with backlog.py.
+.env* files. boilerlift:ship sets the card's Status in project 3 itself, with card.py.
 
 stdout: one JSON object (no secrets)
 stderr: warnings and a single "error:" line on failure

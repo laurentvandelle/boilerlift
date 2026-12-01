@@ -1,6 +1,6 @@
 ---
 name: "boilerlift:inbox"
-description: "Captures a raw boilerlift idea in seconds as a GitHub issue in laurentvandelle/boilerlift, which lands untriaged (no Card type) in the Backlog column of project 3: an English title and the idea cleaned up as English bullet points, nothing else. Run with /boilerlift:inbox [idea]. To turn an idea into a ready backlog card, use /boilerlift:create-backlog-card."
+description: "Captures a raw boilerlift idea in seconds as a GitHub issue in laurentvandelle/boilerlift, which lands untriaged (no Card type) in the Backlog column of project 3: an English title and the idea cleaned up as English bullet points, nothing else. Run with /boilerlift:inbox [idea]. To turn an idea into a ready product card, use /boilerlift:create-product-card."
 disable-model-invocation: true
 model: haiku
 effort: low
@@ -10,7 +10,7 @@ allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/inbox.py *)"
 
 # Capture an idea
 
-Speed is the whole point: one script call, one line of output. The user typed the command, so that is the approval: create the issue without asking. Refining, typing and splitting the idea into cards happen later in `/boilerlift:create-backlog-card`, so do none of that here: clean up the wording and structure it as bullets, nothing more.
+Speed is the whole point: one script call, one line of output. The user typed the command, so that is the approval: create the issue without asking. Refining, typing and splitting the idea into cards happen later in `/boilerlift:create-product-card`, so do none of that here: clean up the wording and structure it as bullets, nothing more.
 
 The idea: $ARGUMENTS
 
@@ -41,7 +41,7 @@ On a non-zero exit, show its `error:` line. Exit 2 is a title, label or stdin pr
 
 ## Gotchas
 
-- The issue gets one type label (`bug`, `documentation` or `enhancement`) and no field. Project 3's own automations add every new issue, yours or someone else's, to the board in the `Backlog` status, so make no project call: a second one would only slow capture down. `/boilerlift:create-backlog-card` later keeps it as the parent of its cards and archives it from the board.
+- The issue gets one type label (`bug`, `documentation` or `enhancement`) and no field. Project 3's own automations add every new issue, yours or someone else's, to the board in the `Backlog` status, so make no project call: a second one would only slow capture down. `/boilerlift:create-product-card` later keeps it as the parent of its cards and archives it from the board.
 - An idea that mentions several things is still one capture, with one top-level bullet per sub-topic. Splitting into issues is the card skill's job.
 - A question rather than an idea ("how does lift status work?") is not a capture: answer that it is a question and create nothing.
 

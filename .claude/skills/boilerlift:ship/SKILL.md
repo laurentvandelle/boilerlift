@@ -1,17 +1,17 @@
 ---
 name: "boilerlift:ship"
-description: "One command from a backlog card in GitHub project 3 to a pull request that a separate session codes. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue] in the boilerlift repository to ship, start or work on a backlog card. For an interview without a pull request, use /boilerlift:interviewing."
+description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue] in the boilerlift repository to ship, start or work on a product card. For an interview without a pull request, use /boilerlift:interviewing."
 disable-model-invocation: true
-allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-backlog-card/scripts/backlog.py *)"
+allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *)"
 ---
 
-Take one backlog card (an issue of `laurentvandelle/boilerlift` with `Card type` set in project 3) from interview to a pull request being coded in its own session, in the boilerlift repository. Every skill it uses is in this repository's `.claude/skills/`, and it adds one step to the generic ship flow: the worktree's `debug/` project is set up so the user can run any lift command on the latest code of the branch. The user does three things: answer the interview, click **Ship**, and later do the QA in the coding session. Do every other step without asking, because the Ship click already approved them.
+Take one product card (an issue of `laurentvandelle/boilerlift` with `Card type` set in project 3) from interview to a pull request being coded in its own session, in the boilerlift repository. Every skill it uses is in this repository's `.claude/skills/`, and it adds one step to the generic ship flow: the worktree's `debug/` project is set up so the user can run any lift command on the latest code of the branch. The user does three things: answer the interview, click **Ship**, and later do the QA in the coding session. Do every other step without asking, because the Ship click already approved them.
 
 Rules that hold for the whole run:
 
 - **Run it from an auto-mode session.** The coding session starts in auto, and a session can't launch one in a higher mode than its own.
 - **Ship is the only go-ahead.** Nothing is created, pushed or written to the project before the user clicks Ship. With no one to answer (an unattended run), stop after the interview and list the open questions: a pull request built on guessed decisions costs more than a late one.
-- **`backlog.py` owns project 3.** It is `.claude/skills/boilerlift:create-backlog-card/scripts/backlog.py`, called below as `${CLAUDE_SKILL_DIR}/../boilerlift:create-backlog-card/scripts/backlog.py`. Exit 3 means the token lacks the `project` scope: say to run `gh auth refresh -s project` and stop.
+- **`card.py` owns project 3.** It is `.claude/skills/boilerlift:create-product-card/scripts/card.py`, called below as `${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py`. Exit 3 means the token lacks the `project` scope: say to run `gh auth refresh -s project` and stop.
 - **`create_pr.py` owns git and GitHub.** On any non-zero exit, report its one `error:` line and stop. Redoing its steps by hand skips its collision checks and can leave a half-made branch or a second pull request.
 - **Env files stay unread.** Report their paths and actions, never their contents, because they hold secrets.
 
@@ -19,10 +19,10 @@ Rules that hold for the whole run:
 
 The argument is the card's issue: a number, `#14` or its URL in `laurentvandelle/boilerlift`. No argument: stop and say `/boilerlift:ship <issue>` is required.
 
-Read it with `backlog.py read --issue <issue>`. Its title and body are the spec; `project_item.type` is the card type, `number` and `title` build the branch.
+Read it with `card.py read --issue <issue>`. Its title and body are the spec; `project_item.type` is the card type, `number` and `title` build the branch.
 
 - Exit 2 or 4 (not an issue of this repository, or not found): stop, and report the `error:` line.
-- No `project_item.type`: it is not a card yet. Stop and say to run `/boilerlift:create-backlog-card <issue>` first.
+- No `project_item.type`: it is not a card yet. Stop and say to run `/boilerlift:create-product-card <issue>` first.
 - Issue closed: stop and say so.
 - `project_item.status` other than `Backlog` or `Ready`: say so in the reply, and continue.
 - Body empty: say so, and run the interview from the title and the code alone.
@@ -118,7 +118,7 @@ It installs the root dependencies, builds `dist/`, installs `debug/` dependencie
 Do this right after the setup above and before step 7, on a new pull request and on a resume alike:
 
 ```bash
-${CLAUDE_SKILL_DIR}/../boilerlift:create-backlog-card/scripts/backlog.py status --issue <issue number> --status "In progress" --only-from "Backlog,Ready"
+${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py status --issue <issue number> --status "In progress" --only-from "Backlog,Ready"
 ```
 
 `--only-from` keeps a resumed card that is already `In review` where it is: the JSON then says `skipped`. On a non-zero exit, keep its `error:` line for the reply and continue, because the pull request doesn't depend on it.

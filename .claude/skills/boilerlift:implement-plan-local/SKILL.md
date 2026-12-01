@@ -2,12 +2,12 @@
 name: "boilerlift:implement-plan-local"
 description: Implements the decision summary in an open GitHub pull request body, in the current checkout on this machine. Plans its own steps from the code, runs the repo's verify command, commits and pushes with boilerlift:commit-push, posts the boilerlift:report review report (what was done, a diagram, risk-ranked links, assumptions and the QA scenarios) on the pull request, then asks Merge or fix. On Merge, squash-merges, deletes the branch, removes the worktree, fast-forwards the base branch (main or master) in the main checkout so the next session starts up to date, and the merge closes the card through Closes #N, which the project board moves to Done. Does not create a branch, a worktree, or a pull request. Use when the user invokes /boilerlift:implement-plan-local with a pull request URL, usually as the first prompt of the auto-mode session started by /boilerlift:ship in the kept worktree.
 disable-model-invocation: true
-allowed-tools: "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/preflight.py *), Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/finish.py *), Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-backlog-card/scripts/backlog.py *)"
+allowed-tools: "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/preflight.py *), Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/finish.py *), Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *)"
 ---
 
 Implement the decisions in one open pull request, in this checkout, report them for review and QA by the user, and merge.
 
-`boilerlift:ship` already created the branch, the worktree you are in, and the pull request, and set its backlog card (an issue in GitHub project 3) to `In progress`. The user will run the app here and QA it, so a pushed, verified branch and a clear review report come first, then the merge on their word.
+`boilerlift:ship` already created the branch, the worktree you are in, and the pull request, and set its product card (an issue in GitHub project 3) to `In progress`. The user will run the app here and QA it, so a pushed, verified branch and a clear review report come first, then the merge on their word.
 
 ## Input
 
@@ -67,7 +67,7 @@ Commit and push with the `/boilerlift:commit-push` skill. It pushes this pull re
 Right after the first push and before QA, move the card to `In review`:
 
 ```bash
-${CLAUDE_SKILL_DIR}/../boilerlift:create-backlog-card/scripts/backlog.py status --issue <card> --status "In review" --only-from "In progress"
+${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py status --issue <card> --status "In review" --only-from "In progress"
 ```
 
 `--only-from` makes a re-run after a fix a no-op (`skipped`). No `card` in the preflight JSON, or a non-zero exit: warn and continue, because QA does not depend on it.

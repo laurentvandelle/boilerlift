@@ -10,7 +10,7 @@ The body is read from stdin. --label is the issue's native type label: bug, docu
 The label is applied only when it exists in the repository: a missing one is skipped, the issue is still
 created, and "warnings" names it (for example "label documentation missing"). The issue gets no field:
 project 3's own automations put it in the board's Backlog column with no Card type, and
-/boilerlift:create-backlog-card triages it later.
+/boilerlift:create-product-card triages it later.
 
 stdout: one JSON object {"url", "number", "title", "labels", "warnings"}.  stderr: a single "error:" line on failure.
 """
