@@ -16,7 +16,7 @@ The person may have no technical background. Speak plainly, with no jargon.
 - **Warn the person not to paste the key in the chat.** If they paste it anyway, do not repeat it, do not write it anywhere, and tell them to regenerate it in n8n.
 - **Never write a secret to a file shared through Git.** The key goes in `.env` only. `lift init` writes a `.gitignore` that keeps `.env` out of Git.
 - **Publish only `hello`, and only after the person's yes in the chat.** Deploy to the `prod` target only, never to another one.
-- **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `npm run n8n` with `GET` only.
+- **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
 
 ## Before you start: find where to resume
@@ -183,7 +183,7 @@ Offer this step only once `npx lift ping --json` passes and steps 5 to 9 are don
 Read the list of their workflows yourself, with `GET` calls only:
 
 ```sh
-npm run n8n -- GET '/workflows?limit=250'
+npx lift api GET '/workflows?limit=250' -t prod
 ```
 
 When the answer has a `nextCursor`, call again with `&cursor=<nextCursor>` until it is `null`.
@@ -206,7 +206,7 @@ Show the names, and say each one becomes `workflows/<name>.workflow.ts`. The per
 
 For each picked workflow:
 
-1. Read it with `npm run n8n -- GET /workflows/<id>`. The file holds its current draft, not its published version. When `activeVersionId` is set and differs from `versionId`, tell the person by name that the file holds changes of the draft that are not published. When `activeVersionId` is `null`, tell them it was never published.
+1. Read it with `npx lift api GET /workflows/<id> -t prod`. The file holds its current draft, not its published version. When `activeVersionId` is set and differs from `versionId`, tell the person by name that the file holds changes of the draft that are not published. When `activeVersionId` is `null`, tell them it was never published.
 2. Write `workflows/<name>.workflow.ts`:
 
    ```ts
