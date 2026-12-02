@@ -1,24 +1,12 @@
 import { CliResult, ConnectedTarget } from '#src/cli/cli.model';
+import { StatusFormat, StatusTarget } from '#src/cli/commands/status/status.model';
+import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, header, next, rows, sections, stopped } from '#src/cli/output.render';
 import { TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_USAGE, statusExitCode } from '#src/cli/exit-codes';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { workflowLink } from '#src/core/n8n/n8n-api';
 import { StatusError, StatusReport, TargetStatus, WorkflowState, WorkflowStatus } from '#src/core/status/status.model';
-
-/** The target status runs on: its name, its url (the instance the lock file records under) and its workflows folder. */
-export interface StatusTarget {
-  name: string;
-  instance: string;
-  folder: string;
-}
-
-/** How the next steps are written: with `--target <name>` when the command line picked targets (`-t` or `--all`). */
-export interface StatusFormat {
-  named: boolean;
-  /** The workflows of the project are shown (not `--managed=false`): an empty project then gets its message. */
-  managed: boolean;
-}
 
 const SYMBOL_OF: Record<WorkflowState, Row['symbol']> = {
   missing: SYMBOLS.created,
@@ -84,13 +72,8 @@ function placeOf(target: ConnectedTarget): StatusTarget {
 }
 
 /** A `--managed` value that is neither true nor false: exit 1. With --json, the error on stdout too. */
-export function renderInvalidManaged(value: string, format: { json: boolean }): CliResult {
-  const message = `--managed takes true or false, found "${value}".`;
-  if (!format.json) {
-    return { exitCode: EXIT_USAGE, stdout: '', stderr: `${message}\n` };
-  }
-  const payload = { error: { kind: 'invalid-option', message }, exitCode: EXIT_USAGE };
-  return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr: `${message}\n` };
+export function renderInvalidManaged(value: string, format: ErrorFormat): CliResult {
+  return expectedError({ kind: 'invalid-option', message: `--managed takes true or false, found "${value}".`, exitCode: EXIT_USAGE }, format);
 }
 
 /** Where every workflow of one target stands: its text, its JSON payload and its recap. `empty`: the project has no workflow file. */

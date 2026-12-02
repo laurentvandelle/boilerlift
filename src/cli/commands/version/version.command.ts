@@ -1,4 +1,5 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { VersionOutput } from '#src/cli/commands/version/version.model';
 import { renderVersion } from '#src/cli/commands/version/version.render';
 import { defineCommand } from '#src/cli/define-command';
 import { EXIT_OK, EXIT_USAGE } from '#src/cli/exit-codes';
@@ -16,6 +17,6 @@ export const versionCommand: CommandDefinition = defineCommand({
   options: {},
   needs: ['version'],
   modes: {},
-  default: (_prepared, { version }) => Promise.resolve(version),
+  default: (_prepared, { version }): Promise<VersionOutput> => Promise.resolve(version),
   render: renderVersion,
 });

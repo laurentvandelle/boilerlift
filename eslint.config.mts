@@ -219,6 +219,7 @@ export default tseslint.config(
         { category: 'define-command', pattern: 'src/cli/define-command.ts' },
         { category: 'targets-render', pattern: 'src/cli/targets.render.ts' },
         { category: 'errors-render', pattern: 'src/cli/errors.render.ts' },
+        { category: 'cli-options', pattern: 'src/cli/options.ts' },
         { category: 'output-render', pattern: 'src/cli/output.render.ts' },
         { category: 'exit-codes', pattern: 'src/cli/exit-codes.ts' },
         { category: 'targets-need', pattern: 'src/cli/targets-need.ts' },
@@ -346,9 +347,10 @@ export default tseslint.config(
               // targets.render.ts lays out the output of a command that runs on targets (--target, --all).
               // output.render.ts holds the style every human output follows: sections, rows, symbols and colour.
               // errors.render.ts builds every usage error and expected error a command stops on.
+              // options.ts holds the global options (the command aliases and the target options) dispatch and help read.
               // exit-codes.ts holds every exit code, and maps what core returns to one.
               from: { element: { type: 'cli-command' } },
-              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'errors-render', 'output-render', 'exit-codes'] } } },
+              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'errors-render', 'cli-options', 'output-render', 'exit-codes'] } } },
             },
             {
               from: { element: { type: 'cli-command' } },

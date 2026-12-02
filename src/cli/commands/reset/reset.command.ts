@@ -1,8 +1,6 @@
-import { CommandDefinition, ConnectedTarget, Deps } from '#src/cli/cli.model';
+import { CommandDefinition, ConnectedTarget } from '#src/cli/cli.model';
+import { ListingStage, PlannedReset, ResetDeps, ResetOutput, ResetRunOptions } from '#src/cli/commands/reset/reset.model';
 import {
-  ListingStage,
-  PlannedReset,
-  ResetOutput,
   placeOf,
   renderConfirmation,
   renderDeclined,
@@ -106,16 +104,6 @@ export const resetCommand: CommandDefinition = defineCommand({
   render: (output, { format }) => (output.kind === 'declined' ? renderDeclined(output.mode) : renderTargets([output.run], { json: format.json, all: false })),
 });
 
-type ResetDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive'>;
-
-/** What the command line asks of a run: list only, remove without asking, print JSON, and archive or delete for good. */
-interface RunOptions {
-  dryRun: boolean;
-  yes: boolean;
-  json: boolean;
-  mode: RemovalMode;
-}
-
 function modeOf(deleteFlag: boolean): RemovalMode {
   return deleteFlag ? 'delete' : 'archive';
 }
@@ -124,7 +112,7 @@ function modeOf(deleteFlag: boolean): RemovalMode {
 async function run(
   target: ConnectedTarget,
   { targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive }: ResetDeps,
-  { dryRun, yes, json, mode }: RunOptions,
+  { dryRun, yes, json, mode }: ResetRunOptions,
 ): Promise<ResetOutput> {
   const place = placeOf(target);
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };

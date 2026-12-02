@@ -1,4 +1,5 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { PingOutput } from '#src/cli/commands/ping/ping.model';
 import { renderTargetReport } from '#src/cli/commands/ping/ping.render';
 import { defineCommand } from '#src/cli/define-command';
 import { renderTargets } from '#src/cli/targets.render';
@@ -32,8 +33,8 @@ its public API and the API key.`,
   },
   needs: ['targets', 'nodeVersion'],
   modes: {},
-  default: async (_prepared, { targets, nodeVersion }) => {
-    const runs = [];
+  default: async (_prepared, { targets, nodeVersion }): Promise<PingOutput> => {
+    const runs: PingOutput = [];
     for (const target of targets.selected) {
       const report = await checkConnection({ nodeVersion, config: target.connection, client: target.client });
       runs.push(renderTargetReport(target, report));

@@ -1,13 +1,8 @@
+import { SyncTarget } from '#src/cli/commands/creds-sync/creds-sync.model';
 import { header, next, sections } from '#src/cli/output.render';
 import { TargetRun } from '#src/cli/targets.render';
 import { syncExitCode } from '#src/cli/exit-codes';
 import { SyncReport } from '#src/core/credentials/credentials.model';
-
-/** The target a report is about: its name and the url of its instance. */
-export interface SyncTarget {
-  name: string;
-  instance: string;
-}
 
 /**
  * The sync of one target: its header, then the success lines and one line per missing key, or the failure and its next step. The

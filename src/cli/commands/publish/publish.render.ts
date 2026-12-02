@@ -1,4 +1,6 @@
 import { CliResult, ConnectedTarget, TargetSelection } from '#src/cli/cli.model';
+import { PublishFormat, PublishTarget } from '#src/cli/commands/publish/publish.model';
+import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped } from '#src/cli/output.render';
 import { TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE, outcomeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
@@ -15,21 +17,6 @@ import {
   UnknownName,
 } from '#src/core/publish/publish.model';
 import { StatusError } from '#src/core/status/status.model';
-
-/** The target publish runs on: its name, its url (the instance the lock file records under) and its workflows folder. */
-export interface PublishTarget {
-  name: string;
-  instance: string;
-  folder: string;
-}
-
-/** How the next steps are written: with `--target <name>` when the command line picked targets (`-t` or `--all`). */
-export interface PublishFormat {
-  named: boolean;
-}
-
-/** What the command prints: the run of each target, or a declined confirmation. */
-export type PublishOutput = { kind: 'runs'; runs: TargetRun[] } | { kind: 'declined'; names: string[] };
 
 const DECLINED = 'Nothing published.';
 
@@ -211,14 +198,10 @@ function planRow(workflow: PlannedPublish, target: PublishTarget, format: Publis
  * The answer was not yes (or stdin closed): exit 1, nothing was published. With --json, `next` is the same command
  * with `--yes`, which skips the question.
  */
-export function renderDeclined(names: string[], selection: TargetSelection, format: { json: boolean }): CliResult {
-  if (!format.json) {
-    return { exitCode: EXIT_USAGE, stdout: '', stderr: `${DECLINED}\n` };
-  }
+export function renderDeclined(names: string[], selection: TargetSelection, format: ErrorFormat): CliResult {
   const target = selection.kind === 'one' ? ` --target ${selection.name}` : selection.kind === 'all' ? ' --all' : '';
   const next = ['lift publish', ...names].join(' ') + `${target} --yes`;
-  const payload = { published: false, message: DECLINED, next, exitCode: EXIT_USAGE };
-  return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr: `${DECLINED}\n` };
+  return expectedError({ kind: 'declined', message: DECLINED, exitCode: EXIT_USAGE, payload: { published: false, message: DECLINED, next } }, format);
 }
 
 interface Summary {

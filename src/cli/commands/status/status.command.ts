@@ -1,5 +1,6 @@
 import { CommandDefinition } from '#src/cli/cli.model';
-import { StatusFormat, renderInvalidManaged, renderTargetStatus } from '#src/cli/commands/status/status.render';
+import { StatusFormat, StatusOutput } from '#src/cli/commands/status/status.model';
+import { renderInvalidManaged, renderTargetStatus } from '#src/cli/commands/status/status.render';
 import { defineCommand } from '#src/cli/define-command';
 import { renderConfigError, renderTargets } from '#src/cli/targets.render';
 import { EXIT_API_KEY_REJECTED, EXIT_CREDENTIALS_MISSING, EXIT_CREDENTIAL_SCOPE_MISSING, EXIT_OK, EXIT_UNREACHABLE, EXIT_USAGE } from '#src/cli/exit-codes';
@@ -76,7 +77,7 @@ export const statusCommand: CommandDefinition = defineCommand({
     return ok(filter);
   },
   modes: {},
-  default: async (filter, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile }, { target: selection }) => {
+  default: async (filter, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile }, { target: selection }): Promise<StatusOutput> => {
     const format: StatusFormat = { named: selection.kind !== 'default', managed: filter.managed };
     const statuses = await readStatusTargets({ config: targets.config, targets: targets.selected, filter }, { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) } });
     return statuses.map((status) => renderTargetStatus(status, format));

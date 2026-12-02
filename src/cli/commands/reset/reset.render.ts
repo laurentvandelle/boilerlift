@@ -1,4 +1,6 @@
 import { CliResult, ConnectedTarget } from '#src/cli/cli.model';
+import { ListingStage, PlannedReset, ResetTarget } from '#src/cli/commands/reset/reset.model';
+import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped } from '#src/cli/output.render';
 import { StopWording, TargetRun } from '#src/cli/targets.render';
 import { EXIT_CONFIRMATION_NEEDED, EXIT_OK, EXIT_USAGE, outcomeExitCode, readErrorExitCode } from '#src/cli/exit-codes';
@@ -6,28 +8,6 @@ import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { API_KEY_HINT } from '#src/core/n8n/n8n-api';
 import { RemovalMode, RemovalReport, RemovalResult, RemovalWriteCause, WorkflowToRemove } from '#src/core/removal/removal.model';
 import { KeptEntries, ResetPlan } from '#src/core/reset/reset.model';
-
-/** The target reset runs on: its name, its url (the instance the lock file records under) and its workflows folder. */
-export interface ResetTarget {
-  name: string;
-  instance: string;
-  folder: string;
-}
-
-/** One target whose reads went through: what reset removes there, and the entries it keeps for the other targets. */
-export interface PlannedReset {
-  target: ResetTarget;
-  plan: Extract<ResetPlan, { kind: 'ready' }>;
-}
-
-/** What the command prints: the run of its one target, or a declined confirmation, in the mode it asked about. */
-export type ResetOutput = { kind: 'run'; run: TargetRun } | { kind: 'declined'; mode: RemovalMode };
-
-/**
- * Why reset lists the workflows without removing them: `dry-run` (`--dry-run`), or `confirmation-needed` (no terminal,
- * or `--json`, and neither `--yes` nor `--force`: exit 11).
- */
-export type ListingStage = 'dry-run' | 'confirmation-needed';
 
 const DECLINED: Record<RemovalMode, string> = { archive: 'Nothing archived.', delete: 'Nothing deleted.' };
 
@@ -79,13 +59,9 @@ export function placeOf(target: ConnectedTarget): ResetTarget {
 }
 
 /** Reset ran without `--target <name>`, or with `--all`: exit 1, nothing was read or removed. */
-export function renderTargetNotNamed(format: { json: boolean }): CliResult {
-  const message = 'lift reset needs --target <name>, even with a single target declared: it resets one named target, never --all.\n';
-  if (!format.json) {
-    return { exitCode: EXIT_USAGE, stdout: '', stderr: message };
-  }
-  const payload = { error: { kind: 'target-not-named', message: message.trimEnd() }, exitCode: EXIT_USAGE };
-  return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr: message };
+export function renderTargetNotNamed(format: ErrorFormat): CliResult {
+  const text = 'lift reset needs --target <name>, even with a single target declared: it resets one named target, never --all.\n';
+  return expectedError({ kind: 'target-not-named', message: text.trimEnd(), text, exitCode: EXIT_USAGE }, format);
 }
 
 /** How reset words a lock file that cannot be read: nothing was removed. */

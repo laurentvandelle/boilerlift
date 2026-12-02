@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { CliResult, CommandContext, CommandDefinition, CommandInput, CommandOption } from '#src/cli/cli.model';
-import { COMMAND_ALIAS_OPTIONS, TARGET_OPTIONS, commandOptions } from '#src/cli/commands/help/help.options';
+import { COMMAND_ALIAS_OPTIONS, TARGET_OPTIONS, commandOptions } from '#src/cli/options';
 import { renderCommandHelp, renderGlobalHelp, renderHelp, unknownCommand } from '#src/cli/commands/help/help.render';
 import { usageError } from '#src/cli/errors.render';
 import { EXIT_UNEXPECTED } from '#src/cli/exit-codes';
