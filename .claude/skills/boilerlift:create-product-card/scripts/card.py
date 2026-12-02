@@ -8,6 +8,9 @@ name. A native update GitHub refuses leaves the board Status set and adds a "war
 Subcommands:
   context                          check gh auth, print the project's Card type and Status options
   read   --issue N                 print an issue and its Type/Status in the project
+  search --query Q [--limit N]     read-only: product cards (Card type set in project 3) matching Q, open and
+                                   closed, newest first, at most 20; each with number, title, type, status,
+                                   state, close reason and body
   create --type T --title X --body-file F [--parent N] [--dry-run]
                                    create the issue, add it to the project, Card type=T, Status=Ready;
                                    with --parent, attach it as a sub-issue of issue N
@@ -41,6 +44,7 @@ still closed, and the JSON carries "warnings" (for example "label wontfix missin
 
 Examples:
   card.py context
+  card.py search --query "deploy diff"
   card.py create --type story --title "Add lift diff command" --body-file /tmp/card1.md
 
 stdout: one JSON object.  stderr: a single "error:" line on failure.
@@ -69,6 +73,8 @@ TYPE_FIELD = "Card type"
 CLOSE_REASONS = ["not planned", "duplicate"]
 # native GitHub label added to an issue closed with no card
 CLOSE_LABELS = {"not planned": "wontfix", "duplicate": "duplicate"}
+# search: issues read from GitHub before keeping only cards, and the most cards returned
+SEARCH_FETCH, SEARCH_MAX = 100, 20
 # board rules move a Status asynchronously ("Item added to project" sets Backlog on a fresh card,
 # "Pull request linked to issue" sets In review once a PR opens), so the Status is checked again
 SETTLE_TRIES, SETTLE_DELAY = 3, 3.0
@@ -214,6 +220,49 @@ def read_issue(num: int) -> dict:
             "native_status": (issue.get("status") or {}).get("name"), "open_prs": prs, "project_item": item}
 
 
+SEARCH_QUERY = """
+query($q:String!,$n:Int!){search(query:$q,type:ISSUE,first:$n){nodes{... on Issue{
+ number title body url state stateReason createdAt
+ projectItems(first:20){nodes{project{number owner{... on User{login}}}
+  fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}}
+"""
+
+
+def search_query(text: str) -> str:
+    """The GitHub search string: issues of REPO matching `text`, open and closed, newest first."""
+    text = " ".join(text.split())
+    if not text:
+        raise Fail(2, "--query needs at least one word")
+    return f"repo:{REPO} is:issue sort:created-desc {text}"
+
+
+def close_reason(state: str, reason: str | None) -> str | None:
+    """COMPLETED -> "completed", NOT_PLANNED -> "not planned"; None while the issue is open."""
+    if state != "CLOSED" or not reason:
+        return None
+    return reason.lower().replace("_", " ")
+
+
+def search_cards(nodes: list[dict], limit: int) -> list[dict]:
+    """Keep the search results that are cards of project 3, newest first, at most `limit`."""
+    cards = []
+    for n in nodes:
+        if "number" not in (n or {}):
+            continue  # a pull request or an empty node
+        values = None
+        for item in (n.get("projectItems") or {}).get("nodes") or []:
+            if item["project"]["number"] == PROJECT and (item["project"]["owner"] or {}).get("login") == OWNER:
+                values = {v["field"]["name"]: v["name"] for v in item["fieldValues"]["nodes"] if v.get("field")}
+        if not values or not values.get(TYPE_FIELD):
+            continue  # untriaged issue, or not on the board
+        cards.append({"number": n["number"], "title": n["title"], "url": n["url"], "type": values[TYPE_FIELD],
+                      "status": values.get("Status"), "state": n["state"],
+                      "close_reason": close_reason(n["state"], n.get("stateReason")),
+                      "created_at": n.get("createdAt"), "body": n.get("body") or ""})
+    cards.sort(key=lambda c: c["created_at"] or "", reverse=True)
+    return cards[:limit]
+
+
 def set_field(p: dict, item_id: str, field: dict, option: str) -> None:
     gh("project", "item-edit", "--id", item_id, "--project-id", p["id"], "--field-id", field["id"],
        "--single-select-option-id", field["options"][option.lower()], parse=False)
@@ -338,6 +387,16 @@ def cmd_context(_a) -> dict:
 
 def cmd_read(a) -> dict:
     return read_issue(issue_number(a.issue))
+
+
+def cmd_search(a) -> dict:
+    if not 1 <= a.limit <= SEARCH_MAX:
+        raise Fail(2, f"--limit must be between 1 and {SEARCH_MAX}")
+    q = search_query(a.query)
+    data = gh("api", "graphql", "-f", f"query={SEARCH_QUERY}", "-f", f"q={q}", "-F", f"n={SEARCH_FETCH}")
+    nodes = (((data.get("data") or {}).get("search") or {}).get("nodes")) or []
+    cards = search_cards(nodes, a.limit)
+    return {"query": a.query, "count": len(cards), "cards": cards}
 
 
 def cmd_create(a) -> dict:
@@ -576,6 +635,8 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("context").set_defaults(fn=cmd_context)
     r = sub.add_parser("read"); r.add_argument("--issue", required=True); r.set_defaults(fn=cmd_read)
+    se = sub.add_parser("search"); se.add_argument("--query", required=True)
+    se.add_argument("--limit", type=int, default=SEARCH_MAX); se.set_defaults(fn=cmd_search)
     for name, fn in (("create", cmd_create), ("update", cmd_update)):
         s = sub.add_parser(name)
         if name == "update":

@@ -222,5 +222,70 @@ class PresentLabelsTest(unittest.TestCase):
         self.assertEqual((labels, warnings), ([], []))
 
 
+def hit(number, created, card_type="story", status="Done", state="CLOSED", reason="COMPLETED",
+        project=3, owner="laurentvandelle"):
+    values = [{"name": status, "field": {"name": "Status"}}]
+    if card_type:
+        values.append({"name": card_type, "field": {"name": "Card type"}})
+    return {"number": number, "title": f"Card {number}", "body": "b", "createdAt": created, "state": state,
+            "stateReason": reason, "url": f"https://github.com/laurentvandelle/boilerlift/issues/{number}",
+            "projectItems": {"nodes": [{"project": {"number": project, "owner": {"login": owner}},
+                                        "fieldValues": {"nodes": values}}]}}
+
+
+class SearchQueryTest(unittest.TestCase):
+    def test_should_search_issues_of_the_repository_newest_first_when_given_words(self):
+        q = card.search_query("  deploy   diff ")
+
+        self.assertEqual(q, "repo:laurentvandelle/boilerlift is:issue sort:created-desc deploy diff")
+
+    def test_should_refuse_when_the_query_is_blank(self):
+        with self.assertRaises(card.Fail) as ctx:
+            card.search_query("   ")
+
+        self.assertEqual(ctx.exception.code, 2)
+
+
+class CloseReasonTest(unittest.TestCase):
+    def test_should_name_the_reason_in_words_when_the_issue_is_closed(self):
+        reasons = [card.close_reason("CLOSED", r) for r in ["COMPLETED", "NOT_PLANNED", "DUPLICATE"]]
+
+        self.assertEqual(reasons, ["completed", "not planned", "duplicate"])
+
+    def test_should_give_none_when_the_issue_is_open(self):
+        reason = card.close_reason("OPEN", "REOPENED")
+
+        self.assertIsNone(reason)
+
+
+class SearchCardsTest(unittest.TestCase):
+    def test_should_keep_only_cards_of_project_3_when_results_mix_issues(self):
+        nodes = [hit(1, "2026-01-01"), hit(2, "2026-01-02", card_type=None), hit(3, "2026-01-03", project=4),
+                 hit(4, "2026-01-04", owner="someone"), {}, {"number": 5, "projectItems": {"nodes": []}}]
+
+        cards = card.search_cards(nodes, 20)
+
+        self.assertEqual([c["number"] for c in cards], [1])
+
+    def test_should_return_newest_first_and_cap_when_there_are_more_cards_than_the_limit(self):
+        nodes = [hit(n, f"2026-01-{n:02d}") for n in range(1, 6)]
+
+        cards = card.search_cards(nodes, 3)
+
+        self.assertEqual([c["number"] for c in cards], [5, 4, 3])
+
+    def test_should_give_type_status_state_close_reason_and_body_when_a_card_is_found(self):
+        cards = card.search_cards([hit(7, "2026-01-07", card_type="bug", reason="NOT_PLANNED")], 20)
+
+        c = cards[0]
+        self.assertEqual((c["type"], c["status"], c["state"], c["close_reason"], c["body"]),
+                         ("bug", "Done", "CLOSED", "not planned", "b"))
+
+    def test_should_give_no_close_reason_when_the_card_is_open(self):
+        cards = card.search_cards([hit(8, "2026-01-08", status="Ready", state="OPEN", reason=None)], 20)
+
+        self.assertIsNone(cards[0]["close_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
