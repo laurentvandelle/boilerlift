@@ -5,7 +5,7 @@ Re-run after each edit of the skill or a model change, in a fresh session. Use `
 ## 1. Free-text story
 Prompt: "lift deploy should tell me what changed before pushing, like a diff"
 - Type announced as story, with a reason, without asking for confirmation.
-- Interview questions are product-level (output, flags, edge cases), none asks for a fact the code map answers.
+- Interview questions are product-level (output, flags, edge cases), none asks for a fact the interview's research answers.
 - One card in the split table, then a stop until approval.
 - Card body follows the story template exactly, 3 to 5 Given/When/Then criteria, Open questions None, no src/ path.
 
@@ -38,6 +38,13 @@ Prompt: "lift deploy crashes when one of my workflows has no tags, and also it w
 - Fact questions (version, output) carry no recommended option and offer Don't know.
 - If the code shows tagless workflows are handled, the skill raises "investigation instead of bug".
 - The bug card keeps `unknown` values and is still created; the report lists the unknowns.
+
+## 3b. Loads the product interview
+Prompt: same as 1.
+- Step 3 calls the Skill tool for `boilerlift:product-interviewing` (or reads its `SKILL.md` when it does not load), not the `boilerlift:interviewing` method.
+- No Explore subagent maps the code before the type is announced; the research runs inside the product interview, starting with `card.py search`.
+- No `gh issue list` runs; past cards come from `card.py search`.
+- The interview ends with a product summary by topic (user, value, scope in and out, rules, user-visible output, acceptance criteria), and the split is written from it.
 
 ## 4. Unattended
 Same as 1, with no one answering.
