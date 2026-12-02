@@ -24,9 +24,12 @@ Subcommands:
   close  --issue N --reason "not planned"|duplicate [--duplicate-of M] --comment-file F [--dry-run]
                                    close an issue that gets no card, with a one-line reason; first adds the
                                    label duplicate (reason duplicate) or wontfix (reason not planned)
-  status --issue N --status S [--only-from A,B] [--dry-run]
+  status --issue N --status S [--only-from A,B] [--settle] [--dry-run]
                                    set the card's Status; skipped when the current Status is not in --only-from
-                                   (the native status is still set from the current Status)
+                                   (the native status is still set from the current Status); with --settle,
+                                   read it again and set it again each time a board rule moved it, and
+                                   exit 7 when it never stays put (--only-from is checked once, before, and
+                                   a card already at S is settled, not skipped)
   sync-native [--dry-run]          set the native status of every open product card whose native status
                                    differs from its board Status; changes nothing else
   setup-type-field [--dry-run]     create the single-select field "Card type" (run only after the user agrees)
@@ -66,7 +69,8 @@ TYPE_FIELD = "Card type"
 CLOSE_REASONS = ["not planned", "duplicate"]
 # native GitHub label added to an issue closed with no card
 CLOSE_LABELS = {"not planned": "wontfix", "duplicate": "duplicate"}
-# the board's "Item added to project" rule sets Backlog asynchronously, so a fresh card is checked again
+# board rules move a Status asynchronously ("Item added to project" sets Backlog on a fresh card,
+# "Pull request linked to issue" sets In review once a PR opens), so the Status is checked again
 SETTLE_TRIES, SETTLE_DELAY = 3, 3.0
 
 EXIT_CODES = """\
@@ -75,7 +79,8 @@ exit 2  usage error, or gh missing
 exit 3  gh not authenticated, or token lacks the project scope
 exit 4  not found: issue, project, Card type field, a Card type option or the Ready status option
 exit 5  an open issue already has this title (create only)
-exit 6  a gh call failed (a create that fails after the issue exists names its URL and the command to finish it)"""
+exit 6  a gh call failed (a create that fails after the issue exists names its URL and the command to finish it)
+exit 7  status --settle: the Status never stayed put (a board rule kept moving it)"""
 
 
 class Fail(Exception):
@@ -219,13 +224,37 @@ def add_to_project(url: str) -> str:
     return gh("project", "item-add", str(PROJECT), "--owner", OWNER, "--url", url, "--format", "json")["id"]
 
 
-def settle_status(p: dict, num: int, wanted: str) -> None:
-    for _ in range(SETTLE_TRIES):
-        time.sleep(SETTLE_DELAY)
+def settle(wanted: str, read, write, tries: int = SETTLE_TRIES, delay: float = SETTLE_DELAY,
+           sleep=time.sleep) -> str | None:
+    """Wait, read the Status, and write `wanted` again each time something moved it, up to `tries` times.
+
+    `read()` returns the current Status (or None); `write()` sets `wanted`. After the last write the
+    Status is read once more. Returns the last Status read: `wanted` (any case) when it stayed put.
+    """
+    current = None
+    for attempt in range(tries + 1):
+        sleep(delay)
+        current = read()
+        if (current or "").lower() == wanted.lower() or attempt == tries:
+            return current
+        write()
+    return current
+
+
+def settle_status(p: dict, num: int, wanted: str) -> str | None:
+    """Undo the board rules that move a card's Status after a write; returns the final Status."""
+    def read():
+        return (read_issue(num)["project_item"] or {}).get("status")
+
+    def write():
         item = read_issue(num)["project_item"]
-        if item and (item["status"] or "").lower() == wanted.lower():
-            return
         set_field(p, item["id"] if item else add_to_project(read_issue(num)["url"]), p["status"], wanted)
+
+    return settle(wanted, read, write)
+
+
+def settled(wanted: str, final: str | None) -> bool:
+    return (final or "").lower() == wanted.lower()
 
 
 def native_for(board: str) -> str:
@@ -457,6 +486,8 @@ def cmd_status(a) -> dict:
     issue = read_issue(num)
     current = (issue["project_item"] or {}).get("status")
     only_from = [s.strip() for s in (a.only_from or "").split(",") if s.strip()]
+    if a.settle and only_from:
+        only_from.append(a.status)  # a card already there still gets settled against a later move
     if not status_allowed(current, only_from):
         # the board stays as it is, but the native status still follows it
         native = native_for(current)
@@ -467,11 +498,22 @@ def cmd_status(a) -> dict:
                 "native_status": native, "warnings": set_native(num, issue["node_id"], current)}
     if a.dry_run:
         return {"dry_run": True, "would_set": issue["url"], "from": current, "status": a.status,
-                "native_status": native_for(a.status)}
+                "native_status": native_for(a.status), "settle": a.settle}
     item = (issue["project_item"] or {}).get("id") or add_to_project(issue["url"])
     set_field(p, item, p["status"], a.status)
+    if not a.settle:
+        return {"issue": issue["url"], "from": current, "status": a.status, "native_status": native_for(a.status),
+                "warnings": set_native(num, issue["node_id"], a.status)}
+    # --only-from is checked once, above: the settle loop undoes any later move, board rules included
+    final = settle_status(p, num, a.status)
+    if not settled(a.status, final):
+        # the native status follows the board as it is left, then the run fails
+        if final:
+            set_native(num, issue["node_id"], final)
+        raise Fail(7, f'#{num}: Status did not stay "{a.status}" (now "{final}" after {SETTLE_TRIES} tries) '
+                      f'-- a board workflow keeps moving it; set it on the board')
     return {"issue": issue["url"], "from": current, "status": a.status, "native_status": native_for(a.status),
-            "warnings": set_native(num, issue["node_id"], a.status)}
+            "settled": True, "warnings": set_native(num, issue["node_id"], a.status)}
 
 
 ITEMS_QUERY = """
@@ -555,7 +597,8 @@ def main() -> int:
     cl.add_argument("--reason", required=True, choices=CLOSE_REASONS); cl.add_argument("--duplicate-of")
     cl.add_argument("--comment-file", required=True); cl.add_argument("--dry-run", action="store_true"); cl.set_defaults(fn=cmd_close)
     stt = sub.add_parser("status"); stt.add_argument("--issue", required=True); stt.add_argument("--status", required=True)
-    stt.add_argument("--only-from"); stt.add_argument("--dry-run", action="store_true"); stt.set_defaults(fn=cmd_status)
+    stt.add_argument("--only-from"); stt.add_argument("--settle", action="store_true")
+    stt.add_argument("--dry-run", action="store_true"); stt.set_defaults(fn=cmd_status)
     sn = sub.add_parser("sync-native"); sn.add_argument("--dry-run", action="store_true"); sn.set_defaults(fn=cmd_sync_native)
     st = sub.add_parser("setup-type-field"); st.add_argument("--dry-run", action="store_true"); st.set_defaults(fn=cmd_setup)
     a = ap.parse_args()

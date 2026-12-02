@@ -60,6 +60,59 @@ class StatusAllowedTest(unittest.TestCase):
         self.assertTrue(allowed)
 
 
+class Board:
+    """A fake board Status: each read returns the next scripted value, each write is counted."""
+
+    def __init__(self, reads):
+        self.reads, self.writes, self.sleeps = list(reads), 0, 0
+
+    def read(self):
+        return self.reads.pop(0)
+
+    def write(self):
+        self.writes += 1
+
+    def sleep(self, _delay):
+        self.sleeps += 1
+
+    def settle(self, wanted="In progress", tries=3):
+        return card.settle(wanted, self.read, self.write, tries=tries, delay=0, sleep=self.sleep)
+
+
+class SettleTest(unittest.TestCase):
+    def test_should_stop_without_writing_when_the_status_stays_put(self):
+        board = Board(["in progress"])
+
+        final = board.settle()
+
+        self.assertEqual((final, board.writes), ("in progress", 0))
+        self.assertTrue(card.settled("In progress", final))
+
+    def test_should_set_it_again_when_a_board_rule_moved_it_to_in_review(self):
+        board = Board(["In review", "In progress"])
+
+        final = board.settle()
+
+        self.assertEqual((final, board.writes), ("In progress", 1))
+        self.assertTrue(card.settled("In progress", final))
+
+    def test_should_report_the_last_status_when_it_never_stays_put(self):
+        board = Board(["In review"] * 4)
+
+        final = board.settle(tries=3)
+
+        self.assertEqual((final, board.writes, board.sleeps), ("In review", 3, 4))
+        self.assertFalse(card.settled("In progress", final))
+
+    def test_should_not_count_a_card_off_the_board_as_settled(self):
+        board = Board([None, None])
+
+        final = board.settle(tries=1)
+
+        self.assertEqual((final, board.writes), (None, 1))
+        self.assertFalse(card.settled("In progress", final))
+
+
 class BlockersToAddTest(unittest.TestCase):
     def test_should_keep_the_order_and_drop_repeats_when_given_several_blockers(self):
         todo = card.blockers_to_add(40, [38, 36, 38], [])
