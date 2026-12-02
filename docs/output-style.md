@@ -71,7 +71,7 @@ lift deploy · dev (https://n8n.example.com)
 ↺ weekly-sync   restored  workflows/weekly-sync.json (unpublished draft)
 ✗ invoices      failed
   PUT /api/v1/workflows/inv1 : HTTP 500: boom
-  → Check the workflow in the n8n editor, then run deploy again
+  → Check the workflow file and the n8n instance, then run deploy again
 ! weekly-sync: workflow ws1 was archived in n8n; it is back as an unpublished draft
 
 1 created, 1 updated, 1 restored, 0 skipped, 1 failed.
