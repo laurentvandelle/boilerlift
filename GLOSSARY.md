@@ -35,6 +35,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 
 - **Status**: `lift status`, read-only: the state of each workflow of a target on its instance, and the next step.
 - **State**: where one workflow stands, the first that holds in this order: `missing` (no lock entry, or its recorded id answers 404), `archived`, `differs` (differs from n8n: the local file and the draft differ; status cannot tell which side changed), `draft-pending` (draft not yet published: the draft holds the local file but is not the published version), `up-to-date`. A lock entry with no workflow file left is `removed`. A workflow of the instance that the lock file does not record is `unmanaged` (not in my project). _Avoid_: drift, out of sync.
+- **Failed workflow**: a managed workflow whose latest execution on the prod target ended in error, whatever its mode (manual, trigger, webhook…). A workflow with no execution is not failed. _Avoid_: broken workflow, erroring workflow.
 
 ### Deploy
 
