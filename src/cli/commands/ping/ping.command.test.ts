@@ -14,7 +14,6 @@ import { FakeN8n, fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/
 import { runCli } from '#src/cli/run-cli';
 
 const INPUT = { positionals: [], values: {} };
-const JSON_INPUT = { positionals: [], values: { json: true } };
 const ALL = { positionals: [], values: { all: true } };
 const API_KEY = 'super-secret-key';
 

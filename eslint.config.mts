@@ -224,6 +224,7 @@ export default tseslint.config(
         { category: 'exit-codes', pattern: 'src/cli/exit-codes.ts' },
         { category: 'targets-need', pattern: 'src/cli/targets-need.ts' },
         { category: 'node-context', pattern: 'src/cli/node-context.ts' },
+        { category: 'run-cli', pattern: 'src/cli/run-cli.ts' },
         { category: 'fake', pattern: 'src/**/*.fake.ts' },
         { category: 'n8n-client', pattern: 'src/services/n8n/n8n-client.ts' },
         { category: 'bin', pattern: 'src/bin.ts' },
@@ -425,6 +426,11 @@ export default tseslint.config(
               // Command tests build their context with fakeContext() from cli/cli.fake.ts (src/cli/AGENTS.md).
               from: { element: { type: 'cli-command' }, file: { categories: 'test' } },
               allow: { to: { element: { type: 'cli' }, file: { categories: 'fake' } } },
+            },
+            {
+              // Command tests pin the whole output of their command through runCli, dispatch included (src/cli/AGENTS.md).
+              from: { element: { type: 'cli-command' }, file: { categories: 'test' } },
+              allow: { to: { element: { type: 'cli' }, file: { categories: 'run-cli' } } },
             },
             {
               // The allowlist already blocks this edge. This policy only names the rule in the error.

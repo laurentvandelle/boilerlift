@@ -19,7 +19,7 @@
   - `<name>.command.ts`: the definition, with its help inline, its options and its handlers, which call `core/`. A `stdout` or `stderr` property in it fails lint: `render` returns what a render function builds.
   - `<name>.render.ts`: the functions that turn what `core/` returns into the `CliResult` (marks, columns, wording, the `--json` payload, the stdout/stderr split).
   - `<name>.model.ts`: types only. The options the handlers parse the command line into (the run options, the format, the deps a helper reads) and the output type the handlers return and `render` takes. A command with no type of its own still names its output there (`version.model.ts`).
-  - `<name>.command.test.ts`: the tests of the command.
+  - `<name>.command.test.ts`: the tests of the command. Its last `describe`, `lift <name>, whole output through runCli`, pins the whole `CliResult` of each case (success, bad arguments, n8n unreachable, text and `--json`) through `runCli`. A change of wording updates it there.
 - Each need has one shared helper. Do not write another:
   - Arguments: the `options` of `defineCommand`, parsed by dispatch; `input.options`, `input.format` and `input.mode` read them.
   - A usage error (exit 1, the reason, then the help): `usageError` in `errors.render.ts`.
