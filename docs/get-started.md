@@ -19,6 +19,44 @@ The person may have no technical background. Speak plainly, with no jargon.
 - **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
 
+## Choose your language
+
+Ask this first, on every run, a resumed one too, before any check: "Which language would you like to work in? For example English, français, Español, Deutsch." This is the working language.
+
+- **A clear answer** names a language, in any language or as a code (`français`, `Spanish`, `de`). Take it.
+- **Anything else**: ask once more. Still unclear: say you will go on in English, and go on. Nothing is translated.
+
+Once it is chosen:
+
+- Talk to the person in the working language for the rest of the guide, every step included.
+- If you have a user memory of your own (for example Claude Code memory), save the working language there, so a later session talks to them in it. Write it nowhere in the project.
+
+### Translate the project
+
+Step 3 sends you here right after `npm install`, when the working language is not English. In English, skip this section: the project stays exactly as `lift init` wrote it.
+
+Translate into the working language, in every file of the project:
+
+- the docs, `README.md` and `AGENTS.md`;
+- the instructions of the skills under `.claude/skills/`;
+- the code comments;
+- the strings a user sees, including the `Hello from Boilerlift` greeting in `code/hello.ts`.
+
+These stay in English, wherever they appear:
+
+- file and folder names;
+- code identifiers, object keys and config keys (the `message` key in `code/hello.ts` included);
+- the terms of `GLOSSARY.md`;
+- workflow names and node names, such as `hello`, **Hello from Boilerlift** and **Say hello**: the checks of [Before you start](#before-you-start-find-where-to-resume) look for them;
+- skill names, such as `BOILERLIFT:ship`;
+- status values and command output, such as `draft-pending` or `up-to-date`.
+
+When you translate a string that a test checks, update the test in the same edit: `code/hello.test.ts` expects the greeting of `code/hello.ts`.
+
+Then run `npm run verify`. Fix every failure and run it again, until it passes. Only then go on.
+
+Tell the person, in one or two sentences, that the project now speaks their language, and that the names Boilerlift and n8n rely on stay in English.
+
 ## Before you start: find where to resume
 
 The person may have started before. Run these checks in order, and stop at the first one that fails:
@@ -73,6 +111,8 @@ npm install
 ```
 
 Use `boilerlift@latest`, not `boilerlift`, so an old copy in the npx cache cannot run. `init` downloads the project files and the Agent kit, writes them into the folder, and prints the next steps. If it exits 13, it could not download them: read its message, fix the cause (Git missing, no network) and run it again. Work inside that folder from now on: every later command runs there.
+
+When the working language is not English, translate the project now, before you go on: follow [Translate the project](#translate-the-project).
 
 Tell the person what the folder now holds, in plain words: their workflows will live there as files, one per workflow, kept in Git like any other code, so every change is saved and can be undone.
 
@@ -170,7 +210,7 @@ Explain that publishing makes the draft of `hello` the version that runs on its 
 npx lift publish hello -t prod --yes
 ```
 
-Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`. `npx lift status -t prod` now shows `hello` as `up-to-date`.
+Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`, or with the greeting you translated in step 3. `npx lift status -t prod` now shows `hello` as `up-to-date`.
 
 ## Step 10: bring your workflows
 
