@@ -66,7 +66,7 @@ Without names, the last line counts only `published` and `failed`: workflows alr
 
 ## JSON
 
-Each result carries its `action` (`published`, `already-published`, `refused`, `differs` (without names) or `failed`, with its `error`) and `next`, the command to run, or `null`. The types live in [`src/core/publish/publish.model.ts`](../../src/core/publish/publish.model.ts).
+Each result carries its `action` (`published`, `already-published`, `refused`, `differs` (without names) or `failed`, with its `error`) and `next`, the command to run, or `null`. For a workflow that n8n refused to publish, `next` is `lift deploy`, as for one that differs from n8n. The types live in [`src/core/publish/publish.model.ts`](../../src/core/publish/publish.model.ts).
 
 ## Calls
 
