@@ -13,9 +13,8 @@ project to a new version, create a new one and move your files into it (docs/upg
 
 The project holds boilerlift.config.ts with one target, prod, read from N8N_URL and
 N8N_API_KEY, an example workflow in workflows/ with its tested Code node function in code/,
-package.json with npm run verify (ESLint, tsc, Vitest) and npm run n8n (one call to the n8n
-public API), and the Agent kit: AGENTS.md with its docs, the BOILERLIFT: skills in
-.claude/skills/, and the Claude Code guardrails in .claude/.
+package.json with npm run verify (ESLint, tsc, Vitest), and the Agent kit: AGENTS.md with its
+docs, the BOILERLIFT: skills in .claude/skills/, and the Claude Code guardrails in .claude/.
 
 init only writes files: it never runs git init or npm install, and never writes .env. It
 prints the commands that finish the setup.`;
