@@ -68,5 +68,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 ### Product cards
 
 - **Product card**: an issue of boilerlift with Card type set on project 3. _Avoid_: backlog card, ticket.
+- **Untriaged issue**: an issue of boilerlift with no Card type. _Avoid_: raw issue.
+- **Ready card**: a product card whose Status is Ready. _Avoid_: triaged card.
 - **Product interview**: the interview that settles what a card does and why, before the card exists. _Avoid_: card interview.
 - **Ship interview**: the interview that turns a card into a plan for a pull request. _Avoid_: technical interview.
