@@ -42,6 +42,7 @@ It also writes the Agent kit, for AI agents:
 | `ARCHITECTURE.md`, `GLOSSARY.md` | The layout of the project, and the words of n8n and Boilerlift |
 | `docs/` | How to write the instruction files, the tests and an architecture decision |
 | `.claude/skills/BOILERLIFT:ship/` | The entry skill: `/BOILERLIFT:ship <what the workflow should do>` interviews the user (trigger, inputs, services and credentials, expected result), shows a mermaid diagram of the nodes and a short summary, and on the user's "Shared understanding" writes the files, runs `npm run verify` and `lift deploy -t prod --dry-run`, deploys a draft on `prod` and gives the QA scenarios. It publishes only on a separate yes |
+| `.claude/skills/BOILERLIFT:debug/` | `/BOILERLIFT:debug [link]`, or the user saying a workflow failed: finds the managed workflows whose latest execution on `prod` ended in error (or reads the linked workflow or execution), diagnoses the failure, and once the user agrees with the change fixes the workflow file, then follows `BOILERLIFT:ship` up to a draft on `prod` and its QA scenarios. It publishes only on a separate yes |
 | `.claude/skills/BOILERLIFT:interviewing/` | An interview on any topic, in rounds of multiple-choice questions, until shared understanding |
 | `.claude/skills/BOILERLIFT:plan/` | The summary of the workflow, in a strict template, shown in the chat only |
 | `.claude/skills/BOILERLIFT:qa/` | The QA scenarios to run in n8n on the deployed draft |

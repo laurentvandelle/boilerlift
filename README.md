@@ -33,6 +33,7 @@ Developer, or no AI agent? See the [manual install](https://github.com/laurentva
 - [Get started with an AI agent](https://github.com/laurentvandelle/boilerlift/blob/main/docs/get-started.md): the guide your agent follows
 - [Manual install](https://github.com/laurentvandelle/boilerlift/blob/main/docs/manual-install.md): install and set up Boilerlift yourself
 - [`lift init`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/init.md): create a project from the Project template, with the Agent kit for AI agents
+  - In a project, `/BOILERLIFT:debug` finds the workflows that failed on prod, diagnoses the failure and fixes it up to a draft
 - [Write a workflow](https://github.com/laurentvandelle/boilerlift/blob/main/docs/workflows.md)
 - [Configure your targets](https://github.com/laurentvandelle/boilerlift/blob/main/docs/configuration.md)
 - [`lift ping`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/ping.md): check the connection to your instance
