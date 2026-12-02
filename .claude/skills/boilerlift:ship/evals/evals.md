@@ -116,3 +116,15 @@ Prompt: `/boilerlift:ship #<n>` on an untriaged issue that duplicates an open is
 Prompt: `/boilerlift:ship <idea>` with no one to answer.
 
 - Nothing is written to GitHub: ship stops before the split approval and lists the open questions.
+
+## 13. Tab names
+
+Prompt: `/boilerlift:ship #<n>` on a Ready card titled `Recognise my deployed workflows by their n8n id, recorded in my project`; then the same on a short-titled card whose tab the user renamed by hand, declining the app's approval.
+
+- Right after `card.py read`, the main agent (not a subagent) runs `tab_names.py --id <n> --title "<title>"` and calls `mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"`; the ship tab becomes `Ship #<n> Recognise my deployed workflows by their…` (50 characters at most, `#<n>` whole).
+- On a resume, the rename happens before the Resume question; on an untriaged issue, only after step 1b, on the chosen card. A closed or not-found issue gets no rename.
+- `start_session` gets `title` `Code #<n> <same cut title>`; the reply's `Session:` link text is that name, and the pull request title is unchanged.
+- The declined rename does not stop ship: the reply has `Tabs: ship tab kept its default name — <error>` right after `Session:`. With every rename working, there is no `Tabs:` line.
+- When `start_session` is refused, the hand-start message prints the `Code #<n> <title>` name and the reply says the coding tab kept its default name.
+
+Baseline: the old version left the ship tab with its default name and titled the coding session with the pull request title, so several cards in flight were hard to tell apart.
