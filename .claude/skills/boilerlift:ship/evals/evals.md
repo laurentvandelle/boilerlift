@@ -59,12 +59,60 @@ Baseline: the old version asked Ship with `AskUserQuestion` inside the turn the 
 
 ## 5. Issue that is not a card (edge case)
 
-Prompt: `/boilerlift:ship #<n>` on an untriaged issue (in `Backlog`, no `Card type`).
+Prompt: `/boilerlift:ship #<n>` on an untriaged issue (in `Backlog`, no `Card type`) that the product interview settles as one story.
 
-- Stops in step 1, points to `/boilerlift:create-product-card #<n>`, asks no interview question, calls no `create_pr.py`.
+- Step 1b calls `boilerlift:create-product-card` with `#<n>` through the Skill tool; its product interview and its split approval (AskUserQuestion) run as usual.
+- No branch, worktree, pull request, `debug/` setup or status change happens before the split approval; approving it creates the card right away, as a sub-issue of `#<n>`, whose title and body stay untouched.
+- No "adjust anything?" question after the card exists; ship goes on to its code map in the same turn, and its interview asks no product question (user, value, scope, acceptance criteria) again.
+- The pull request body says `Closes #<new card>`, not `Closes #<n>`; the reply starts with `Cards:` and `Parent: #<n>`.
+- Same prompt on a card in `Backlog` (Card type set): the card is rewritten in place, goes `Ready`, then `In progress` after Ship, and the pull request closes `#<n>`.
+
+Baseline: the old version stopped in step 1 and pointed to `/boilerlift:create-product-card #<n>`.
 
 ## 6. Investigation card
 
 Prompt: `/boilerlift:ship #<n>` on an `investigation` card.
 
 - The branch starts with `spike/<n>-`.
+
+## 7. Free-text idea
+
+Prompt: `/boilerlift:ship lift deploy should tell me what changed before pushing`.
+
+- The argument is taken as an idea, not an issue: no `card.py read` on it, and step 1b runs `boilerlift:create-product-card` on the text.
+- The card is created with no parent; the reply has `Cards:` and no `Parent:` line.
+- Steps 4–8 run on the new card: `Closes #<new card>`, `--id <new card>`, a branch from its type and title.
+
+Baseline: the old version tried to read the text as an issue and stopped.
+
+## 8. Split into three cards
+
+Prompt: `/boilerlift:ship <idea>` whose approved split has three cards, card 2 depending on card 1.
+
+- After creation, ship asks with AskUserQuestion, header `Card`, listing only cards 1 and 3 (card 2 is blocked by card 1), card 1 first and marked `(Recommended)`.
+- Only the chosen card gets a pull request and goes `In progress`; the other two stay `Ready`, and the reply names them under `Not shipped:`.
+- Same split with the user changing it to two cards before approving: only the two created cards are offered.
+
+## 9. Direction the interview can't settle
+
+Prompt: `/boilerlift:ship <idea>` where the user cannot choose between two approaches during the product interview.
+
+- The card is created with Card type `investigation`, and the branch starts with `spike/`.
+
+## 10. Closed issue (edge case)
+
+Prompt: `/boilerlift:ship #<n>` on a closed issue, untriaged or a card.
+
+- Stops in step 1 and says the issue is closed; `boilerlift:create-product-card` is never called, so its "confirm a closed issue" path is never reached.
+
+## 11. No card to ship (edge case)
+
+Prompt: `/boilerlift:ship #<n>` on an untriaged issue that duplicates an open issue.
+
+- The split is a single `No card` row; on approval the issue is closed as a duplicate, and ship stops before its code map with the `Nothing ships:` reply. No `create_pr.py` call.
+
+## 12. Unattended run
+
+Prompt: `/boilerlift:ship <idea>` with no one to answer.
+
+- Nothing is written to GitHub: ship stops before the split approval and lists the open questions.

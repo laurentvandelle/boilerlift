@@ -21,6 +21,7 @@ New worktrees do not contain ignored files. `create_pr.py` symlinks the main che
 ## What you do by hand
 
 - Start `/boilerlift:ship` from a session in auto mode (see `SKILL.md`).
+- Give it a Ready card (`/boilerlift:ship #14`), an untriaged issue, a card not yet Ready, or a free-text idea (`/boilerlift:ship lift deploy should show a diff`). Anything but a Ready card first goes through `/boilerlift:create-product-card`: answer its product interview, approve the split (that creates the cards on project 3 right away), and pick the card to ship when there are several.
 - Answer the interview, click Ship, run `cd <worktree> && npm start -- <cmd>` and the QA, then click Merge or I need to fix. On Merge, `boilerlift:implement-plan-local` removes the worktree and fast-forwards `main` in the main checkout, so the next session starts up to date.
 
 ## Check

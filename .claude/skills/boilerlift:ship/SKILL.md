@@ -1,32 +1,55 @@
 ---
 name: "boilerlift:ship"
-description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress and keeps it there against the board's pull request rule until the coding session's first push (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue] in the boilerlift repository to ship, start or work on a product card. For an interview without a pull request, use /boilerlift:interviewing."
+description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Takes a Ready card, or an untriaged issue, a card not yet Ready or a free-text idea, which it first turns into Ready cards with /boilerlift:create-product-card before shipping one of them. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress and keeps it there against the board's pull request rule until the coding session's first push (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue or idea] in the boilerlift repository to ship, start or work on a product card, an issue or an idea. For an interview without a pull request, use /boilerlift:interviewing."
 disable-model-invocation: true
 allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *)"
 ---
 
-Take one product card (an issue of `laurentvandelle/boilerlift` with `Card type` set in project 3) from interview to a pull request being coded in its own session, in the boilerlift repository. Every skill it uses is in this repository's `.claude/skills/`, and it adds one step to the generic ship flow: the worktree's `debug/` project is set up so the user can run any lift command on the latest code of the branch. The user does three things: answer the interview, click **Ship**, and later do the QA in the coding session. Do every other step without asking, because the Ship click already approved them.
+Take one product card (an issue of `laurentvandelle/boilerlift` with `Card type` set in project 3) from interview to a pull request being coded in its own session, in the boilerlift repository. An untriaged issue, a card not yet Ready or a free-text idea first goes through `boilerlift:create-product-card` (step 1b), so every pull request still has a card on project 3. Every skill it uses is in this repository's `.claude/skills/`, and it adds one step to the generic ship flow: the worktree's `debug/` project is set up so the user can run any lift command on the latest code of the branch. The user does three things: answer the interview, click **Ship**, and later do the QA in the coding session (plus, from step 1b, the product interview, the split approval and the card choice). Do every other step without asking, because the Ship click already approved them.
 
 Rules that hold for the whole run:
 
 - **Run it from an auto-mode session.** The coding session starts in auto, and a session can't launch one in a higher mode than its own.
-- **Ship is the only go-ahead.** Nothing is created, pushed or written to the project before the user clicks Ship. With no one to answer (an unattended run), stop after the interview and list the open questions: a pull request built on guessed decisions costs more than a late one.
+- **Ship is the only go-ahead for the pull request.** No branch, worktree, pull request, `debug/` setup or card status change happens before the user clicks Ship. The one earlier write is step 1b's: approving the split of `boilerlift:create-product-card` creates its cards on project 3 right away. With no one to answer (an unattended run), stop after the interview, or before the split approval in step 1b, and list the open questions: a pull request or a card built on guessed decisions costs more than a late one.
 - **`card.py` owns project 3.** It is `.claude/skills/boilerlift:create-product-card/scripts/card.py`, called below as `${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py`. Exit 3 means the token lacks the `project` scope: say to run `gh auth refresh -s project` and stop.
 - **`create_pr.py` owns git and GitHub.** On any non-zero exit, report its one `error:` line and stop. Redoing its steps by hand skips its collision checks and can leave a half-made branch or a second pull request.
 - **Env files stay unread.** Report their paths and actions, never their contents, because they hold secrets.
 
-## 1. Read the card
+## 1. Read the input
 
-The argument is the card's issue: a number, `#14` or its URL in `laurentvandelle/boilerlift`. No argument: stop and say `/boilerlift:ship <issue>` is required.
+No argument: stop and say `/boilerlift:ship <issue>` is required. Otherwise the argument is:
 
-Read it with `card.py read --issue <issue>`. Its title and body are the spec; `project_item.type` is the card type, `number` and `title` build the branch.
+- **An issue**: a number, `#14`, or an issue URL in `laurentvandelle/boilerlift`.
+- **A free-text idea**: any other argument, taken as the user's words. Go to step 1b.
+
+Read an issue with `card.py read --issue <issue>`. Its title and body are the spec; `project_item.type` is the card type, `number` and `title` build the branch. Check in this order:
 
 - Exit 2 or 4 (not an issue of this repository, or not found): stop, and report the `error:` line.
-- No `project_item.type`: it is not a card yet. Stop and say to run `/boilerlift:create-product-card <issue>` first.
-- Issue closed: stop and say so.
-- `project_item.status` other than `Backlog` or `Ready`: say so in the reply, and continue.
+- Issue closed: stop and say so, before any other check. `boilerlift:create-product-card` is never called on a closed issue.
+- No `project_item.type` (an untriaged issue), or `project_item.status` `Backlog` or empty (a card not yet Ready): go to step 1b.
+- `project_item.status` other than `Ready`: say so in the reply, and continue.
 - Body empty: say so, and run the interview from the title and the code alone.
 - `open_prs` not empty: a past run already holds the decisions. Ask `Resume (Recommended)` (reuse that pull request and its worktree, skip the interview) or `Stop`. Stop and wait. On Resume, go to step 5 and use its resume command with `open_prs[0].branch`. More than one open pull request: list them and stop.
+
+A Ready card goes on to step 2.
+
+## 1b. Make the card
+
+Only for an untriaged issue, a card not yet Ready, or a free-text idea. Call the Skill tool for `boilerlift:create-product-card`, with the issue number or the idea's text as its input. If it doesn't load, read `.claude/skills/boilerlift:create-product-card/SKILL.md` instead. Follow it as written (its product interview, its split approval with AskUserQuestion, its Definition of Ready, its writes), with these changes:
+
+- **Investigation for an open direction.** When a subject's direction is still open after the interview, its card type is `investigation`.
+- **Replace its ending.** Do not ask whether to adjust anything once the cards exist. Keep its report (each card's link, title and type, the issues it is blocked by, the parent's link) for step 8, and continue with ship in the same turn.
+- **Unattended run.** Its own rule stops it after the interview and writes nothing to GitHub; stop ship there too and list the open questions.
+
+An untriaged issue stays untouched and becomes the parent of the new cards; a card not yet Ready is rewritten in place and goes `Backlog` → `Ready` through `card.py update` (step 6 then sets `In progress`). That is `boilerlift:create-product-card`'s own behaviour: do not redo it.
+
+The created cards are the issues its `card.py create` and `card.py update` calls returned (`created` or `updated`), never the rows of a split the user changed afterwards. A card that waits on the Definition of Ready was not created.
+
+**No card to ship.** Stop before step 2 when no created card can ship: the split was a single `No card` row, every card failed the Definition of Ready, `card.py` exited 5 (an open issue already has that title), the user stopped at the issue's existing sub-issues, or every created card is blocked by an open issue. Do not ask the title collision question of `boilerlift:create-product-card`: report it. Reply with what was created, closed or left waiting, and why nothing ships (step 8 format). A re-run of `/boilerlift:ship` on a created card ships it.
+
+**Card choice.** The candidates are the created cards with no open blocker, in split order. One candidate: ship it. Several: ask with AskUserQuestion, header `Card`, one option per candidate (`#<n> <title>`, its type in the description), the first in split order first with `(Recommended)` added; past four, list the first four and the user can name another through Other. Stop and wait. The cards not chosen stay Ready with no pull request; step 8 names them.
+
+Then read the chosen card with `card.py read --issue <n>` and run step 1's issue checks on it except the step 1b route (its status and `open_prs` included), so its number, type and title drive steps 4–8.
 
 ## 2. Map the code (subagent)
 
@@ -41,9 +64,13 @@ Conventions to follow: <nearest AGENTS.md rules that apply>
 
 Without subagents, read the code yourself and keep only those notes.
 
+After step 1b, the product interview's research and summary are already in this conversation. Add them to the brief and ask the subagent to map only what they leave out, not to research the request again.
+
 ## 3. Interview
 
 Call the Skill tool twice, for `boilerlift:interviewing` and `boilerlift:domain-modeling`. If one doesn't load, read its `.claude/skills/<name>/SKILL.md` instead. Follow the interviewing rounds with the card and the summary as the subject, and apply domain modeling throughout. Ask only about the decisions the code does not settle.
+
+After step 1b, the card and its product interview already settled the user, the value, the scope and the acceptance criteria: never ask them again. Ask rounds only on the technical decisions still open; when none is, go straight to the Ship question below.
 
 Don't write `GLOSSARY.md` or an ADR during the interview: nothing is written before Ship, and the worktree is cut from `origin/HEAD`, so an edit in this checkout would miss the pull request. Settle each term or ADR with the user as a decision, and step 4 lists it under **Scope** (`Add to GLOSSARY.md: **<Term>**: …`, `Record ADR: <title> — <decision and why>`) for the coding session to write.
 
@@ -164,13 +191,29 @@ If the start is refused because `auto` is higher than this session's mode, or `s
 Reply in this order, one line each; omit a line that has nothing to say:
 
 ```text
+Cards: #14 story Recognise my deployed workflows by their n8n id, #15 story Show workflow diff before deploy (blocked by #14)
+Parent: #12
 PR: https://github.com/acme/boilerlift/pull/42 (resumed)
 Branch: feature/14-recognise-my-deployed-workflows-by-their-n8n-id
 Worktree: /Users/me/code/boilerlift-14-recognise-my-deployed-workflows-by-their-n8n-id
 Env files: .env linked, apps/api/.env exists
 Card: #14 In progress
+Not shipped: #15 stays Ready, no pull request
 Session: [feat(deploy): recognise workflows by their n8n id](#local_<id>)
 Test: cd /Users/me/code/boilerlift-14-recognise-my-deployed-workflows-by-their-n8n-id && npm start -- <cmd>
 ```
+
+`Cards:`, `Parent:` and `Not shipped:` come from step 1b's report and appear only after it ran: `Cards:` lists every created card with its link, type and title, and `(blocked by #n)` when it has blockers; `Parent:` is the untriaged issue the cards are sub-issues of; `Not shipped:` lists the created cards not chosen. Add any `unknown` or `-> owner:` question step 1b reported, one line each, after `Cards:`.
+
+When step 1b ends with no card to ship, reply with these lines only and stop:
+
+```text
+Cards: none created (<reason>) | <the Cards: line above>
+Parent: #12
+Waiting: <card title> (<Definition of Ready failure>), or Closed: #12 (<reason>)
+Nothing ships: <why>. Re-run /boilerlift:ship #<n> on a created card to ship it.
+```
+
+Keep the re-run sentence only when a card was created, and omit a line that has nothing to say.
 
 The `Test:` line is always `Test: cd <worktree> && npm start -- <cmd>`, with the absolute `worktree` from the JSON and `<cmd>` left as written. Write `(resumed)` only when `resumed` is true, `Env files: none` when the list is empty, `Card: #<n> unchanged (<status>)` when step 6 skipped it, `Card: status update failed — <error>; set In progress on the board` when it failed (a settle failure included), `Setup failed — <error>; run npm run debug:setup in the worktree` under `Test:` when the setup failed, and add `Worktree not trusted: accept the trust dialog when the session opens` when `trusted` is false.
