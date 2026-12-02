@@ -1,5 +1,6 @@
 import { CliResult, TemplateFetchError } from '#src/cli/cli.model';
 import { InitFile, InitFolder, InitOutput } from '#src/cli/commands/init/init.model';
+import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, next, rows, sections } from '#src/cli/output.render';
 import { EXIT_INIT_WRITE_FAILED, EXIT_OK, EXIT_USAGE, ExitCode, FailureExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
 
@@ -86,13 +87,8 @@ function renderTemplateUnavailable(error: TemplateFetchError, folder: InitFolder
 }
 
 /** A stop before anything is written: the message and its hints on stderr, and with --json, the error on stdout. */
-function failure(kind: string, message: string, hints: string[], exitCode: FailureExitCode, format: { json: boolean }): CliResult {
-  const text = sections([message, ...hints.map((hint) => `  ${next(hint)}`)]);
-  if (!format.json) {
-    return { exitCode, stdout: '', stderr: text };
-  }
-  const payload = { error: { kind, message }, exitCode };
-  return { exitCode, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr: text };
+function failure(kind: string, message: string, hints: string[], exitCode: FailureExitCode, format: ErrorFormat): CliResult {
+  return expectedError({ kind, message, exitCode, text: sections([message, ...hints.map((hint) => `  ${next(hint)}`)]) }, format);
 }
 
 /** A file as --json prints it: `created`, or `failed` with the reason. */
