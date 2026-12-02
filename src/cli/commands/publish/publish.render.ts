@@ -244,7 +244,7 @@ function nextCommand(result: PublishResult, target: PublishTarget, format: Publi
     case 'key-rejected':
       return null;
     case 'rejected':
-      return withTarget(`lift publish ${result.stableName}`, target, format);
+      return withTarget('lift deploy', target, format);
     }
   }
 }
@@ -265,7 +265,7 @@ function hintOf(result: PublishResult, target: PublishTarget, format: PublishFor
     case 'key-rejected':
       return API_KEY_HINT;
     case 'rejected':
-      return `Fix the workflow in the n8n editor, then run ${withTarget(`lift publish ${result.stableName}`, target, format)}`;
+      return `Fix the workflow file, run ${withTarget('lift deploy', target, format)}, then ${withTarget(`lift publish ${result.stableName}`, target, format)}`;
     }
   }
 }

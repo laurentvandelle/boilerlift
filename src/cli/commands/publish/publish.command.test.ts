@@ -277,7 +277,7 @@ describe('publishCommand', () => {
     expect(result.stdout).toContain(
       '✗ other         failed\n' +
         '  POST /api/v1/workflows/oth1/activate : HTTP 400: Workflow has no node to start the workflow\n' +
-        '  → Fix the workflow in the n8n editor, then run lift publish other\n',
+        '  → Fix the workflow file, run lift deploy, then lift publish other\n',
     );
     expect(n8n.workflows.find(({ id }) => id === 'rep1')).toMatchObject({ activeVersionId: 'v2' });
   });
@@ -309,14 +309,75 @@ describe('publishCommand', () => {
         '  POST /api/v1/workflows/rep1/activate : HTTP 400: Cannot publish workflow: 1 node have configuration issues:',
         '  Node "Webhook":',
         '    - Missing required credential: httpHeaderAuth',
-        '  → Fix the workflow in the n8n editor, then run lift publish daily-report',
+        '  → Fix the workflow file, run lift deploy, then lift publish daily-report',
         '',
         '0 published, 1 failed.',
         '',
       ].join('\n'),
     );
   });
+
+  test('Should point to the workflow file and lift deploy, and exit 5, when n8n refuses to publish a named workflow', async () => {
+    const n8n = refusingReport(400);
+
+    const result = await publishCommand.run({ positionals: ['daily-report'], values: { yes: true } }, refusingContext(n8n));
+
+    expect(result.exitCode).toBe(5);
+    expect(result.stdout).toContain('  → Fix the workflow file, run lift deploy, then lift publish daily-report\n');
+  });
+
+  test('Should carry --target in both commands of the step when n8n refuses to publish on a target named on the command line', async () => {
+    const n8n = refusingReport(400);
+
+    const result = await publishCommand.run({ positionals: ['daily-report'], values: { target: 'dev', yes: true } }, refusingContext(n8n));
+
+    expect(result.stdout).toContain('  → Fix the workflow file, run lift deploy --target dev, then lift publish daily-report --target dev\n');
+  });
+
+  test('Should give lift deploy as next in the JSON when n8n refuses to publish a named workflow', async () => {
+    const n8n = refusingReport(400);
+
+    const result = await publishCommand.run({ positionals: ['daily-report'], values: { yes: true, json: true } }, refusingContext(n8n));
+
+    expect(JSON.parse(result.stdout)).toMatchObject({ results: [{ stableName: 'daily-report', action: 'failed', next: 'lift deploy' }] });
+  });
+
+  test('Should give lift deploy --target as next in the JSON when n8n refuses to publish on a target named on the command line', async () => {
+    const n8n = refusingReport(400);
+
+    const result = await publishCommand.run({ positionals: ['daily-report'], values: { target: 'dev', yes: true, json: true } }, refusingContext(n8n));
+
+    expect(JSON.parse(result.stdout)).toMatchObject({ results: [{ stableName: 'daily-report', action: 'failed', next: 'lift deploy --target dev' }] });
+  });
+
+  test('Should point to the workflow file and lift deploy when n8n fails to publish with a server error', async () => {
+    const n8n = refusingReport(500);
+
+    const result = await publishCommand.run({ positionals: ['daily-report'], values: { yes: true } }, refusingContext(n8n));
+
+    expect(result.stdout).toContain('  → Fix the workflow file, run lift deploy, then lift publish daily-report\n');
+  });
+
+  test('Should keep the deploy-first step when a named workflow differs from n8n', async () => {
+    const n8n = instance();
+
+    const result = await publishCommand.run({ positionals: ['crm-import'], values: { yes: true } }, context(n8n));
+
+    expect(result.stdout).toContain('  → Run lift deploy first (it replaces any change made in the n8n editor), then lift publish crm-import\n');
+  });
 });
+
+/** daily-report waits to be published, and n8n answers its publish with the HTTP error `status`. */
+function refusingReport(status: number): FakeN8n {
+  return fakeN8n({
+    workflows: [fakeN8nWorkflow(REPORT, { id: 'rep1', versionId: 'v2', activeVersionId: 'v1' })],
+    failures: [httpError('POST /api/v1/workflows/rep1/activate', status, 'Workflow has no node to start the workflow')],
+  });
+}
+
+function refusingContext(n8n: FakeN8n): CommandContext {
+  return context(n8n, { loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(REPORT)]) });
+}
 
 describe('publishCommand targets', () => {
   function twoTargets(dev: FakeN8n, prod: FakeN8n, overrides: Partial<CommandContext> = {}): CommandContext {
