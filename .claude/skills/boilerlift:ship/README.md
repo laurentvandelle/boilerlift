@@ -30,6 +30,9 @@ By hand only, not in CI or `npm run verify`:
 
 ```bash
 python3 .claude/skills/boilerlift:ship/scripts/test_create_pr.py
+python3 .claude/skills/boilerlift:ship/scripts/test_tab_names.py
 ```
 
-All scripts are Python 3.9+ with the standard library only. Run the prompts in `evals/evals.md` after any edit to `SKILL.md` or `create_pr.py`.
+`scripts/tab_names.py` builds the tab names: `Ship #<n> <title>` for the ship session and `Code #<n> <title>` for the coding session, each at most 50 characters.
+
+All scripts are Python 3.9+ with the standard library only. Run the prompts in `evals/evals.md` after any edit to `SKILL.md`, `create_pr.py` or `tab_names.py`.

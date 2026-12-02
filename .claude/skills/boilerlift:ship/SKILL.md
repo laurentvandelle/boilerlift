@@ -2,7 +2,7 @@
 name: "boilerlift:ship"
 description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Takes a Ready card, or an untriaged issue, a card not yet Ready or a free-text idea, which it first turns into Ready cards with /boilerlift:create-product-card before shipping one of them. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress and keeps it there against the board's pull request rule until the coding session's first push (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue or idea] in the boilerlift repository to ship, start or work on a product card, an issue or an idea. For an interview without a pull request, use /boilerlift:interviewing."
 disable-model-invocation: true
-allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *)"
+allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/scripts/tab_names.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *) mcp__ccd_session_mgmt__set_session_title"
 ---
 
 Take one product card (an issue of `laurentvandelle/boilerlift` with `Card type` set in project 3) from interview to a pull request being coded in its own session, in the boilerlift repository. An untriaged issue, a card not yet Ready or a free-text idea first goes through `boilerlift:create-product-card` (step 1b), so every pull request still has a card on project 3. Every skill it uses is in this repository's `.claude/skills/`, and it adds one step to the generic ship flow: the worktree's `debug/` project is set up so the user can run any lift command on the latest code of the branch. The user does three things: answer the interview, click **Ship**, and later do the QA in the coding session (plus, from step 1b, the product interview, the split approval and the card choice). Do every other step without asking, because the Ship click already approved them.
@@ -32,6 +32,18 @@ Read an issue with `card.py read --issue <issue>`. Its title and body are the sp
 - `open_prs` not empty: a past run already holds the decisions. Ask `Resume (Recommended)` (reuse that pull request and its worktree, skip the interview) or `Stop`. Stop and wait. On Resume, go to step 5 and use its resume command with `open_prs[0].branch`. More than one open pull request: list them and stop.
 
 A Ready card goes on to step 2.
+
+### Name the tabs
+
+Once `card.py read` returns the card that ships, open and not routed to step 1b (a new run and a resume alike, before the Resume question, and after step 1b on the chosen card's read), build both tab names:
+
+```bash
+${CLAUDE_SKILL_DIR}/scripts/tab_names.py --id <number> --title "<title>"
+```
+
+It prints `{"ship": "Ship #<n> <title>", "code": "Code #<n> <title>"}`, each at most 50 characters. Keep `code` for steps 7 and 8. Then rename this tab to `ship` with `mcp__ccd_session_mgmt__set_session_title` (`session_id: "self"`; load it with ToolSearch first if it is only listed as deferred). Call it yourself, never from a subagent: a subagent can't rename the session it runs in. Call it even when the user already named the tab by hand: the app then asks them to approve.
+
+A decline or any tool error, including a plain-text one such as `Session … not found.`, is not fatal: keep the error for step 8's `Tabs:` line and carry on. No rename and no `tab_names.py` call on a missing argument, an issue that is not a card, or a not-found or closed issue.
 
 ## 1b. Make the card
 
@@ -173,7 +185,7 @@ Start it with `start_session` (`mcp__ccd_session__start_session`; load it with T
 | `cwd` | the absolute `worktree` from the JSON |
 | `use_worktree` | `false`, because the worktree already exists |
 | `permission_mode` | `auto` |
-| `title` | the pull request title |
+| `title` | the `code` name from step 1 (`Code #<n> <title>`) |
 | `prompt` | the two lines below |
 | `background` | repository name, branch, pull request URL, card issue URL, and that the PR body holds the decisions taken in the interview |
 
@@ -184,7 +196,7 @@ If that skill did not load, read .claude/skills/boilerlift:implement-plan-local/
 
 If the start is refused because this turn was not started by the user, end the turn with `wrap_up`, `ask` `Start the coding session?` and one reply `Start it`, then call `start_session` on that reply. Reaching this means the Ship step above was not asked through `wrap_up`.
 
-If the start is refused because `auto` is higher than this session's mode, or `start_session` doesn't exist here, say why, print the prompt above and the `worktree` path so the user can start it by hand, and point to `README.md` in this skill's folder. The pull request and the worktree stay either way, and a re-run of `/boilerlift:ship` resumes them.
+If the start is refused because `auto` is higher than this session's mode, or `start_session` doesn't exist here, say why, print the prompt above, the `worktree` path and the `code` name (`Code #<n> <title>`) so the user can start it and name its tab by hand, and point to `README.md` in this skill's folder. The pull request and the worktree stay either way, and a re-run of `/boilerlift:ship` resumes them.
 
 ## 8. Reply
 
@@ -199,7 +211,8 @@ Worktree: /Users/me/code/boilerlift-14-recognise-my-deployed-workflows-by-their-
 Env files: .env linked, apps/api/.env exists
 Card: #14 In progress
 Not shipped: #15 stays Ready, no pull request
-Session: [feat(deploy): recognise workflows by their n8n id](#local_<id>)
+Session: [Code #14 Recognise my deployed workflows by their…](#local_<id>)
+Tabs: ship tab kept its default name — Session … not found.
 Test: cd /Users/me/code/boilerlift-14-recognise-my-deployed-workflows-by-their-n8n-id && npm start -- <cmd>
 ```
 
@@ -215,5 +228,7 @@ Nothing ships: <why>. Re-run /boilerlift:ship #<n> on a created card to ship it.
 ```
 
 Keep the re-run sentence only when a card was created, and omit a line that has nothing to say.
+
+The `Session:` link text is the `code` name from step 1, never the pull request title. The `Tabs:` line is `Tabs: <ship|coding> tab kept its default name — <error>`, one line per tab whose rename failed or was declined, and is omitted when every rename worked. A coding session started by hand (step 7's refused or missing `start_session`) counts as the coding tab keeping its default name, with the refusal as `<error>`.
 
 The `Test:` line is always `Test: cd <worktree> && npm start -- <cmd>`, with the absolute `worktree` from the JSON and `<cmd>` left as written. Write `(resumed)` only when `resumed` is true, `Env files: none` when the list is empty, `Card: #<n> unchanged (<status>)` when step 6 skipped it, `Card: status update failed — <error>; set In progress on the board` when it failed (a settle failure included), `Setup failed — <error>; run npm run debug:setup in the worktree` under `Test:` when the setup failed, and add `Worktree not trusted: accept the trust dialog when the session opens` when `trusted` is false.
