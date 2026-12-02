@@ -5,6 +5,7 @@ import { resetCommand } from '#src/cli/commands/reset/reset.command';
 import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeN8n, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const DEV: CommandInput = { positionals: [], values: { target: 'dev' } };
 const DEV_YES: CommandInput = { positionals: [], values: { target: 'dev', yes: true } };
@@ -191,14 +192,6 @@ describe('resetCommand', () => {
     });
   });
 
-  test('Should return an empty list as JSON when there is nothing to remove', async () => {
-    const n8n = instance();
-
-    const result = await resetCommand.run({ positionals: [], values: { target: 'dev', json: true } }, context(n8n, lockFile({})));
-
-    expect(JSON.parse(result.stdout)).toMatchObject({ stage: 'nothing-to-remove', workflows: [], exitCode: 0 });
-  });
-
   test('Should list what it would archive, ask nothing and only read when --dry-run is given', async () => {
     const n8n = instance();
 
@@ -258,18 +251,6 @@ describe('resetCommand', () => {
     expect(lock.text()).toBe(fakeLockText({ 'crm-import': 'crm1' }));
   });
 
-  test('Should remove nothing and exit 3 with lift ping next when the instance cannot be reached', async () => {
-    const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/workflows/crm1', 'connection refused')] });
-
-    const result = await resetCommand.run(DEV_YES, context(n8n));
-
-    expect(result).toEqual({
-      exitCode: 3,
-      stdout: '',
-      stderr: '✗ GET /api/v1/workflows/crm1 : unreachable: connection refused\n  → lift ping --target dev\n\nNothing was archived.\n',
-    });
-  });
-
   test('Should exit 1 and read nothing when the folder of another target on the instance is missing', async () => {
     const n8n = instance();
 
@@ -277,5 +258,134 @@ describe('resetCommand', () => {
 
     expect(result.exitCode).toBe(1);
     expect(n8n.calls).toEqual([]);
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of resetCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [resetCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+/** A lock file that records daily-report as rep1 on the instance of `dev`. */
+function reportRecorded(): FakeLockFile {
+  return fakeLockFile({ text: fakeLockText({ 'daily-report': 'rep1' }) });
+}
+
+describe('lift reset, whole output through runCli', () => {
+  test('Should say there is nothing to remove when the lock file records nothing for the target', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['reset', '--target', 'dev'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift reset · dev (https://n8n.example.com)
+
+Nothing to remove on dev.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print an empty list as JSON when the lock file records nothing for the target and --json is given', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['reset', '--target', 'dev', '--json'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "stage": "nothing-to-remove",
+  "message": "Nothing to remove on dev.",
+  "workflows": [],
+  "kept": [],
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should refuse when --target is not given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['reset'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `lift reset needs --target <name>, even with a single target declared: it resets one named target, never --all.
+`,
+    });
+  });
+
+  test('Should print the refusal as JSON when --target is not given and --json is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['reset', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "target-not-named",
+    "message": "lift reset needs --target <name>, even with a single target declared: it resets one named target, never --all."
+  },
+  "exitCode": 1
+}
+`,
+      stderr: `lift reset needs --target <name>, even with a single target declared: it resets one named target, never --all.
+`,
+    });
+  });
+
+  test('Should stop with lift ping next when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows/rep1');
+
+    const result = await runCli(['reset', '--target', 'dev'], runCliContext({ fetch: n8n.fetch }, reportRecorded()));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: '',
+      stderr: `✗ GET /api/v1/workflows/rep1 : unreachable: connect ECONNREFUSED 127.0.0.1:5678
+  → lift ping --target dev
+
+Nothing was archived.
+`,
+    });
+  });
+
+  test('Should print the stop as JSON when the instance cannot be reached and --json is given', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows/rep1');
+
+    const result = await runCli(['reset', '--target', 'dev', '--json'], runCliContext({ fetch: n8n.fetch }, reportRecorded()));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "error": {
+    "kind": "unreachable",
+    "call": "GET /api/v1/workflows/rep1",
+    "detail": "unreachable: connect ECONNREFUSED 127.0.0.1:5678",
+    "next": "lift ping --target dev"
+  },
+  "exitCode": 3
+}
+`,
+      stderr: '',
+    });
   });
 });
