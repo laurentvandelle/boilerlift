@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { fakeContext, fakeProjectFolder } from '#src/cli/cli.fake';
+import { FakeLockFile, fakeContext, fakeLockFile, fakeProjectFolder, fakeSingleTarget } from '#src/cli/cli.fake';
 import { initCommand } from '#src/cli/commands/init/init.command';
+import { runCli } from '#src/cli/run-cli';
+import { CommandContext } from '#src/cli/cli.model';
 
 const URL = 'https://github.com/laurentvandelle/boilerlift-template.git';
 
@@ -236,6 +238,140 @@ describe('initCommand', () => {
       ],
       next: ['cd my-app', 'git init', 'npm install', 'cp .env.example .env, then fill in N8N_URL and N8N_API_KEY', 'npx lift ping'],
       exitCode: 12,
+    });
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+/** A context of initCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [initCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+function initFolder(fetchError?: Parameters<typeof fakeProjectFolder>[0]): CommandContext {
+  return runCliContext({ ...fakeProjectFolder({ template: [{ path: 'package.json', text: '{}\n' }], ...fetchError }).context });
+}
+
+const FETCH_FAILED = { fetchError: { kind: 'fetch-failed', url: 'https://github.com/laurentvandelle/boilerlift-template', tag: 'v0.0.0', reason: 'network down' } } as const;
+
+describe('lift init, whole output through runCli', () => {
+  test('Should list the files created and the next steps when the folder is new', async () => {
+    const ctx = initFolder();
+
+    const result = await runCli(['init', 'my-workflows'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `✓ package.json
+
+The project is not ready yet. Run these commands, in order, to finish the setup:
+→ cd my-workflows
+→ git init
+→ npm install
+→ cp .env.example .env, then fill in N8N_URL and N8N_API_KEY
+→ npx lift ping
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the files and the next steps as JSON when the folder is new and --json is given', async () => {
+    const ctx = initFolder();
+
+    const result = await runCli(['init', 'my-workflows', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "folder": "my-workflows",
+  "files": [
+    {
+      "path": "package.json",
+      "status": "created"
+    }
+  ],
+  "next": [
+    "cd my-workflows",
+    "git init",
+    "npm install",
+    "cp .env.example .env, then fill in N8N_URL and N8N_API_KEY",
+    "npx lift ping"
+  ],
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the reason and the hint when no folder is given', async () => {
+    const ctx = initFolder();
+
+    const result = await runCli(['init'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `lift init needs a folder to create the project in.
+  → Name a new or empty folder, for example lift init my-workflows.
+`,
+    });
+  });
+
+  test('Should print the error as JSON when no folder is given and --json is given', async () => {
+    const ctx = initFolder();
+
+    const result = await runCli(['init', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "no-folder",
+    "message": "lift init needs a folder to create the project in."
+  },
+  "exitCode": 1
+}
+`,
+      stderr: `lift init needs a folder to create the project in.
+  → Name a new or empty folder, for example lift init my-workflows.
+`,
+    });
+  });
+
+  test('Should print the reason of git when the template cannot be fetched', async () => {
+    const ctx = initFolder(FETCH_FAILED);
+
+    const result = await runCli(['init', 'my-workflows'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 13,
+      stdout: '',
+      stderr: `Cannot get the Project template v0.0.0 from https://github.com/laurentvandelle/boilerlift-template: network down
+  → Check your network connection, then run lift init again.
+`,
+    });
+  });
+
+  test('Should print the error as JSON when the template cannot be fetched and --json is given', async () => {
+    const ctx = initFolder(FETCH_FAILED);
+
+    const result = await runCli(['init', 'my-workflows', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 13,
+      stdout: `{
+  "error": {
+    "kind": "fetch-failed",
+    "message": "Cannot get the Project template v0.0.0 from https://github.com/laurentvandelle/boilerlift-template: network down"
+  },
+  "exitCode": 13
+}
+`,
+      stderr: `Cannot get the Project template v0.0.0 from https://github.com/laurentvandelle/boilerlift-template: network down
+  → Check your network connection, then run lift init again.
+`,
     });
   });
 });

@@ -1,4 +1,6 @@
 import { CliResult } from '#src/cli/cli.model';
+import { DeployFormat, DeployTarget } from '#src/cli/commands/deploy/deploy.model';
+import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped, warning } from '#src/cli/output.render';
 import { TargetRun, missingCredentialLines, missingCredentialsPayload, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { CONFIG_FILE } from '#src/core/config/project-config';
@@ -8,18 +10,6 @@ import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { SharedEntry } from '#src/core/deliver/shared-entries';
 import { workflowLink } from '#src/core/n8n/n8n-api';
 import { EXIT_OK, EXIT_USAGE, runEndExitCode } from '#src/cli/exit-codes';
-
-/** How the report is worded: the --dry-run flag, and whether the command line named targets (`-t` or `--all`). */
-export interface DeployFormat {
-  dryRun: boolean;
-  named: boolean;
-}
-
-/** The target a deploy runs on: its name, and its url, the instance the lock file records under. */
-export interface DeployTarget {
-  name: string;
-  instance: string;
-}
 
 const SYMBOL_OF: Record<DeployAction, Row['symbol']> = {
   created: SYMBOLS.created,
@@ -124,7 +114,7 @@ function publishCommand(target: DeployTarget, format: DeployFormat): string {
  * Targets on one instance whose folders hold the same stable name: exit 1, nothing was sent. With --json, the error
  * on stdout too.
  */
-export function renderSharedEntries(shared: SharedEntry[], format: { json: boolean }): CliResult {
+export function renderSharedEntries(shared: SharedEntry[], format: ErrorFormat): CliResult {
   const title = 'Targets share a workflow on the same instance. Nothing was sent to n8n.';
   const step = `Both would use one entry of ${LOCK_FILE} and overwrite each other. Rename one of the files, or point the targets at different instances in ${CONFIG_FILE}.`;
   const states = shared.map(
@@ -133,14 +123,10 @@ export function renderSharedEntries(shared: SharedEntry[], format: { json: boole
       state: `targets ${first.target} (${first.path}) and ${second.target} (${second.path}) both deploy it to ${instance}`,
     }),
   );
-  const stderr = sections(rows(states.map(({ stableName, state }) => ({ symbol: SYMBOLS.failed, name: stableName, state }))), [title], [next(step)]);
-  if (!format.json) {
-    return { exitCode: EXIT_USAGE, stdout: '', stderr };
-  }
+  const text = sections(rows(states.map(({ stableName, state }) => ({ symbol: SYMBOLS.failed, name: stableName, state }))), [title], [next(step)]);
   // The --json message keeps its own layout, so the payload stays as it was.
   const message = [title, ...states.map(({ stableName, state }) => `✗ ${stableName}  ${state}`), `  → ${step}`].join('\n');
-  const payload = { error: { kind: 'shared-lock-entry', message }, exitCode: EXIT_USAGE };
-  return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr };
+  return expectedError({ kind: 'shared-lock-entry', message, text, exitCode: EXIT_USAGE }, format);
 }
 
 /** The run of one target, from what `deliverTargets` returned for it. */

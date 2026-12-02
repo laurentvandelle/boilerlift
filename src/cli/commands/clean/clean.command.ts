@@ -1,8 +1,6 @@
-import { CommandDefinition, Deps } from '#src/cli/cli.model';
+import { CommandDefinition } from '#src/cli/cli.model';
+import { CleanDeps, CleanFormat, CleanOutput, CleanRunOptions, ListingStage } from '#src/cli/commands/clean/clean.model';
 import {
-  CleanFormat,
-  CleanOutput,
-  ListingStage,
   placeOf,
   plannedOf,
   renderConfirmation,
@@ -112,25 +110,12 @@ export const cleanCommand: CommandDefinition = defineCommand({
   },
 });
 
-type CleanDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive'>;
-/**
- * What the command line asks of a run: list only, clean without asking, print JSON, write `--target` in next steps, and
- * archive or delete for good.
- */
-interface RunOptions {
-  dryRun: boolean;
-  yes: boolean;
-  json: boolean;
-  named: boolean;
-  mode: RemovalMode;
-}
-
 function modeOf(deleteFlag: boolean): RemovalMode {
   return deleteFlag ? 'delete' : 'archive';
 }
 
 /** Reads every target, then lists, asks, archives or deletes, by the options and whether a person can answer. */
-async function run({ targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive }: CleanDeps, { dryRun, yes, json, named, mode }: RunOptions): Promise<CleanOutput> {
+async function run({ targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive }: CleanDeps, { dryRun, yes, json, named, mode }: CleanRunOptions): Promise<CleanOutput> {
   const format: CleanFormat = { named, mode };
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
   const plan = await planCleanTargets({ config: targets.config, targets: targets.selected, mode }, { loadWorkflowFiles, lock });

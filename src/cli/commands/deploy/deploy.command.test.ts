@@ -16,6 +16,7 @@ import { fakeCredentialEntry, fakeWorkflowFileUsing } from '#src/core/compile/cr
 import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const TEXT = { positionals: [], values: {} };
 const JSON_INPUT = { positionals: [], values: { json: true } };
@@ -1089,5 +1090,305 @@ describe('deployCommand targets', () => {
     const result = await deployCommand.run(TEXT, ctx);
 
     expect([result.exitCode, n8n.workflows.length]).toEqual([9, 0]);
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of deployCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [deployCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+/** Two targets on one instance whose folders both hold invoice-sync. */
+function sharedEntry(): CommandContext {
+  return runCliContext({
+    loadProjectConfig: fakeProjectConfig({
+      targets: {
+        dev: { url: 'https://n8n.example.com', apiKey: 'secret', workflows: './dev' },
+        staging: { url: 'https://n8n.example.com', apiKey: 'secret', workflows: './staging' },
+      },
+    }),
+    loadWorkflowFiles: (dir) => Promise.resolve([fakeWorkflowFile({ ...INVOICE, path: `${dir.slice(2)}/invoice-sync.workflow.ts` })]),
+  });
+}
+
+describe('lift deploy, whole output through runCli', () => {
+  test('Should report the workflow created when it is deployed', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['deploy'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift deploy · dev (https://n8n.example.com)
+
++ invoice-sync  created  https://n8n.example.com/workflow/w1
+
+1 created, 0 updated, 0 restored, 0 skipped, 0 failed.
+Tag boilerlift:dev added to 1 workflows
+
+→ lift publish  publishes the drafts
+→ commit boilerlift.lock.json  it was updated
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should report the workflow created as JSON when it is deployed with --json', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['deploy', '--json'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "dryRun": false,
+  "results": [
+    {
+      "stableName": "invoice-sync",
+      "path": "workflows/invoice-sync.workflow.ts",
+      "action": "created",
+      "id": "w1",
+      "name": "Invoice sync",
+      "url": "https://n8n.example.com/workflow/w1"
+    }
+  ],
+  "summary": {
+    "created": 1,
+    "recreated": 0,
+    "updated": 0,
+    "restored": 0,
+    "skipped": 0,
+    "failed": 0,
+    "notProcessed": 0
+  },
+  "warnings": [],
+  "lockFile": {
+    "path": "boilerlift.lock.json",
+    "changed": true
+  },
+  "tag": {
+    "name": "boilerlift:dev",
+    "added": 1
+  },
+  "error": null,
+  "next": "lift publish",
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the usage error when an option is unknown', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['deploy', '--nope'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown option '--nope'
+
+Usage: lift deploy [--target <name> | --all] [--dry-run] [--json]
+
+Deliver your workflows to your n8n instance as drafts
+
+Delivers every workflow in the workflows folder of a target of ./boilerlift.config.ts
+(*.workflow.ts with a default export, or *.json), pasted from an n8n export, to its n8n instance:
+  new workflows are created (never published) and their n8n ids recorded in ./boilerlift.lock.json,
+  changed workflows are updated as drafts: the published version keeps running until
+  lift publish publishes them,
+  unchanged workflows are skipped,
+  workflows deleted (archived) in the n8n editor are restored as unpublished drafts.
+The stable name is the file name without .workflow.ts / .json: 1 to 64 of a-z, 0-9 and -.
+Each delivered workflow also gets the tag boilerlift:<target>, for display in n8n only; set
+tag: false on the target in ./boilerlift.config.ts to turn it off. A tag failure is only a warning.
+
+boilerlift.lock.json records, for each instance (the url of a target), the n8n id of each stable name. Deploy finds
+your workflows by these ids only: never by name or tag, and it never touches a workflow it does
+not record. Commit the file after each deploy that changes it, so the next deploy, from any
+machine, updates the same workflows. A recorded id that n8n no longer has (deleted for good)
+is created again from code, and the new id recorded.
+
+Nothing is written until the instance proves it saves drafts (n8n 2.35.0 or later).
+A failure on one workflow fails only that workflow; the others are still delivered.
+With --all, every target is checked first (config, API key, folder), and if one is broken nothing
+is written. Then a failed target does not stop the next ones. Two targets on the same instance
+whose folders hold the same stable name would share one entry of boilerlift.lock.json: deploy refuses
+them before writing.
+
+A node that picks a credential with credential('key') gets the n8n id and name of that key in
+./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
+Before writing, deploy checks each id on the instance. A key the list lacks, an id gone from the
+instance or a type changed there stops that target before anything is written: run
+lift creds sync on the target, or create the credential in n8n. A credential renamed in n8n
+still resolves. Only the key, name, type and id are read, never a secret.
+
+--dry-run reads the instance and shows what deploy would create, update, restore, skip or fail,
+and any blocker, without writing anything. It exits with the same codes as a real deploy.
+
+Targets (declared in ./boilerlift.config.ts):
+  url     Root URL of the n8n instance (Boilerlift adds /api/v1)
+  apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
+          file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
+          first, and a variable already set in the environment wins.
+With one target declared, the command runs on it. With several, name one with --target,
+or run on every one in turn with --all.
+
+Options:
+      --dry-run        Show what deploy would do; write nothing
+      --json           Print the report as JSON
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help           Show this help
+
+Exit codes:
+  0  Every workflow delivered, or nothing to deploy
+  1  Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
+  3  The n8n instance cannot be reached
+  4  The API key is rejected
+  5  At least one workflow failed; the others were delivered
+  6  The instance is older than n8n 2.35.0: nothing was written
+  7  A workflow was created but boilerlift.lock.json could not be written: the run stopped there
+  8  Workflows use credentials the target does not provide: nothing was written to it
+  9  Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+With --all, the exit code is the highest of the targets.
+`,
+    });
+  });
+
+  test('Should print the config error as JSON when the target is unknown and --json is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['deploy', '--target', 'nope', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "unknown-target",
+    "message": "Unknown target \\"nope\\": boilerlift.config.ts does not declare it.\\nAvailable targets: dev"
+  },
+  "availableTargets": [
+    "dev"
+  ],
+  "exitCode": 1
+}
+`,
+      stderr: `Unknown target "nope": boilerlift.config.ts does not declare it.
+Available targets: dev
+`,
+    });
+  });
+
+  test('Should send nothing and name both targets when two targets on one instance hold the same workflow', async () => {
+    const ctx = sharedEntry();
+
+    const result = await runCli(['deploy', '--all'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `✗ invoice-sync  targets dev (dev/invoice-sync.workflow.ts) and staging (staging/invoice-sync.workflow.ts) both deploy it to https://n8n.example.com
+
+Targets share a workflow on the same instance. Nothing was sent to n8n.
+
+→ Both would use one entry of boilerlift.lock.json and overwrite each other. Rename one of the files, or point the targets at different instances in boilerlift.config.ts.
+`,
+    });
+  });
+
+  test('Should print the shared entry as JSON when two targets on one instance hold the same workflow and --json is given', async () => {
+    const ctx = sharedEntry();
+
+    const result = await runCli(['deploy', '--all', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "shared-lock-entry",
+    "message": "Targets share a workflow on the same instance. Nothing was sent to n8n.\\n✗ invoice-sync  targets dev (dev/invoice-sync.workflow.ts) and staging (staging/invoice-sync.workflow.ts) both deploy it to https://n8n.example.com\\n  → Both would use one entry of boilerlift.lock.json and overwrite each other. Rename one of the files, or point the targets at different instances in boilerlift.config.ts."
+  },
+  "exitCode": 1
+}
+`,
+      stderr: `✗ invoice-sync  targets dev (dev/invoice-sync.workflow.ts) and staging (staging/invoice-sync.workflow.ts) both deploy it to https://n8n.example.com
+
+Targets share a workflow on the same instance. Nothing was sent to n8n.
+
+→ Both would use one entry of boilerlift.lock.json and overwrite each other. Rename one of the files, or point the targets at different instances in boilerlift.config.ts.
+`,
+    });
+  });
+
+  test('Should stop with the call that failed when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /api/v1/openapi.yml');
+
+    const result = await runCli(['deploy'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: 'lift deploy · dev (https://n8n.example.com)\n',
+      stderr: `✗ GET /api/v1/openapi.yml : unreachable: connect ECONNREFUSED 127.0.0.1:5678
+  → Run lift ping to check the url of the target and your network, then run deploy again
+
+Nothing was written to n8n.
+`,
+    });
+  });
+
+  test('Should print the stop as JSON when the instance cannot be reached and --json is given', async () => {
+    const n8n = unreachableOn('GET /api/v1/openapi.yml');
+
+    const result = await runCli(['deploy', '--json'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "dryRun": false,
+  "results": [],
+  "summary": {
+    "created": 0,
+    "recreated": 0,
+    "updated": 0,
+    "restored": 0,
+    "skipped": 0,
+    "failed": 0,
+    "notProcessed": 0
+  },
+  "warnings": [],
+  "lockFile": {
+    "path": "boilerlift.lock.json",
+    "changed": false
+  },
+  "tag": {
+    "name": "boilerlift:dev",
+    "added": 0
+  },
+  "error": {
+    "call": "GET /api/v1/openapi.yml",
+    "detail": "unreachable: connect ECONNREFUSED 127.0.0.1:5678",
+    "hint": "Run lift ping to check the url of the target and your network, then run deploy again"
+  },
+  "next": null,
+  "exitCode": 3
+}
+`,
+      stderr: '',
+    });
   });
 });

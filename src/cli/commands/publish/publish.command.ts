@@ -1,7 +1,6 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { PublishFormat, PublishOutput } from '#src/cli/commands/publish/publish.model';
 import {
-  PublishFormat,
-  PublishOutput,
   renderConfirmation,
   renderDeclined,
   renderHeldBackPlan,

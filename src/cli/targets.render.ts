@@ -1,4 +1,5 @@
 import { CliResult } from '#src/cli/cli.model';
+import { expectedError } from '#src/cli/errors.render';
 import { SYMBOLS, next, rows, sections } from '#src/cli/output.render';
 import { EXIT_OK, EXIT_USAGE, ExitCode } from '#src/cli/exit-codes';
 import { credentialsFilePath } from '#src/core/compile/credential-lists';
@@ -146,16 +147,11 @@ export function credentialStop(target: string, error: CredentialError): { lines:
 export function renderConfigError(error: ConfigError, format: { json: boolean; all?: boolean }): CliResult {
   const fix = format.all === false ? 'Name one with --target <name>.\n' : 'Name one with --target <name>, or run on every one with --all.\n';
   const next = error.kind === 'target-required' ? fix : '';
-  const message = `${describeConfigError(error)}${next}`;
-  if (!format.json) {
-    return { exitCode: EXIT_USAGE, stdout: '', stderr: message };
-  }
-  const payload = {
-    error: { kind: error.kind, message: message.trimEnd() },
-    availableTargets: availableTargets(error),
-    exitCode: EXIT_USAGE,
-  };
-  return { exitCode: EXIT_USAGE, stdout: `${JSON.stringify(payload, null, 2)}\n`, stderr: message };
+  const text = `${describeConfigError(error)}${next}`;
+  return expectedError(
+    { kind: error.kind, message: text.trimEnd(), text, exitCode: EXIT_USAGE, fields: { availableTargets: availableTargets(error) } },
+    format,
+  );
 }
 
 /**

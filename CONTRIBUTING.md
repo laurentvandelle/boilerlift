@@ -42,7 +42,7 @@ npm run verify   # lint, typecheck, tests
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) before crossing a module boundary or adding a dependency, and [GLOSSARY.md](GLOSSARY.md) before naming a domain concept, and [docs/testing.md](docs/testing.md) before writing a test. Architecture decisions are recorded in [docs/adr](docs/adr/README.md).
 
-The `AGENTS.md` files describe conventions per folder. They are written for coding agents but apply to human contributors too.
+The `AGENTS.md` files describe conventions per folder. They are written for coding agents but apply to human contributors too. To add or change a `lift` command, follow the layout and the shared helpers in [src/cli/AGENTS.md](src/cli/AGENTS.md).
 
 ## Pull requests
 

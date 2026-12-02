@@ -1,4 +1,5 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { ApiOutput } from '#src/cli/commands/api/api.model';
 import { API_POSITIONALS, renderApiCall, renderUsageProblem } from '#src/cli/commands/api/api.render';
 import { defineCommand } from '#src/cli/define-command';
 import {
@@ -62,7 +63,7 @@ never shows. A list answers one page: pass ?cursor= with its nextCursor for the 
     }
   },
   modes: {},
-  default: async (request, { targets, n8nApi }) => {
+  default: async (request, { targets, n8nApi }): Promise<ApiOutput> => {
     const [target] = targets.selected;
     if (target === undefined) {
       throw new Error('lift api runs on one target, and the targets need selected none');
@@ -70,5 +71,5 @@ never shows. A list answers one page: pass ?cursor= with its nextCursor for the 
     const outcome = await callApi(target, n8nApi(target.connection, { timeoutMs: API_CALL_TIMEOUT_MS }), request);
     return { target, outcome };
   },
-  render: ({ target, outcome }) => renderApiCall(target, outcome),
+  render: renderApiCall,
 });

@@ -1,5 +1,6 @@
-import { CliResult, CommandDefinition } from '#src/cli/cli.model';
-import { renderCommandHelp, renderGlobalHelp, renderHelp, unknownCommand } from '#src/cli/commands/help/help.render';
+import { CommandDefinition } from '#src/cli/cli.model';
+import { HelpOutput } from '#src/cli/commands/help/help.model';
+import { renderHelpOutput } from '#src/cli/commands/help/help.render';
 import { defineCommand } from '#src/cli/define-command';
 import { EXIT_OK, EXIT_USAGE } from '#src/cli/exit-codes';
 
@@ -18,18 +19,15 @@ export const helpCommand: CommandDefinition = defineCommand({
   needs: ['registry'],
   modes: {},
   default: (_prepared, { registry }, { positionals }) => Promise.resolve(help(positionals, registry)),
-  render: (result) => result,
+  render: (output, { deps: { registry } }) => renderHelpOutput(output, registry),
 });
 
-function help(positionals: string[], registry: readonly CommandDefinition[]): CliResult {
+function help(positionals: string[], registry: readonly CommandDefinition[]): HelpOutput {
   // A command of two words, such as `creds sync`, is named by two positionals.
-  const target = positionals.join(' ');
-  if (target === '') {
-    return renderHelp(renderGlobalHelp(registry));
+  const name = positionals.join(' ');
+  if (name === '') {
+    return { kind: 'global' };
   }
-  const command = registry.find((candidate) => candidate.name === target);
-  if (command === undefined) {
-    return unknownCommand(target, registry);
-  }
-  return renderHelp(renderCommandHelp(command));
+  const command = registry.find((candidate) => candidate.name === name);
+  return command === undefined ? { kind: 'unknown', name } : { kind: 'command', command };
 }

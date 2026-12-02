@@ -5,6 +5,7 @@ import { cleanCommand } from '#src/cli/commands/clean/clean.command';
 import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeN8n, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const TEXT: CommandInput = { positionals: [], values: {} };
 const YES: CommandInput = { positionals: [], values: { yes: true } };
@@ -240,18 +241,6 @@ describe('cleanCommand', () => {
     expect(lock.text()).toBe(fakeLockText({ 'crm-import': 'crm1', legacy: 'leg1' }));
   });
 
-  test('Should archive nothing and exit 3 with lift ping next when the instance cannot be reached', async () => {
-    const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/workflows/leg1', 'connection refused')] });
-
-    const result = await cleanCommand.run(YES, context(n8n));
-
-    expect(result).toEqual({
-      exitCode: 3,
-      stdout: '',
-      stderr: '✗ GET /api/v1/workflows/leg1 : unreachable: connection refused\n  → lift ping\n\nNothing was archived.\n',
-    });
-  });
-
   test('Should exit 1 and archive nothing when the lock file is invalid', async () => {
     const n8n = instance();
 
@@ -411,5 +400,199 @@ describe('cleanCommand', () => {
         '  → The workflow stays archived. Give the API key the workflow:delete scope (n8n → Settings → n8n API), then run lift clean --delete again',
       ].join('\n'),
     );
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of cleanCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [cleanCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+/** A lock file that records daily-report as rep1 on the instance of `dev`. */
+function reportRecorded(): FakeLockFile {
+  return fakeLockFile({ text: fakeLockText({ 'daily-report': 'rep1' }) });
+}
+
+describe('lift clean, whole output through runCli', () => {
+  test('Should say there is nothing to clean when the lock file records nothing', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['clean'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift clean · dev (https://n8n.example.com)
+
+Nothing to clean: every workflow boilerlift.lock.json records still has its file.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print an empty result as JSON when the lock file records nothing and --json is given', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['clean', '--json'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "stage": "nothing-to-clean",
+  "message": "Nothing to clean: every workflow boilerlift.lock.json records still has its file.",
+  "removed": [],
+  "notDeployed": [],
+  "unmanaged": [],
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the usage error when an option is unknown', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['clean', '--nope'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown option '--nope'
+
+Usage: lift clean [--target <name> | --all] [--yes] [--force] [--delete] [--dry-run] [--json]
+
+Archive the workflows you removed from the project
+
+Archives, on the n8n instance of a target, the workflows you removed from the project: the
+workflows ./boilerlift.lock.json records for that instance whose file is gone from the folder of every
+target on it. A workflow another target on the same instance still has a file for is kept.
+Archiving is what a delete in the n8n editor does: the workflow can be unarchived. Without
+--delete, clean never deletes a workflow for good.
+Clean lists three groups: the removed workflows, which it archives; the files not deployed yet,
+with lift deploy next; and the workflows of the instance that ./boilerlift.lock.json does not record,
+which it never touches. Your workflows are found by the ids of ./boilerlift.lock.json only, never by
+name or tag.
+
+Before archiving, clean lists the removed workflows of every selected target and asks once, on
+stderr: y or yes archives; Enter, any other answer, or a closed stdin archives nothing. -y or -f
+skips the question. Without a terminal, or with --json, clean never asks: unless -y or -f is
+given, it lists them, archives nothing and exits 11, with lift clean --yes as the next step.
+
+Each archived workflow, and each one already archived or no longer in n8n, loses its entry in
+./boilerlift.lock.json: commit the file. A workflow n8n refuses to archive keeps its entry; the others
+are still cleaned. With --all, every target is read first; if one has a problem, nothing is
+archived.
+
+--delete deletes the removed workflows for good instead: it cannot be undone. Each one is
+archived first, when it is not archived yet, then deleted, so a failed delete leaves it archived
+and recoverable; it keeps its entry, and the next lift clean --delete deletes it. A removed
+workflow already archived in n8n is deleted too. The question says the deletion is permanent,
+and the next step without a terminal is lift clean --delete --yes.
+
+--dry-run lists what clean would archive (or delete, with --delete), asks nothing and changes
+nothing.
+
+Targets (declared in ./boilerlift.config.ts):
+  url     Root URL of the n8n instance (Boilerlift adds /api/v1)
+  apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
+          file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
+          first, and a variable already set in the environment wins.
+With one target declared, the command runs on it. With several, name one with --target,
+or run on every one in turn with --all.
+
+Options:
+  -y, --yes            Archive without asking for confirmation
+  -f, --force          Same as --yes
+      --delete         Delete the removed workflows for good instead of archiving them
+      --dry-run        List what clean would archive or delete; change nothing
+      --json           Print the result as JSON
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help           Show this help
+
+Exit codes:
+  0   Every removed workflow cleaned, nothing to clean, a dry run, or the confirmation was not yes
+  1   Usage error, missing or invalid boilerlift.config.ts or boilerlift.lock.json, unknown target, missing API key or workflows folder
+  3   The n8n instance cannot be reached, or a read failed: nothing was archived or deleted
+  4   The API key is rejected: nothing was archived or deleted
+  5   At least one workflow was not cleaned and keeps its entry; the others were
+  11  Workflows to archive or delete, but no terminal (or --json) to confirm, and no --yes: nothing changed
+With --all, the exit code is the highest of the targets.
+`,
+    });
+  });
+
+  test('Should print the config error as JSON when the target is unknown and --json is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['clean', '--target', 'nope', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "unknown-target",
+    "message": "Unknown target \\"nope\\": boilerlift.config.ts does not declare it.\\nAvailable targets: dev"
+  },
+  "availableTargets": [
+    "dev"
+  ],
+  "exitCode": 1
+}
+`,
+      stderr: `Unknown target "nope": boilerlift.config.ts does not declare it.
+Available targets: dev
+`,
+    });
+  });
+
+  test('Should stop with lift ping next when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows/rep1');
+
+    const result = await runCli(['clean'], runCliContext({ fetch: n8n.fetch }, reportRecorded()));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: '',
+      stderr: `✗ GET /api/v1/workflows/rep1 : unreachable: connect ECONNREFUSED 127.0.0.1:5678
+  → lift ping
+
+Nothing was archived.
+`,
+    });
+  });
+
+  test('Should print the stop as JSON when the instance cannot be reached and --json is given', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows/rep1');
+
+    const result = await runCli(['clean', '--json'], runCliContext({ fetch: n8n.fetch }, reportRecorded()));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "error": {
+    "kind": "unreachable",
+    "call": "GET /api/v1/workflows/rep1",
+    "detail": "unreachable: connect ECONNREFUSED 127.0.0.1:5678",
+    "next": "lift ping"
+  },
+  "exitCode": 3
+}
+`,
+      stderr: '',
+    });
   });
 });

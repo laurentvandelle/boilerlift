@@ -15,6 +15,7 @@ import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile
 import { LocalWorkflow, WorkflowNode } from '#src/core/compile/workflow.model';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const TEXT = { positionals: [], values: {} };
 const JSON_INPUT = { positionals: [], values: { json: true } };
@@ -205,14 +206,6 @@ describe('statusCommand', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ workflows: [{ state: 'unmanaged', id: 'h1' }] });
   });
 
-  test('Should exit 1 when --managed is neither true nor false', async () => {
-    const ctx = context(mixedInstance());
-
-    const result = await statusCommand.run({ positionals: [], values: { managed: 'yes' } }, ctx);
-
-    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: '--managed takes true or false, found "yes".\n' });
-  });
-
   test('Should show the empty message and still list the instance workflows when the project has no workflow file', async () => {
     const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(HAND_MADE, { id: 'h1' })] });
     const ctx = context(n8n, { loadWorkflowFiles: () => Promise.resolve([]) }, fakeLockFile());
@@ -231,19 +224,6 @@ describe('statusCommand', () => {
         '',
       ].join('\n'),
       stderr: '',
-    });
-  });
-
-  test('Should tell the user to run lift ping and exit 3 when the instance cannot be reached', async () => {
-    const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/workflows/crm1', 'connection refused')] });
-    const ctx = context(n8n);
-
-    const result = await statusCommand.run(TEXT, ctx);
-
-    expect(result).toEqual({
-      exitCode: 3,
-      stdout: 'lift status · dev (https://n8n.example.com)\n',
-      stderr: '✗ GET /api/v1/workflows/crm1 : unreachable: connection refused\n  → lift ping\n',
     });
   });
 
@@ -348,5 +328,157 @@ describe('statusCommand', () => {
     expect(result.stdout).toContain('── dev (https://dev.example.com)\nlift status · dev (https://dev.example.com)\n\n+ crm-import');
     expect(result.stdout).toContain('  → lift deploy --target dev');
     expect(result.stdout).toContain('No workflow yet in ./prod. Add a workflow file there, then run lift deploy.');
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of statusCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [statusCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+describe('lift status, whole output through runCli', () => {
+  test('Should list each workflow with its state when the instance is read', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['status'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift status · dev (https://n8n.example.com)
+
++ invoice-sync  missing on the instance (workflows/invoice-sync.workflow.ts)
+  → lift deploy
+
+1 missing, 0 archived, 0 differ, 0 draft not yet published, 0 up to date, 0 removed, 0 not in my project.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should list each workflow as JSON when the instance is read and --json is given', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['status', '--json'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "message": null,
+  "workflows": [
+    {
+      "state": "missing",
+      "stableName": "invoice-sync",
+      "path": "workflows/invoice-sync.workflow.ts",
+      "name": "Invoice sync",
+      "id": null,
+      "url": null,
+      "next": "lift deploy"
+    }
+  ],
+  "summary": {
+    "missing": 1,
+    "archived": 0,
+    "differs": 0,
+    "draft-pending": 0,
+    "up-to-date": 0,
+    "removed": 0,
+    "unmanaged": 0
+  },
+  "error": null,
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the reason when --managed is neither true nor false', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['status', '--managed', 'maybe'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: '--managed takes true or false, found "maybe".\n',
+    });
+  });
+
+  test('Should print the error as JSON when --managed is neither true nor false and --json is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['status', '--managed', 'maybe', '--json'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `{
+  "error": {
+    "kind": "invalid-option",
+    "message": "--managed takes true or false, found \\"maybe\\"."
+  },
+  "exitCode": 1
+}
+`,
+      stderr: '--managed takes true or false, found "maybe".\n',
+    });
+  });
+
+  test('Should stop with lift ping next when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows');
+
+    const result = await runCli(['status'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: 'lift status · dev (https://n8n.example.com)\n',
+      stderr: `✗ GET /api/v1/workflows : unreachable: connect ECONNREFUSED 127.0.0.1:5678
+  → lift ping
+`,
+    });
+  });
+
+  test('Should print the stop as JSON when the instance cannot be reached and --json is given', async () => {
+    const n8n = unreachableOn('GET /api/v1/workflows');
+
+    const result = await runCli(['status', '--json'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(INVOICE)]) }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `{
+  "target": "dev",
+  "instance": "https://n8n.example.com",
+  "message": null,
+  "workflows": [],
+  "summary": {
+    "missing": 0,
+    "archived": 0,
+    "differs": 0,
+    "draft-pending": 0,
+    "up-to-date": 0,
+    "removed": 0,
+    "unmanaged": 0
+  },
+  "error": {
+    "kind": "unreachable",
+    "call": "GET /api/v1/workflows",
+    "detail": "unreachable: connect ECONNREFUSED 127.0.0.1:5678",
+    "next": "lift ping"
+  },
+  "exitCode": 3
+}
+`,
+      stderr: '',
+    });
   });
 });

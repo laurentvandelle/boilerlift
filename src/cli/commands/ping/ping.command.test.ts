@@ -3,15 +3,17 @@ import { CommandContext } from '#src/cli/cli.model';
 import {
   FAKE_DEV_URL as DEV_URL,
   FAKE_PROD_URL as PROD_URL,
+  FakeLockFile,
   fakeContext,
+  fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
 } from '#src/cli/cli.fake';
 import { pingCommand } from '#src/cli/commands/ping/ping.command';
-import { fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { FakeN8n, fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const INPUT = { positionals: [], values: {} };
-const JSON_INPUT = { positionals: [], values: { json: true } };
 const ALL = { positionals: [], values: { all: true } };
 const API_KEY = 'super-secret-key';
 
@@ -43,28 +45,6 @@ describe('pingCommand', () => {
       stderr:
         'Missing the API key of target "dev": its "apiKey" in boilerlift.config.ts is empty.\n' +
         'Set the environment variable it reads, in your environment or in .env (for example N8N_API_KEY=your-n8n-api-key).\n',
-    });
-  });
-
-  test('Should exit 0 and print every check when the instance accepts the key', async () => {
-    const n8n = fakeN8n();
-    const ctx = context({ fetch: n8n.fetch });
-
-    const result = await pingCommand.run(INPUT, ctx);
-
-    expect(result).toEqual({
-      exitCode: 0,
-      stderr: '',
-      stdout: `lift ping · dev
-  URL      https://n8n.example.com (from boilerlift.config.ts)
-  API key  •••• (set, from boilerlift.config.ts)
-
-✓ Node     24.1.0 (requires ≥ 22.18.0)
-✓ URL      reachable (GET /healthz → 200)
-✓ API key  accepted (GET /api/v1/workflows → 200)
-
-All checks passed.
-`,
     });
   });
 
@@ -108,18 +88,6 @@ All checks passed.
     expect(n8n.requests).toEqual([]);
   });
 
-  test('Should exit 3 with the next step when the URL is unreachable', async () => {
-    const n8n = fakeN8n({ failures: [unreachable('GET /healthz', 'connection refused')] });
-    const ctx = context({ fetch: n8n.fetch });
-
-    const result = await pingCommand.run(INPUT, ctx);
-
-    expect(result.exitCode).toBe(3);
-    expect(result.stdout).toContain('✗ URL      unreachable: connection refused');
-    expect(result.stdout).toContain('  → Check the url of the target in boilerlift.config.ts');
-    expect(result.stderr).toBe('1 check failed. Exit code 3.\n');
-  });
-
   test('Should skip the API key check when the URL is unreachable', async () => {
     const n8n = fakeN8n({ failures: [unreachable('GET /healthz', 'connection refused')] });
     const ctx = context({ fetch: n8n.fetch });
@@ -161,26 +129,6 @@ All checks passed.
       exitCode: 1,
       stdout: '',
       stderr: 'Invalid boilerlift.config.ts:\n  ✗ target "dev": "url" must be an http:// or https:// URL, found "n8n.example.com"\n',
-    });
-  });
-
-  test('Should print the checks of the target as JSON, without the key, when --json is set', async () => {
-    const n8n = fakeN8n();
-    const ctx = context({ fetch: n8n.fetch });
-
-    const result = await pingCommand.run(JSON_INPUT, ctx);
-
-    expect(JSON.parse(result.stdout)).toEqual({
-      target: 'dev',
-      url: 'https://n8n.example.com',
-      apiKey: { set: true, source: 'boilerlift.config.ts' },
-      checks: [
-        { name: 'node', status: 'ok', detail: '24.1.0 (requires ≥ 22.18.0)' },
-        { name: 'url', status: 'ok', detail: 'reachable (GET /healthz → 200)' },
-        { name: 'apiKey', status: 'ok', detail: 'accepted (GET /api/v1/workflows → 200)' },
-      ],
-      warnings: [],
-      exitCode: 0,
     });
   });
 
@@ -236,6 +184,186 @@ All checks passed.
         { target: 'prod', url: PROD_URL, exitCode: 0 },
       ],
       exitCode: 0,
+    });
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of pingCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [pingCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+describe('lift ping, whole output through runCli', () => {
+  test('Should print every check when the instance accepts the key', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['ping'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift ping · dev
+  URL      https://n8n.example.com (from boilerlift.config.ts)
+  API key  •••• (set, from boilerlift.config.ts)
+
+✓ Node     24.0.0 (requires ≥ 22.18.0)
+✓ URL      reachable (GET /healthz → 200)
+✓ API key  accepted (GET /api/v1/workflows → 200)
+
+All checks passed.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print every check as JSON when the instance accepts the key and --json is given', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['ping', '--json'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "target": "dev",
+  "url": "https://n8n.example.com",
+  "apiKey": {
+    "set": true,
+    "source": "boilerlift.config.ts"
+  },
+  "checks": [
+    {
+      "name": "node",
+      "status": "ok",
+      "detail": "24.0.0 (requires ≥ 22.18.0)"
+    },
+    {
+      "name": "url",
+      "status": "ok",
+      "detail": "reachable (GET /healthz → 200)"
+    },
+    {
+      "name": "apiKey",
+      "status": "ok",
+      "detail": "accepted (GET /api/v1/workflows → 200)"
+    }
+  ],
+  "warnings": [],
+  "exitCode": 0
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the usage error when a positional is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['ping', 'extra'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unexpected argument 'extra'. This command does not take positional arguments
+
+Usage: lift ping [--target <name> | --all] [--json]
+
+Check the connection to your n8n instance
+
+Checks the connection to the n8n instance of each target it runs on: Node.js, the instance,
+its public API and the API key.
+
+Targets (declared in ./boilerlift.config.ts):
+  url     Root URL of the n8n instance (Boilerlift adds /api/v1)
+  apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
+          file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
+          first, and a variable already set in the environment wins.
+With one target declared, the command runs on it. With several, name one with --target,
+or run on every one in turn with --all.
+
+Options:
+      --json           Print the report as JSON
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help           Show this help
+
+Exit codes:
+  0  Every check passed
+  1  Usage error, missing or invalid boilerlift.config.ts, unknown target or missing API key
+  2  Node.js is older than 22.18
+  3  The n8n instance or its public API cannot be reached
+  4  The API key is rejected
+With --all, the exit code is the highest of the targets.
+`,
+    });
+  });
+
+  test('Should print the failed check when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /healthz');
+
+    const result = await runCli(['ping'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `lift ping · dev
+  URL      https://n8n.example.com (from boilerlift.config.ts)
+  API key  •••• (set, from boilerlift.config.ts)
+
+✓ Node     24.0.0 (requires ≥ 22.18.0)
+✗ URL      unreachable: connect ECONNREFUSED 127.0.0.1:5678
+  → Check the url of the target in boilerlift.config.ts: it must be the root URL of your n8n instance, for example https://your-n8n.example.com
+– API key  skipped because the URL check failed
+
+1 check failed. Exit code 3.
+`,
+      stderr: '1 check failed. Exit code 3.\n',
+    });
+  });
+
+  test('Should print the failed check as JSON when the instance cannot be reached and --json is given', async () => {
+    const n8n = unreachableOn('GET /healthz');
+
+    const result = await runCli(['ping', '--json'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `{
+  "target": "dev",
+  "url": "https://n8n.example.com",
+  "apiKey": {
+    "set": true,
+    "source": "boilerlift.config.ts"
+  },
+  "checks": [
+    {
+      "name": "node",
+      "status": "ok",
+      "detail": "24.0.0 (requires ≥ 22.18.0)"
+    },
+    {
+      "name": "url",
+      "status": "failed",
+      "detail": "unreachable: connect ECONNREFUSED 127.0.0.1:5678",
+      "hint": "Check the url of the target in boilerlift.config.ts: it must be the root URL of your n8n instance, for example https://your-n8n.example.com"
+    },
+    {
+      "name": "apiKey",
+      "status": "skipped",
+      "detail": "skipped because the URL check failed"
+    }
+  ],
+  "warnings": [],
+  "exitCode": 3
+}
+`,
+      stderr: '',
     });
   });
 });

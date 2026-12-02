@@ -1,7 +1,8 @@
 import { CommandDefinition, Deps } from '#src/cli/cli.model';
-import { DeployFormat, renderDelivery, renderSharedEntries } from '#src/cli/commands/deploy/deploy.render';
+import { DeployFormat, DeployOutput } from '#src/cli/commands/deploy/deploy.model';
+import { renderDelivery, renderSharedEntries } from '#src/cli/commands/deploy/deploy.render';
 import { defineCommand } from '#src/cli/define-command';
-import { TargetRun, renderConfigError, renderTargets } from '#src/cli/targets.render';
+import { renderConfigError, renderTargets } from '#src/cli/targets.render';
 import { credentialsFilePath } from '#src/core/compile/credential-lists';
 import {
   EXIT_API_KEY_REJECTED,
@@ -102,7 +103,7 @@ async function eachTarget(
   sources: DeliverySources,
   { targets, readLockFile, writeLockFile }: Deps<'targets' | 'readLockFile' | 'writeLockFile'>,
   format: DeployFormat,
-): Promise<TargetRun[]> {
+): Promise<DeployOutput> {
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
   const deliveries = await deliverTargets({ sources, targets: targets.selected, mode: format.dryRun ? 'dry-run' : 'deploy' }, { lock });
   return deliveries.map((delivery) => renderDelivery(delivery, format));

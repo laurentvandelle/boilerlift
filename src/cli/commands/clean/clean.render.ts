@@ -1,4 +1,5 @@
 import { CliResult, ConnectedTarget } from '#src/cli/cli.model';
+import { CleanFormat, CleanTarget, ListingStage, PlannedTarget } from '#src/cli/commands/clean/clean.model';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped } from '#src/cli/output.render';
 import { StopWording, TargetRun } from '#src/cli/targets.render';
 import { CleanGroups, CleanPlan, ReadyClean, TargetCleanPlan } from '#src/core/clean/clean.model';
@@ -6,43 +7,6 @@ import { EXIT_CONFIRMATION_NEEDED, EXIT_OK, outcomeExitCode, readErrorExitCode }
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { API_KEY_HINT } from '#src/core/n8n/n8n-api';
 import { RemovalMode, RemovalReport, RemovalResult, RemovalWriteCause, WorkflowToRemove } from '#src/core/removal/removal.model';
-
-/** The target clean runs on: its name, its url (the instance the lock file records under) and its workflows folder. */
-export interface CleanTarget {
-  name: string;
-  instance: string;
-  folder: string;
-}
-
-/**
- * How the output is written: next steps with `--target <name>` when the command line picked targets (`-t` or `--all`),
- * and the wording of `mode`: archive, or delete for good (`--delete`, which every next step to clean again keeps).
- */
-export interface CleanFormat {
-  named: boolean;
-  mode: RemovalMode;
-}
-
-/** One target whose reads went through, with the groups clean found there. */
-export interface PlannedTarget {
-  target: CleanTarget;
-  groups: CleanGroups;
-}
-
-/**
- * What the command prints: the run of each target, the invalid lock file on each selected target (read before any
- * target), or a declined confirmation, in the mode it asked about.
- */
-export type CleanOutput =
-  | { kind: 'runs'; runs: TargetRun[] }
-  | { kind: 'invalid-lock-file'; runs: TargetRun[] }
-  | { kind: 'declined'; mode: RemovalMode };
-
-/**
- * Why clean lists the removed workflows without archiving them: `dry-run` (`--dry-run`), or `confirmation-needed` (no
- * terminal, or `--json`, and neither `--yes` nor `--force`: exit 11).
- */
-export type ListingStage = 'dry-run' | 'confirmation-needed';
 
 const DECLINED: Record<RemovalMode, string> = { archive: 'Nothing archived.', delete: 'Nothing deleted.' };
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fakeContext, fakeSingleTarget, fakeTwoTargets } from '#src/cli/cli.fake';
+import { FakeLockFile, fakeContext, fakeLockFile, fakeSingleTarget, fakeTwoTargets } from '#src/cli/cli.fake';
 import { CliResult, CommandContext, CommandDefinition } from '#src/cli/cli.model';
 import { helpCommand } from '#src/cli/commands/help/help.command';
 import { renderCommandHelp, renderGlobalHelp } from '#src/cli/commands/help/help.render';
@@ -371,5 +371,335 @@ describe('crashResult', () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Unknown command: pair down');
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+/** A context of the real registry on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: COMMANDS, loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+describe('lift help, whole output through runCli', () => {
+  test('Should print the global help when no command is given', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli([], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `Usage: lift <command> [options]
+
+Write n8n workflows in TypeScript, test them, and lift them from dev to prod.
+
+Commands:
+  help        Show help for Boilerlift or for one command
+  version     Print the Boilerlift version
+  init        Create a Boilerlift project in a new folder
+  ping        Check the connection to your n8n instance
+  status      Show where each workflow stands on your n8n instance
+  deploy      Deliver your workflows to your n8n instance as drafts
+  publish     Publish your deployed drafts on your n8n instance
+  clean       Archive the workflows you removed from the project
+  reset       Remove every workflow Boilerlift deployed on one target
+  creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
+
+Options:
+  -h, --help           Show this help
+  -v, --version        Print the Boilerlift version
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+
+Run \`lift help <command>\` for the options of one command.
+\`boilerlift\` is an alias of \`lift\`.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the global help when help is run alone', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['help'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `Usage: lift <command> [options]
+
+Write n8n workflows in TypeScript, test them, and lift them from dev to prod.
+
+Commands:
+  help        Show help for Boilerlift or for one command
+  version     Print the Boilerlift version
+  init        Create a Boilerlift project in a new folder
+  ping        Check the connection to your n8n instance
+  status      Show where each workflow stands on your n8n instance
+  deploy      Deliver your workflows to your n8n instance as drafts
+  publish     Publish your deployed drafts on your n8n instance
+  clean       Archive the workflows you removed from the project
+  reset       Remove every workflow Boilerlift deployed on one target
+  creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
+
+Options:
+  -h, --help           Show this help
+  -v, --version        Print the Boilerlift version
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+
+Run \`lift help <command>\` for the options of one command.
+\`boilerlift\` is an alias of \`lift\`.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the help of the command when help names one', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['help', 'deploy'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `Usage: lift deploy [--target <name> | --all] [--dry-run] [--json]
+
+Deliver your workflows to your n8n instance as drafts
+
+Delivers every workflow in the workflows folder of a target of ./boilerlift.config.ts
+(*.workflow.ts with a default export, or *.json), pasted from an n8n export, to its n8n instance:
+  new workflows are created (never published) and their n8n ids recorded in ./boilerlift.lock.json,
+  changed workflows are updated as drafts: the published version keeps running until
+  lift publish publishes them,
+  unchanged workflows are skipped,
+  workflows deleted (archived) in the n8n editor are restored as unpublished drafts.
+The stable name is the file name without .workflow.ts / .json: 1 to 64 of a-z, 0-9 and -.
+Each delivered workflow also gets the tag boilerlift:<target>, for display in n8n only; set
+tag: false on the target in ./boilerlift.config.ts to turn it off. A tag failure is only a warning.
+
+boilerlift.lock.json records, for each instance (the url of a target), the n8n id of each stable name. Deploy finds
+your workflows by these ids only: never by name or tag, and it never touches a workflow it does
+not record. Commit the file after each deploy that changes it, so the next deploy, from any
+machine, updates the same workflows. A recorded id that n8n no longer has (deleted for good)
+is created again from code, and the new id recorded.
+
+Nothing is written until the instance proves it saves drafts (n8n 2.35.0 or later).
+A failure on one workflow fails only that workflow; the others are still delivered.
+With --all, every target is checked first (config, API key, folder), and if one is broken nothing
+is written. Then a failed target does not stop the next ones. Two targets on the same instance
+whose folders hold the same stable name would share one entry of boilerlift.lock.json: deploy refuses
+them before writing.
+
+A node that picks a credential with credential('key') gets the n8n id and name of that key in
+./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
+Before writing, deploy checks each id on the instance. A key the list lacks, an id gone from the
+instance or a type changed there stops that target before anything is written: run
+lift creds sync on the target, or create the credential in n8n. A credential renamed in n8n
+still resolves. Only the key, name, type and id are read, never a secret.
+
+--dry-run reads the instance and shows what deploy would create, update, restore, skip or fail,
+and any blocker, without writing anything. It exits with the same codes as a real deploy.
+
+Targets (declared in ./boilerlift.config.ts):
+  url     Root URL of the n8n instance (Boilerlift adds /api/v1)
+  apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
+          file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
+          first, and a variable already set in the environment wins.
+With one target declared, the command runs on it. With several, name one with --target,
+or run on every one in turn with --all.
+
+Options:
+      --dry-run        Show what deploy would do; write nothing
+      --json           Print the report as JSON
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help           Show this help
+
+Exit codes:
+  0  Every workflow delivered, or nothing to deploy
+  1  Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
+  3  The n8n instance cannot be reached
+  4  The API key is rejected
+  5  At least one workflow failed; the others were delivered
+  6  The instance is older than n8n 2.35.0: nothing was written
+  7  A workflow was created but boilerlift.lock.json could not be written: the run stopped there
+  8  Workflows use credentials the target does not provide: nothing was written to it
+  9  Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+With --all, the exit code is the highest of the targets.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the help of the command when --help follows it', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['creds', 'sync', '--help'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `Usage: lift creds sync [--target <name> | --all] [--json]
+
+Write the credentials of your n8n instance to your project
+
+Lists the credentials of the n8n instance of each target it runs on, and writes them to
+./credentials/<target>.ts: the key, name, type and n8n id of each one, never a secret. Commit
+the file: a workflow then picks a credential by its key, with credentials: credential('key'),
+and the editor offers the keys of every target.
+
+A key is the name of the credential in kebab-case. Two credentials whose names give the same key
+get -2, -3… in the order of their n8n ids. A credential renamed in n8n gets a new key; one deleted
+leaves the list at the next sync.
+
+Then it reports each key that the workflows of the target use and that its list does not have,
+with its type and the workflows that use it. The list is written all the same.
+
+creds sync only reads the instance: it never changes a credential there. Deploy resolves each
+credential('key') through the list of the target it deploys to.
+
+Targets (declared in ./boilerlift.config.ts):
+  url     Root URL of the n8n instance (Boilerlift adds /api/v1)
+  apiKey  Its n8n API key (n8n → Settings → n8n API). Read it from the environment in the
+          file, for example process.env.N8N_API_KEY: the variables of ./.env are loaded
+          first, and a variable already set in the environment wins.
+With one target declared, the command runs on it. With several, name one with --target,
+or run on every one in turn with --all.
+
+Options:
+      --json           Print the report as JSON
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help           Show this help
+
+Exit codes:
+  0   The list is written, and the workflows use no missing credential
+  1   Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder
+  3   The n8n instance cannot be reached: the list was left as it was
+  4   The API key is rejected: the list was left as it was
+  8   The list is written, but workflows use credentials it does not have
+  9   The API key lacks the credential:list scope: the list was left as it was
+  10  ./credentials/<target>.ts could not be written
+With --all, the exit code is the highest of the targets.
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the usage error with the global help when help names an unknown command', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['help', 'nope'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown command: nope
+
+Usage: lift <command> [options]
+
+Write n8n workflows in TypeScript, test them, and lift them from dev to prod.
+
+Commands:
+  help        Show help for Boilerlift or for one command
+  version     Print the Boilerlift version
+  init        Create a Boilerlift project in a new folder
+  ping        Check the connection to your n8n instance
+  status      Show where each workflow stands on your n8n instance
+  deploy      Deliver your workflows to your n8n instance as drafts
+  publish     Publish your deployed drafts on your n8n instance
+  clean       Archive the workflows you removed from the project
+  reset       Remove every workflow Boilerlift deployed on one target
+  creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
+
+Options:
+  -h, --help           Show this help
+  -v, --version        Print the Boilerlift version
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+
+Run \`lift help <command>\` for the options of one command.
+\`boilerlift\` is an alias of \`lift\`.
+`,
+    });
+  });
+
+  test('Should print the usage error with the global help when the command is unknown', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['nope'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown command: nope
+
+Usage: lift <command> [options]
+
+Write n8n workflows in TypeScript, test them, and lift them from dev to prod.
+
+Commands:
+  help        Show help for Boilerlift or for one command
+  version     Print the Boilerlift version
+  init        Create a Boilerlift project in a new folder
+  ping        Check the connection to your n8n instance
+  status      Show where each workflow stands on your n8n instance
+  deploy      Deliver your workflows to your n8n instance as drafts
+  publish     Publish your deployed drafts on your n8n instance
+  clean       Archive the workflows you removed from the project
+  reset       Remove every workflow Boilerlift deployed on one target
+  creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
+
+Options:
+  -h, --help           Show this help
+  -v, --version        Print the Boilerlift version
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+
+Run \`lift help <command>\` for the options of one command.
+\`boilerlift\` is an alias of \`lift\`.
+`,
+    });
+  });
+
+  test('Should print the usage error with the global help when a global option is unknown', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['--nope'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown option: --nope
+
+Usage: lift <command> [options]
+
+Write n8n workflows in TypeScript, test them, and lift them from dev to prod.
+
+Commands:
+  help        Show help for Boilerlift or for one command
+  version     Print the Boilerlift version
+  init        Create a Boilerlift project in a new folder
+  ping        Check the connection to your n8n instance
+  status      Show where each workflow stands on your n8n instance
+  deploy      Deliver your workflows to your n8n instance as drafts
+  publish     Publish your deployed drafts on your n8n instance
+  clean       Archive the workflows you removed from the project
+  reset       Remove every workflow Boilerlift deployed on one target
+  creds sync  Write the credentials of your n8n instance to your project
+  api         Make one call to the n8n public API of a target
+
+Options:
+  -h, --help           Show this help
+  -v, --version        Print the Boilerlift version
+  -t, --target <name>  Run on this target of boilerlift.config.ts
+      --all            Run on every target, in the order boilerlift.config.ts declares them
+
+Run \`lift help <command>\` for the options of one command.
+\`boilerlift\` is an alias of \`lift\`.
+`,
+    });
   });
 });

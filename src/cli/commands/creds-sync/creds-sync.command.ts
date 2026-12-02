@@ -1,7 +1,8 @@
 import { CommandDefinition } from '#src/cli/cli.model';
+import { CredsSyncOutput } from '#src/cli/commands/creds-sync/creds-sync.model';
 import { renderSync } from '#src/cli/commands/creds-sync/creds-sync.render';
 import { defineCommand } from '#src/cli/define-command';
-import { TargetRun, renderConfigError, renderTargets } from '#src/cli/targets.render';
+import { renderConfigError, renderTargets } from '#src/cli/targets.render';
 import {
   EXIT_API_KEY_REJECTED,
   EXIT_CREDENTIALS_MISSING,
@@ -57,10 +58,10 @@ export const credsSyncCommand: CommandDefinition = defineCommand({
     return folders.ok ? ok(undefined) : err(renderConfigError(folders.error, format));
   },
   modes: {},
-  default: async (_prepared, { targets, loadCredentialsFiles, loadWorkflowFiles, writeCredentialsFile }) => {
+  default: async (_prepared, { targets, loadCredentialsFiles, loadWorkflowFiles, writeCredentialsFile }): Promise<CredsSyncOutput> => {
     // The lists first: importing them gives credential() its types when the workflow files run it.
     const knownTypes = knownCredentialTypes(await loadCredentialsFiles(CREDENTIALS_DIR));
-    const runs: TargetRun[] = [];
+    const runs: CredsSyncOutput = [];
     for (const target of targets.selected) {
       const files = await loadWorkflowFiles(target.workflows);
       const report = await syncCredentials({ target: target.name, client: target.client, files, knownTypes }, writeCredentialsFile);

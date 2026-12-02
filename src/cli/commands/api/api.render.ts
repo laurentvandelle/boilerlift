@@ -1,9 +1,10 @@
 import { CliResult } from '#src/cli/cli.model';
+import { ApiOutput } from '#src/cli/commands/api/api.model';
+import { TEXT_ONLY, expectedError } from '#src/cli/errors.render';
 import { apiCallExitCode, EXIT_USAGE } from '#src/cli/exit-codes';
 import { next, sections, stopped } from '#src/cli/output.render';
-import { ApiCallOutcome, ApiUsageProblem } from '#src/core/api/api-call.model';
+import { ApiUsageProblem } from '#src/core/api/api-call.model';
 import { API_METHODS, STDIN_BODY } from '#src/core/api/api-call.rules';
-import { Target } from '#src/core/config/config.model';
 import { CONFIG_FILE } from '#src/core/config/project-config';
 import { API_KEY_HINT, API_PATH } from '#src/core/n8n/n8n-api';
 
@@ -14,8 +15,8 @@ const USAGE = `Usage: lift api ${API_POSITIONALS} [--target <name>]`;
 
 /** Arguments that make no API call: exit 1, the reason, its fix and the usage line on stderr. Nothing was sent. */
 export function renderUsageProblem(problem: ApiUsageProblem): CliResult {
-  const [reason, ...fix] = usageLines(problem);
-  return { exitCode: EXIT_USAGE, stdout: '', stderr: sections([reason ?? '', ...fix], [USAGE]) };
+  const [reason = '', ...fix] = usageLines(problem);
+  return expectedError({ kind: problem.kind, message: reason, text: sections([reason, ...fix], [USAGE]), exitCode: EXIT_USAGE }, TEXT_ONLY);
 }
 
 function usageLines(problem: ApiUsageProblem): string[] {
@@ -45,7 +46,7 @@ function usageLines(problem: ApiUsageProblem): string[] {
  * The API call on `target`: n8n's body on stdout whenever it answered, and on stderr the failed call with its status,
  * or the instance it could not reach. Every text is already redacted by `callApi`.
  */
-export function renderApiCall(target: Target, outcome: ApiCallOutcome): CliResult {
+export function renderApiCall({ target, outcome }: ApiOutput): CliResult {
   const exitCode = apiCallExitCode(outcome);
   switch (outcome.kind) {
   case 'answered':

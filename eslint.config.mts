@@ -218,10 +218,13 @@ export default tseslint.config(
         { category: 'cli-model', pattern: 'src/cli/*.model.ts' },
         { category: 'define-command', pattern: 'src/cli/define-command.ts' },
         { category: 'targets-render', pattern: 'src/cli/targets.render.ts' },
+        { category: 'errors-render', pattern: 'src/cli/errors.render.ts' },
+        { category: 'cli-options', pattern: 'src/cli/options.ts' },
         { category: 'output-render', pattern: 'src/cli/output.render.ts' },
         { category: 'exit-codes', pattern: 'src/cli/exit-codes.ts' },
         { category: 'targets-need', pattern: 'src/cli/targets-need.ts' },
         { category: 'node-context', pattern: 'src/cli/node-context.ts' },
+        { category: 'run-cli', pattern: 'src/cli/run-cli.ts' },
         { category: 'fake', pattern: 'src/**/*.fake.ts' },
         { category: 'n8n-client', pattern: 'src/services/n8n/n8n-client.ts' },
         { category: 'bin', pattern: 'src/bin.ts' },
@@ -344,9 +347,11 @@ export default tseslint.config(
               // defineCommand builds each command's CommandDefinition, with option values typed by its options.
               // targets.render.ts lays out the output of a command that runs on targets (--target, --all).
               // output.render.ts holds the style every human output follows: sections, rows, symbols and colour.
+              // errors.render.ts builds every usage error and expected error a command stops on.
+              // options.ts holds the global options (the command aliases and the target options) dispatch and help read.
               // exit-codes.ts holds every exit code, and maps what core returns to one.
               from: { element: { type: 'cli-command' } },
-              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'output-render', 'exit-codes'] } } },
+              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'errors-render', 'cli-options', 'output-render', 'exit-codes'] } } },
             },
             {
               from: { element: { type: 'cli-command' } },
@@ -421,6 +426,11 @@ export default tseslint.config(
               // Command tests build their context with fakeContext() from cli/cli.fake.ts (src/cli/AGENTS.md).
               from: { element: { type: 'cli-command' }, file: { categories: 'test' } },
               allow: { to: { element: { type: 'cli' }, file: { categories: 'fake' } } },
+            },
+            {
+              // Command tests pin the whole output of their command through runCli, dispatch included (src/cli/AGENTS.md).
+              from: { element: { type: 'cli-command' }, file: { categories: 'test' } },
+              allow: { to: { element: { type: 'cli' }, file: { categories: 'run-cli' } } },
             },
             {
               // The allowlist already blocks this edge. This policy only names the rule in the error.

@@ -3,12 +3,15 @@ import { CommandContext } from '#src/cli/cli.model';
 import {
   FAKE_DEV_URL as DEV_URL,
   FAKE_PROD_URL as PROD_URL,
+  FakeLockFile,
   fakeContext,
+  fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
 } from '#src/cli/cli.fake';
 import { apiCommand } from '#src/cli/commands/api/api.command';
-import { fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { FakeN8n, fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { runCli } from '#src/cli/run-cli';
 
 const API_KEY = 'super-secret-key';
 
@@ -125,20 +128,6 @@ describe('apiCommand', () => {
     });
   });
 
-  test('Should exit 3 and name the instance url when the instance cannot be reached', async () => {
-    const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/tags', 'connection refused')] });
-
-    const result = await apiCommand.run(args('GET', '/tags'), context({ fetch: n8n.fetch }));
-
-    expect(result).toEqual({
-      exitCode: 3,
-      stdout: '',
-      stderr:
-        '✗ GET /api/v1/tags : cannot reach https://n8n.example.com: connection refused\n' +
-        '  → Check that the instance is up, and the url of target "dev" in boilerlift.config.ts\n',
-    });
-  });
-
   test('Should never print the API key when n8n echoes it back', async () => {
     const n8n = fakeN8n();
 
@@ -191,5 +180,87 @@ describe('apiCommand', () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('No boilerlift.config.ts in this folder.');
+  });
+});
+
+// The whole output through runCli: exit code, stdout and stderr, byte for byte.
+
+const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
+
+/** A context of apiCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
+  return fakeContext({ registry: [apiCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+}
+
+/** An instance that cannot be reached on `call`, the first call of the command. */
+function unreachableOn(call: string): FakeN8n {
+  return fakeN8n({ failures: [unreachable(call, REFUSED)] });
+}
+
+describe('lift api, whole output through runCli', () => {
+  test('Should print the answer of n8n when the call succeeds', async () => {
+    const n8n = fakeN8n({ tags: [{ id: 't1', name: 'billing' }] });
+
+    const result = await runCli(['api', 'GET', '/tags'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `{
+  "data": [
+    {
+      "id": "t1",
+      "name": "billing"
+    }
+  ],
+  "nextCursor": null
+}
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should print the reason and the usage line when the method is unknown', async () => {
+    const ctx = runCliContext();
+
+    const result = await runCli(['api', 'FOO', '/workflows'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `Unknown method "FOO": use one of GET, POST, PUT, PATCH, DELETE.
+
+Usage: lift api <METHOD> <path> [body | -] [--target <name>]
+`,
+    });
+  });
+
+  test('Should print the reason, its fix and the usage line when the body is read from a terminal', async () => {
+    const ctx = runCliContext({ isInteractive: true });
+
+    const result = await runCli(['api', 'POST', '/workflows', '-'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: `The body is -, but stdin is a terminal: nothing pipes the JSON in.
+→ cat body.json | lift api POST /workflows -
+
+Usage: lift api <METHOD> <path> [body | -] [--target <name>]
+`,
+    });
+  });
+
+  test('Should stop on the call when the instance cannot be reached', async () => {
+    const n8n = unreachableOn('GET /api/v1/tags');
+
+    const result = await runCli(['api', 'GET', '/tags'], runCliContext({ fetch: n8n.fetch }));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: '',
+      stderr: `✗ GET /api/v1/tags : cannot reach https://n8n.example.com: connect ECONNREFUSED 127.0.0.1:5678
+  → Check that the instance is up, and the url of target "dev" in boilerlift.config.ts
+`,
+    });
   });
 });

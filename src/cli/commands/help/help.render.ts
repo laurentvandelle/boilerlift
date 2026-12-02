@@ -1,16 +1,25 @@
 import { CliResult, CommandDefinition, CommandOption } from '#src/cli/cli.model';
-import { GLOBAL_OPTIONS, commandOptions } from '#src/cli/commands/help/help.options';
+import { HelpOutput } from '#src/cli/commands/help/help.model';
+import { GLOBAL_OPTIONS, commandOptions } from '#src/cli/options';
 import { ONE_TARGET_HELP, TARGETS_HELP } from '#src/cli/targets.render';
-import { EXIT_OK, EXIT_USAGE } from '#src/cli/exit-codes';
+import { usageError } from '#src/cli/errors.render';
+import { EXIT_OK } from '#src/cli/exit-codes';
 
 /** A help text on stdout, exit 0. */
 export function renderHelp(help: string): CliResult {
   return { exitCode: EXIT_OK, stdout: help, stderr: '' };
 }
 
-/** A usage error: exit 1, with the reason, then the help, on stderr. */
-export function usageError(reason: string, help: string): CliResult {
-  return { exitCode: EXIT_USAGE, stdout: '', stderr: `${reason}\n\n${help}` };
+/** What lift help prints: the global help or the help of one command on stdout, or the usage error of an unknown name. */
+export function renderHelpOutput(output: HelpOutput, registry: readonly CommandDefinition[]): CliResult {
+  switch (output.kind) {
+  case 'global':
+    return renderHelp(renderGlobalHelp(registry));
+  case 'command':
+    return renderHelp(renderCommandHelp(output.command));
+  case 'unknown':
+    return unknownCommand(output.name, registry);
+  }
 }
 
 /** The usage error for a name that no registered command has, with the global help. */
