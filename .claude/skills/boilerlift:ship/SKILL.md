@@ -1,6 +1,6 @@
 ---
 name: "boilerlift:ship"
-description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue] in the boilerlift repository to ship, start or work on a product card. For an interview without a pull request, use /boilerlift:interviewing."
+description: "One command from a product card in GitHub project 3 to a pull request that a separate session codes. Interviews the user on the card until shared understanding. On a single Ship click it runs scripts/create_pr.py to create the sibling worktree and the GitHub pull request, whose body is the decision summary, or resumes them when an open pull request already exists for the card. It runs npm run debug:setup in the worktree so any lift command runs on the latest code with npm start -- <cmd>, sets the card to In progress and keeps it there against the board's pull request rule until the coding session's first push (the pull request closes it on merge), then starts a fresh auto-mode Claude session in the worktree on /boilerlift:implement-plan-local. Use only when the user invokes /boilerlift:ship [issue] in the boilerlift repository to ship, start or work on a product card. For an interview without a pull request, use /boilerlift:interviewing."
 disable-model-invocation: true
 allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/create_pr.py *) Bash(${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py *)"
 ---
@@ -115,13 +115,25 @@ It installs the root dependencies, builds `dist/`, installs `debug/` dependencie
 
 ## 6. Update the card
 
-Do this right after the setup above and before step 7, on a new pull request and on a resume alike:
+Do this right after the setup above and before step 7. The command depends on `resumed` in the step 5 JSON.
+
+On a new pull request (`resumed` false):
+
+```bash
+${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py status --issue <issue number> --status "In progress" --only-from "Backlog,Ready,In review" --settle
+```
+
+Project 3's "Pull request linked to issue" rule moves the card to `In review` some time after the pull request opens, although nothing is coded yet. `In review` in `--only-from` undoes a move that already happened, and `--settle` reads the Status again and sets `In progress` again each time the rule moves it. The card stays `In progress` until `boilerlift:implement-plan-local` moves it to `In review` after the coding session's first push; the empty commit `create_pr.py` pushed does not count.
+
+On a resume (`resumed` true):
 
 ```bash
 ${CLAUDE_SKILL_DIR}/../boilerlift:create-product-card/scripts/card.py status --issue <issue number> --status "In progress" --only-from "Backlog,Ready"
 ```
 
-`--only-from` keeps a resumed card that is already `In review` where it is: the JSON then says `skipped`. On a non-zero exit, keep its `error:` line for the reply and continue, because the pull request doesn't depend on it.
+`--only-from` keeps a resumed card that is already `In review` where it is: the JSON then says `skipped`.
+
+On a non-zero exit, including exit 7 when `--settle` saw the Status never stay put, keep its `error:` line for the reply and continue, because the pull request doesn't depend on it.
 
 ## 7. Launch the coding session
 
@@ -161,4 +173,4 @@ Session: [feat(deploy): recognise workflows by their n8n id](#local_<id>)
 Test: cd /Users/me/code/boilerlift-14-recognise-my-deployed-workflows-by-their-n8n-id && npm start -- <cmd>
 ```
 
-The `Test:` line is always `Test: cd <worktree> && npm start -- <cmd>`, with the absolute `worktree` from the JSON and `<cmd>` left as written. Write `(resumed)` only when `resumed` is true, `Env files: none` when the list is empty, `Card: #<n> unchanged (<status>)` when step 6 skipped it, `Card: status update failed — <error>; set In progress on the board` when it failed, `Setup failed — <error>; run npm run debug:setup in the worktree` under `Test:` when the setup failed, and add `Worktree not trusted: accept the trust dialog when the session opens` when `trusted` is false.
+The `Test:` line is always `Test: cd <worktree> && npm start -- <cmd>`, with the absolute `worktree` from the JSON and `<cmd>` left as written. Write `(resumed)` only when `resumed` is true, `Env files: none` when the list is empty, `Card: #<n> unchanged (<status>)` when step 6 skipped it, `Card: status update failed — <error>; set In progress on the board` when it failed (a settle failure included), `Setup failed — <error>; run npm run debug:setup in the worktree` under `Test:` when the setup failed, and add `Worktree not trusted: accept the trust dialog when the session opens` when `trusted` is false.
