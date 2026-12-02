@@ -24,8 +24,7 @@ The project is the [Project template](https://github.com/laurentvandelle/boilerl
 | `boilerlift.config.ts` | One target, `prod`: `url` from `N8N_URL`, `apiKey` from `N8N_API_KEY`, workflows in `./workflows` (see [Configure your targets](../configuration.md)) |
 | `workflows/hello.workflow.ts` | An example workflow: a manual trigger, then a Code node, with no credentials |
 | `code/hello.ts`, `code/hello.test.ts` | The JavaScript of that Code node, as a function the workflow inlines with `toString()`, and its Vitest test |
-| `package.json` | `"type": "module"`, the `#code/*` import, `boilerlift`, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds`, `clean` and `n8n` |
-| `scripts/n8n.ts`, `scripts/n8n.test.ts` | `npm run n8n -- <METHOD> <path> [body]`: one call to the n8n public API at `N8N_URL` + `/api/v1<path>`, with the key of `N8N_API_KEY` (read from `.env`) in the `X-N8N-API-KEY` header. It prints the response body, never the key. The body is JSON, as an argument or `-` for stdin |
+| `package.json` | `"type": "module"`, the `#code/*` import, `boilerlift`, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds` and `clean` |
 | `tsconfig.json` | Type-checking for the config, the workflow files, the Code node functions, `scripts/` and the hook |
 | `eslint.config.mjs` | `npm run lint`: no relative import, a Code node function imports nothing, only tests import Vitest |
 | `.env.example` | `N8N_URL=` and `N8N_API_KEY=`, with empty values |
@@ -36,7 +35,7 @@ It also writes the Agent kit, for AI agents:
 
 | File | What it is |
 | --- | --- |
-| `AGENTS.md` | Instructions for AI agents: every command, run with `--json`, how to read the result and the exit codes, the Guarded commands (ask for a yes in the chat first), `npm run n8n`, and links to the `BOILERLIFT:` skills |
+| `AGENTS.md` | Instructions for AI agents: every command, run with `--json`, how to read the result and the exit codes, the Guarded commands (ask for a yes in the chat first), `lift api` for one call to the n8n public API, and links to the `BOILERLIFT:` skills |
 | `CLAUDE.md` | One line, `@AGENTS.md`, so Claude Code reads `AGENTS.md` |
 | `.github/copilot-instructions.md` | One line that points GitHub Copilot to `AGENTS.md` |
 | `workflows/AGENTS.md`, `code/AGENTS.md` | The rules of each folder |
@@ -46,7 +45,7 @@ It also writes the Agent kit, for AI agents:
 | `.claude/skills/BOILERLIFT:interviewing/` | An interview on any topic, in rounds of multiple-choice questions, until shared understanding |
 | `.claude/skills/BOILERLIFT:plan/` | The summary of the workflow, in a strict template, shown in the chat only |
 | `.claude/skills/BOILERLIFT:qa/` | The QA scenarios to run in n8n on the deployed draft |
-| `.claude/hooks/guard.ts`, `.claude/hooks/guard.test.ts` | A Claude Code `PreToolUse` hook, run by Node.js as TypeScript. It makes Claude Code ask the user before each Guarded command: `lift publish`, `lift clean` or `lift reset` without `--dry-run`, `lift deploy` without an explicit `-t dev` (no target, another one, or `--all`), and `npm run n8n` with a method other than `GET`, through `npx`, `npm exec`, the `boilerlift` alias, the npm scripts and chained commands. It denies a Bash command, a `Read` or a `Grep` that would show a `.env` file (`.env.example` is fine) |
+| `.claude/hooks/guard.ts`, `.claude/hooks/guard.test.ts` | A Claude Code `PreToolUse` hook, run by Node.js as TypeScript. It makes Claude Code ask the user before each Guarded command: `lift publish`, `lift clean` or `lift reset` without `--dry-run`, `lift deploy` without an explicit `-t prod` (no target, another one, or `--all`), and `lift api` unless it is a `GET` on prod (a method other than `GET`, another target, or `--all`), through `npx`, `npm exec`, the `boilerlift` alias, the npm scripts and chained commands. It denies a Bash command, a `Read` or a `Grep` that would show a `.env` file (`.env.example` is fine) |
 | `.claude/settings.json` | Wires the hook for the `Bash`, `Read` and `Grep` tools, and denies `Read` on `.env` and its usual variants (`.env.local`, `.env.production`…) |
 
 The project of version `X.Y.Z` holds the same files as the tag `vX.Y.Z` of boilerlift-template. "Use this template" on GitHub gives `main`, the template of the latest version: see [Without `lift init`](../manual-install.md#without-lift-init).
