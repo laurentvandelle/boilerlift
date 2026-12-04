@@ -1,11 +1,20 @@
 ---
-name: release
-description: Prepares a boilerlift release. Reads the commits and the diff since the last v* tag, runs verify and build, proposes the next version, writes the Keep a Changelog notes, and after an explicit "yes" opens a `chore(release): vX.Y.Z` pull request. Once the maintainer has merged it and asks to publish, dispatches `.github/workflows/release.yml`, which checks a fresh project from boilerlift-template, publishes to npm, tags, creates the GitHub release and tags boilerlift-template. Use when the maintainer asks to release, cut a version, ship a version or publish boilerlift, or to publish a merged release pull request.
+name: "boilerlift:release"
+description: 'Releases boilerlift from one "yes". Reads the commits and the diff since the last v* tag, proposes the next version, runs verify and build (fixing a failure up to 2 times), writes the Keep a Changelog notes and asks for the Template branch, then after an explicit "yes" opens a `chore(release): vX.Y.Z` pull request with auto-merge on. It fixes failing checks on that pull request (up to 2 attempts each), waits for the merge, and follows the `.github/workflows/release.yml` run that the merge starts, which checks a fresh project from boilerlift-template, publishes to npm, tags, creates the GitHub release and tags boilerlift-template. Use when the maintainer asks to release, cut a version, ship a version or publish boilerlift, or to finish a half-done release.'
 ---
 
 # Release boilerlift
 
-A release takes three OKs from the maintainer: the "yes" in this skill, which opens the release pull request, the merge of that pull request, and the ask to publish, on which this skill dispatches the release workflow. Merging alone publishes nothing. This skill never publishes, tags or creates a GitHub release itself, and never pushes to `main`: the workflow does all three. Why the flow works this way: `docs/adr/0013-release-workflow-dispatched-by-the-skill.md`.
+A release takes one OK from the maintainer: the explicit "yes" on the version, the notes and the Template branch. On that "yes" this skill opens the release pull request with auto-merge on; the merge starts `.github/workflows/release.yml`, which publishes. This skill never publishes, tags or creates a GitHub release itself, and never pushes to `main`: the workflow does all three. Why the flow works this way: `docs/adr/0022-release-pull-request-auto-merges-and-its-merge-publishes.md`.
+
+## Auto-fix
+
+Steps 5 and 9 fix failures themselves, with these limits:
+
+- At most 2 fix attempts per failure. An attempt is one fix commit, then the failing command or check again.
+- A fix is a `fix(...)` or `chore(...)` commit on `release/vX.Y.Z`, with only the files of that fix. It never touches `package.json`'s version, never weakens or skips a check, a test or a lint rule, and never pushes to `main`.
+- Fix only causes in this repository. A cause elsewhere (boilerlift-template, GitHub, npm, the network) is reported, not fixed: it counts as still failing.
+- Keep a list of the fixes, one line each (commit subject and why). It goes in the release pull request description. A fix that a CLI user would notice also gets a bullet in the version's CHANGELOG section (step 6, or a CHANGELOG edit in the fix commit once the pull request is open).
 
 ## 1. Start from an up-to-date main
 
@@ -27,16 +36,7 @@ last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)
 
 Read every commit in the range (`git log <range> --format='%H%n%s%n%b%n---'`) and what changed (`git diff $last..HEAD` after a tag; with no tag, `git log --stat HEAD` and the files as they stand). No commit in the range: stop and say there is nothing to release.
 
-## 3. Check before showing anything
-
-```bash
-npm run verify
-npm run build
-```
-
-Either fails: stop, show the error, and change nothing.
-
-## 4. Propose the version
+## 3. Propose the version
 
 The current version is `version` in `package.json`, the single source of the release version (`lift --version` reads it).
 
@@ -50,65 +50,72 @@ The current version is `version` in `package.json`, the single source of the rel
 - **Major** happens only when the maintainer chooses it. Never propose it yourself.
 - No pre-releases (`beta`, `rc`).
 
-The maintainer can confirm the proposal or name another version.
+The maintainer confirms the proposal or names another version in step 7.
 
-## 5. Write the release notes
-
-Write in English, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format: one `## [X.Y.Z] - YYYY-MM-DD` heading (today's date), then only the sections that have entries, in this order: `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`.
-
-- One bullet per change a user of the CLI or the package would notice, written for them, not a copy of the commit subject. Merge commits that make one change into one bullet.
-- Leave out changes with no effect on users (CI, tests, refactors, internal docs) unless nothing else changed.
-- Breaking changes go first in their section and start with `**Breaking:**`.
-- No link references at the bottom of the file: the workflow takes the release body from the lines between this heading and the next `## [` heading.
-
-## 6. Prepare the release branch locally
+## 4. Prepare the release branch locally
 
 ```bash
 git switch -c release/vX.Y.Z
 npm version X.Y.Z --no-git-tag-version
 ```
 
-`npm version` updates `package.json` and `package-lock.json`. Insert the new section in `CHANGELOG.md` after the introduction, above the previous release, so the newest version comes first.
+`npm version` updates `package.json` and `package-lock.json`. Leave them uncommitted until step 8a.
+
+## 5. Check, and fix
+
+```bash
+npm run verify
+npm run build
+```
+
+Either fails: fix the cause as in **Auto-fix**, commit the fix alone (`git add <its files>`, never the release files), and run both again. Still failing after 2 attempts: stop, show the error, and throw the release away as in step 8b. Nothing has left the machine.
+
+## 6. Write the release notes
+
+Write in English, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format: one `## [X.Y.Z] - YYYY-MM-DD` heading (today's date), then only the sections that have entries, in this order: `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`.
+
+- One bullet per change a user of the CLI or the package would notice, written for them, not a copy of the commit subject. Merge commits that make one change into one bullet. A fix of step 5 that a CLI user would notice gets its bullet too.
+- Leave out changes with no effect on users (CI, tests, refactors, internal docs) unless nothing else changed.
+- Breaking changes go first in their section and start with `**Breaking:**`.
+- No link references at the bottom of the file: the workflow takes the release body from the lines between this heading and the next `## [` heading.
+
+Insert the new section in `CHANGELOG.md` after the introduction, above the previous release, so the newest version comes first.
+
+## 7. Ask the Template branch, then the "yes"
+
+Ask the maintainer which Template branch the release ships: the boilerlift-template branch whose template changes go out with this version. No answer, or none, means `main`.
 
 Show the maintainer, then wait:
 
 1. the proposed version and why (the bump rule that applied);
 2. the release notes;
-3. `git diff CHANGELOG.md package.json package-lock.json`.
+3. the Template branch;
+4. the fixes of step 5, or none;
+5. `git diff CHANGELOG.md package.json package-lock.json`.
 
-Ask for an explicit "yes" to open the release pull request.
+Ask for an explicit "yes": it opens the release pull request, which merges by itself once its checks pass, and its merge publishes.
 
-## 7a. On an explicit "yes"
+## 8a. On an explicit "yes"
+
+Write the pull request description to a file: the new CHANGELOG section, then a `## Fixes` section with the list of fixes when there are any, then, alone on its last line:
+
+```
+Template branch: <name>
+```
+
+`release.yml` reads the Template branch from that line, and so does the fresh-project check of `verify.yml`; no line means `main`.
 
 ```bash
 git add CHANGELOG.md package.json package-lock.json
 git commit -m "chore(release): vX.Y.Z"
 git push -u origin release/vX.Y.Z
-gh pr create --base main --head release/vX.Y.Z --title "chore(release): vX.Y.Z" --body-file <the new CHANGELOG section>
+gh pr create --base main --head release/vX.Y.Z --title "chore(release): vX.Y.Z" --body-file <the description file>
+gh pr merge <number> --auto --squash --subject "chore(release): vX.Y.Z (#<number>)"
 ```
 
-Give the maintainer the pull request URL. Merging it is the second OK, and publishes nothing. Do not merge it yourself.
+Auto-merge runs with the maintainer's token, so its merge starts `release.yml`. Give the maintainer the pull request URL, then go on to step 9 without waiting for an answer.
 
-## 8. Publish, when the maintainer asks after the merge
-
-Dispatch only on the maintainer's ask, and only when the pull request is merged and its merge commit is the head of `main`: the workflow tags the commit it runs on.
-
-```bash
-gh pr view release/vX.Y.Z --json state,mergeCommit -q '.state + " " + .mergeCommit.oid'
-git ls-remote origin refs/heads/main
-```
-
-Stop when the state is not `MERGED`, or when `main` has moved past the merge commit, and say why. Otherwise, ask the maintainer which Template branch the release ships: the boilerlift-template branch whose template changes go out with this version. No answer, or none, means `main`. Then:
-
-```bash
-gh workflow run release.yml --ref main -f template_branch=<branch>
-gh run list --workflow release.yml --limit 1 --json databaseId,url
-gh run watch <databaseId> --exit-status
-```
-
-The workflow runs `npm run verify` and `npm run build`, packs boilerlift once, and checks a fresh project from the Template branch against that `.tgz` (`npm install`, then `npm run verify`); the Template branch must fast-forward boilerlift-template `main`. Only then does it publish that `.tgz` as `boilerlift@X.Y.Z` to npm with provenance, create the `vX.Y.Z` tag, and create the GitHub release whose body is the new CHANGELOG section. Last, it fast-forwards boilerlift-template `main` to the checked SHA, sets `"boilerlift": "^X.Y.Z"` there, commits `chore(release): vX.Y.Z`, tags it `vX.Y.Z`, and deletes the Template branch unless it is `main`. Give the maintainer the run URL and its outcome. On a failure, read the failed step's log (`gh run view <databaseId> --log-failed`) and report the cause; do not publish, tag or release by hand.
-
-## 7b. Anything other than an explicit "yes"
+## 8b. Anything other than an explicit "yes"
 
 Throw the release away. Nothing has left the machine, and nothing must:
 
@@ -118,11 +125,55 @@ git switch main
 git branch -D release/vX.Y.Z
 ```
 
-No push, no pull request, no tag, no GitHub release, no npm version, no change on `main`.
+The fix commits of step 5 go with the branch: list them, so the maintainer can redo them in a feature pull request. No push, no pull request, no tag, no GitHub release, no npm version, no change on `main`.
+
+## 9. Wait for the checks and the merge
+
+```bash
+gh pr checks <number> --watch --required
+gh pr view <number> --json state,mergeCommit,autoMergeRequest
+```
+
+Right after the pull request opens, `gh pr checks` may report no checks yet: wait a little and run it again.
+
+- **A required check fails**: read its log (`gh run view <run id> --log-failed`), fix the cause as in **Auto-fix**, push the fix commit to `release/vX.Y.Z`, add it to the `## Fixes` section of the description (`gh pr edit <number> --body-file <the description file>`, keeping the `Template branch:` line last), and watch the checks again. Auto-merge stays on.
+- **Still failing after 2 attempts, or a cause outside this repository**: turn auto-merge off and stop. Report the failing check and its output. Nothing merges, publishes or tags; the pull request stays open for the maintainer.
+
+  ```bash
+  gh pr merge <number> --disable-auto
+  ```
+
+- **Every required check passes**: auto-merge merges the pull request. Check `gh pr view` until its state is `MERGED`. A pull request still `OPEN` with auto-merge on is waiting for something other than checks (a review, a ruleset): say what, and stop.
+
+## 10. Follow the release run
+
+The merge starts `release.yml` on the `pull_request` `closed` event of `release/vX.Y.Z`:
+
+```bash
+gh run list --workflow release.yml --event pull_request --branch release/vX.Y.Z --limit 1 --json databaseId,url,status
+gh run watch <databaseId> --exit-status
+```
+
+The run may take a few seconds to appear. Its `event` job checks that this is the merge of a release pull request and finds the merge commit and the Template branch; its `release` job runs `npm run verify` and `npm run build`, packs boilerlift once, and checks a fresh project from the Template branch against that `.tgz` (`npm install`, then `npm run verify`); the Template branch must fast-forward boilerlift-template `main`. Only then does it publish that `.tgz` as `boilerlift@X.Y.Z` to npm with provenance, tag the merge commit `vX.Y.Z`, and create the GitHub release whose body is the new CHANGELOG section. Last, it fast-forwards boilerlift-template `main` to the checked SHA, sets `"boilerlift": "^X.Y.Z"` there, commits `chore(release): vX.Y.Z`, tags it `vX.Y.Z`, and deletes the Template branch unless it is `main`. It comments the outcome (the release summary table) on the merged pull request.
+
+Report the run URL and its outcome:
+
+- **Success**: the npm version (`npm view boilerlift@X.Y.Z version`), the `vX.Y.Z` tag, the GitHub release URL and the boilerlift-template `vX.Y.Z` tag.
+- **Failure**: the failed step and its cause, from `gh run view <databaseId> --log-failed`. Do not fix a failed publish run here, and do not publish, tag or release by hand: the maintainer decides how to finish (see below).
 
 ## When a release is half done
 
-Every step of `.github/workflows/release.yml` checks before it acts: it skips the npm publish when `npm view boilerlift@X.Y.Z` returns a version, the tag when `vX.Y.Z` exists, the GitHub release when it exists, and the boilerlift-template step when boilerlift-template has the tag `vX.Y.Z` (it only tags `main` when `main` already depends on `^X.Y.Z`). Once the cause is fixed and the maintainer asks, re-run the failed run (`gh run rerun <databaseId>`), or dispatch the workflow on `main` as in step 8, to finish a partial release. Its job summary lists npm, tag, GitHub release and boilerlift-template as published, skipped (already done) or not done.
+Every step of `.github/workflows/release.yml` checks before it acts: it skips the npm publish when `npm view boilerlift@X.Y.Z` returns a version, the tag when `vX.Y.Z` exists, the GitHub release when it exists, and the boilerlift-template step when boilerlift-template has the tag `vX.Y.Z` (it only tags `main` when `main` already depends on `^X.Y.Z`). Its job summary, and its comment on the release pull request, list npm, tag, GitHub release and boilerlift-template as published, skipped (already done) or not done.
+
+Once the cause is fixed and the maintainer asks to finish, re-run the failed run (`gh run rerun <databaseId>`), or, when the merge commit of the release pull request is the head of `main` (`git ls-remote origin refs/heads/main`), dispatch the workflow on `main`, with the Template branch of the release pull request:
+
+```bash
+gh workflow run release.yml --ref main -f template_branch=<branch>
+gh run list --workflow release.yml --event workflow_dispatch --limit 1 --json databaseId,url
+gh run watch <databaseId> --exit-status
+```
+
+A dispatch tags the commit it runs on, so never dispatch when `main` has moved past the merge commit: re-run the failed run instead. Report as in step 10.
 
 ## One-time setup on npmjs.com and GitHub
 
@@ -132,10 +183,14 @@ npm configures a trusted publisher on an existing package only, and a new truste
 
 1. Publish a placeholder `0.0.1` by hand: `npm login`, then `npm publish --access public` on an up-to-date `main` still at `0.0.1`. CHANGELOG.md has no `0.0.1` section, so the release workflow would never act on it.
 2. Configure the trusted publisher as above.
-3. Within 2 days, run this skill for `0.1.0`, merge its release pull request and ask the skill to publish: the workflow publishes `0.1.0` with provenance, tags it and creates its GitHub release.
+3. Within 2 days, run this skill for `0.1.0`: the merge of its release pull request publishes `0.1.0` with provenance, tags it and creates its GitHub release.
 4. Optionally deprecate the placeholder: `npm deprecate boilerlift@0.0.1 "placeholder before the first release"`.
 
 Check first with `npm view boilerlift version`: a version printed means the package exists and only step 2 may be left.
+
+### Auto-merge on boilerlift
+
+`gh pr merge --auto` needs `laurentvandelle/boilerlift` → Settings → General → Pull Requests → **Allow auto-merge** and **Allow squash merging** on. The `main` ruleset must not require a review the maintainer cannot give on their own pull request, or the release pull request waits forever.
 
 ### GitHub App for boilerlift-template
 
