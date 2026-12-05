@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Decides whether a run of release.yml releases, and what (job `event` of release.yml).
+"""Reads what a run of release.yml releases (step `event` of release.yml).
 
 A release pull request is a pull request whose head branch is `release/vX.Y.Z` and whose title starts
 with `chore(release):`; nothing else tells it apart. Its merge releases: the run checks out and tags the
 merge commit, and takes the Template branch from the `Template branch: <name>` line of its description
 (`main` when the line is missing). A release pull request closed without merging, one from a fork, or
-any other pull request, releases nothing. A `workflow_dispatch` finishes a half-done release: it
-releases the commit it runs on, with its `template_branch` input.
+any other pull request, releases nothing: the job's `if:` skips those runs, and this step fails when a
+pull request passed it without being a release merge (`release/next`, say). A `workflow_dispatch`
+finishes a half-done release: it releases the commit it runs on, with its `template_branch` input.
 
 Environment: GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_SHA, TEMPLATE_BRANCH (dispatch input), GITHUB_OUTPUT.
-Step outputs: `release` (`true` / `false`), `sha`, `template_branch` and `pr` (the pull request number, empty for a dispatch).
+Step outputs: `sha`, `template_branch` and `pr` (the pull request number, empty for a dispatch).
 """
 
 import json
@@ -50,15 +51,14 @@ def template_branch_from_body(body: str | None) -> str:
     return match.group(1) if match else MAIN
 
 
-def decide(event_name: str, event: Mapping, sha: str, template_input: str) -> dict[str, str]:
-    """The step outputs for one run of release.yml."""
+def decide(event_name: str, event: Mapping, sha: str, template_input: str) -> dict[str, str] | None:
+    """The step outputs for one run of release.yml, or None when the run is not a release."""
     if event_name == "workflow_dispatch":
-        return {"release": "true", "sha": sha, "template_branch": template_input or MAIN, "pr": ""}
+        return {"sha": sha, "template_branch": template_input or MAIN, "pr": ""}
     pull_request = event.get("pull_request", {})
     if event_name != "pull_request" or not is_release_merge(pull_request):
-        return {"release": "false", "sha": "", "template_branch": "", "pr": ""}
+        return None
     return {
-        "release": "true",
         "sha": pull_request.get("merge_commit_sha") or sha,
         "template_branch": template_branch_from_body(pull_request.get("body")),
         "pr": str(pull_request.get("number", "")),
@@ -70,10 +70,10 @@ def main() -> int:
         event = json.load(file)
     outputs = decide(os.environ["GITHUB_EVENT_NAME"], event, os.environ.get("GITHUB_SHA", ""), os.environ.get("TEMPLATE_BRANCH", ""))
 
-    if outputs["release"] == "true":
-        print(f"Release of {outputs['sha']} with the Template branch {outputs['template_branch']}.")
-    else:
-        print("Not the merge of a release pull request: nothing to release.")
+    if outputs is None:
+        print("::error::Not the merge of a release pull request (release/vX.Y.Z, chore(release): title): nothing to release.")
+        return 1
+    print(f"Release of {outputs['sha']} with the Template branch {outputs['template_branch']}.")
 
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for key, value in outputs.items():

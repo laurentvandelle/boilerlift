@@ -31,32 +31,17 @@ permissions:
   contents: read
 
 jobs:
-  event:
-    name: Find whether this run releases
-    runs-on: ubuntu-latest
-    outputs:
-      release: ${{ steps.event.outputs.release }}
-      sha: ${{ steps.event.outputs.sha }}
-      template_branch: ${{ steps.event.outputs.template_branch }}
-      pr: ${{ steps.event.outputs.pr }}
-    steps:
-      # Only the scripts, from the base branch: a closed pull request's merge ref may be gone.
-      - name: Check out the release scripts
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.ref || github.ref }}
-          sparse-checkout: .github/scripts
-
-      - name: Find whether this is the merge of a release pull request
-        id: event
-        env:
-          TEMPLATE_BRANCH: ${{ inputs.template_branch }}
-        run: python3 .github/scripts/release_event.py
-
   release:
     name: Publish to npm, tag, create the GitHub release and tag boilerlift-template
-    needs: event
-    if: needs.event.outputs.release == 'true'
+    # Every closed pull request starts this workflow: only a dispatch, or the merge of a release pull
+    # request of this repository, runs the job. The `event` step checks the same rule strictly.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.pull_request.merged &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.event.pull_request.head.ref, 'release/v') &&
+        startsWith(github.event.pull_request.title, 'chore(release):')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the vX.Y.Z tag and the GitHub release
@@ -69,11 +54,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The commit the event job chose: the merge commit of the release pull request, or the dispatched commit.
+      # The merge commit of the release pull request (its refs/pull/N/merge may be gone), or the dispatched commit.
       - name: Check out the released commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.event.outputs.sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+
+      # The released commit, the Template branch and the pull request to comment on. Fails when the
+      # pull request only looks like a release (a branch that is not release/vX.Y.Z).
+      - name: Read the release event
+        id: event
+        env:
+          TEMPLATE_BRANCH: ${{ inputs.template_branch }}
+        run: python3 .github/scripts/release_event.py
 
       - name: Set up Node.js from .nvmrc
         uses: actions/setup-node@v4
@@ -124,7 +117,7 @@ jobs:
         if: steps.check.outputs.work == 'true'
         env:
           MODE: release
-          TEMPLATE_BRANCH: ${{ needs.event.outputs.template_branch }}
+          TEMPLATE_BRANCH: ${{ steps.event.outputs.template_branch }}
           VERSION: ${{ steps.check.outputs.version }}
           TEMPLATE_NEEDED: ${{ steps.check.outputs.template_needed }}
         run: python3 .github/scripts/template_branch.py
@@ -156,7 +149,7 @@ jobs:
         id: tag
         if: steps.check.outputs.work == 'true' && steps.check.outputs.tag_needed == 'true'
         env:
-          SHA: ${{ needs.event.outputs.sha }}
+          SHA: ${{ steps.event.outputs.sha }}
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/${{ steps.check.outputs.tag }}" -f sha="$SHA"
 
       - name: Create the GitHub release
@@ -211,8 +204,8 @@ jobs:
 
       # On success and on failure. A dispatch has no pull request to comment on.
       - name: Comment the outcome on the merged release pull request
-        if: always() && needs.event.outputs.pr != '' && steps.summary.outputs.file != ''
+        if: always() && steps.event.outputs.pr != '' && steps.summary.outputs.file != ''
         env:
-          PR: ${{ needs.event.outputs.pr }}
+          PR: ${{ steps.event.outputs.pr }}
           FILE: ${{ steps.summary.outputs.file }}
         run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$FILE"

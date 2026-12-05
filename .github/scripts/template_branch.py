@@ -5,7 +5,7 @@ verify.yml and release.yml).
 The Template branch is the boilerlift-template branch a boilerlift pull request or release is checked
 against. For a pull request: the branch with the pull request's head branch name when it exists, else
 `main`; a release pull request uses the `Template branch:` line of its description instead (`main` without
-one); a pull request from a fork always uses `main`. For a release: the Template branch the `event` job of
+one); a pull request from a fork always uses `main`. For a release: the Template branch the `event` step of
 release.yml chose, `main` when it does not exist. The SHA must fast-forward boilerlift-template `main`, or the
 step fails. The template repository is public, so reading it needs no token.
 

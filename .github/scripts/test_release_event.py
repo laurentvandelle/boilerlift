@@ -88,17 +88,17 @@ class DecideTest(unittest.TestCase):
     def test_should_release_the_merge_commit_when_a_release_pull_request_is_merged(self):
         outputs = decide("pull_request", {"pull_request": pull_request()}, RUN_SHA, "")
 
-        self.assertEqual(outputs, {"release": "true", "sha": MERGE_SHA, "template_branch": "tech/90-template", "pr": "130"})
+        self.assertEqual(outputs, {"sha": MERGE_SHA, "template_branch": "tech/90-template", "pr": "130"})
 
     def test_should_release_nothing_when_the_release_pull_request_is_closed_without_merging(self):
         outputs = decide("pull_request", {"pull_request": pull_request(merged=False)}, RUN_SHA, "")
 
-        self.assertEqual(outputs["release"], "false")
+        self.assertIsNone(outputs)
 
     def test_should_release_the_run_commit_with_the_input_when_the_workflow_is_dispatched(self):
         outputs = decide("workflow_dispatch", {}, RUN_SHA, "tech/90-template")
 
-        self.assertEqual(outputs, {"release": "true", "sha": RUN_SHA, "template_branch": "tech/90-template", "pr": ""})
+        self.assertEqual(outputs, {"sha": RUN_SHA, "template_branch": "tech/90-template", "pr": ""})
 
     def test_should_use_main_when_the_workflow_is_dispatched_without_a_template_branch(self):
         outputs = decide("workflow_dispatch", {}, RUN_SHA, "")
