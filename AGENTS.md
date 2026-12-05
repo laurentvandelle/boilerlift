@@ -25,7 +25,7 @@ Local setup: see `CONTRIBUTING.md`. Package manager: npm (`package-lock.json`).
 Run `npm run verify` before handing work back.
 Never hand back a failure: fix it, then run the command again.
 
-Releases go through a release pull request. After its merge, the release skill dispatches `.github/workflows/release.yml`, which publishes to npm. Never publish, tag or create a GitHub release by hand, never dispatch the release workflow outside the release skill's step 8, and never open a release pull request unless the user asks.
+Releases go through a release pull request. Only the merge of a release pull request opened by `boilerlift:release` publishes, through `.github/workflows/release.yml`. A re-run or dispatch of `release.yml` happens only to finish a half-done release, through that skill. Never publish, tag or create a GitHub release by hand, and never open a release pull request unless the user asks.
 
 `npm start -- <cmd>` builds, then runs `lift <cmd>` in `debug/` against the n8n instance in `debug/.env`. With no argument it runs a real `lift deploy` (no `--dry-run`) of `debug/workflows`: it writes drafts and tags to the user's instance. Never run it, or the built CLI from `debug/`, unless the user asks. `npm run debug:setup` does not run lift.
 
@@ -40,7 +40,7 @@ Releases go through a release pull request. After its merge, the release skill d
 - Before naming a domain concept, read `GLOSSARY.md`.
 - Before writing or changing a test, read `docs/testing.md`.
 - Before writing an architecture decision, read `docs/adr/README.md`.
-- Before preparing a release, read `.claude/skills/release/SKILL.md`.
+- Before preparing a release, read `.claude/skills/boilerlift:release/SKILL.md`.
 - Before shipping a product card to a pull request, read `.claude/skills/boilerlift:ship/SKILL.md`.
 - Before changing these instruction files, read `docs/agents.md`.
 - Before treating a convention as enforced, read `docs/guardrails.md`.

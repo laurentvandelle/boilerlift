@@ -123,6 +123,13 @@ class RenderTest(unittest.TestCase):
 
         self.assertTrue(summary.startswith("## Release (version unknown)\n") and summary.count("not done") == 4)
 
+    def test_should_link_the_run_when_the_run_url_is_given(self):
+        env = {"CHECK_OUTCOME": "failure", "RUN_URL": "https://github.com/laurentvandelle/boilerlift/actions/runs/1"}
+
+        summary = render(env)
+
+        self.assertTrue(summary.endswith("\nRun: https://github.com/laurentvandelle/boilerlift/actions/runs/1\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

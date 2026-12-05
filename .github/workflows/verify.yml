@@ -4,11 +4,14 @@ on:
   # On main too, so the CI badge of the README shows the state of main.
   push:
     branches: [main]
-  # `opened` covers a pull request opened on commits already pushed (the release skill).
+  # `opened` covers a pull request opened on commits already pushed (the boilerlift:release skill).
   # /boilerlift:ship opens its pull request on an empty commit: the job below skips it, and
   # Verify runs on the first push of code (`synchronize`).
+  # `edited` re-runs the fresh-project check when the `Template branch:` line of a release pull request
+  # changes. GitHub cannot filter this trigger by pull request, and a job skipped on an edit would pass
+  # the required check of the main ruleset in place of a failed run: every edit re-runs both jobs.
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -89,7 +92,8 @@ jobs:
         id: pack
         run: echo "tgz=$RUNNER_TEMP/$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)" >> "$GITHUB_OUTPUT"
 
-      # The boilerlift-template branch named after this pull request's branch, else main. It fails when
+      # The boilerlift-template branch named after this pull request's branch, else main; for a release
+      # pull request, the one in the `Template branch:` line of its description, else main. It fails when
       # that branch cannot fast-forward boilerlift-template main. Logic in .github/scripts/template_branch.py.
       - name: Create a fresh project from the Template branch
         id: template
@@ -98,6 +102,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
         run: python3 .github/scripts/template_branch.py
 
       - name: Install the packed boilerlift in the fresh project

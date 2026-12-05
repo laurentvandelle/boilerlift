@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0022
 ---
 
 # The release skill dispatches the release workflow after the merge

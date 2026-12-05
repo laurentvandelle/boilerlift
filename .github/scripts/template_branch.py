@@ -4,11 +4,12 @@ verify.yml and release.yml).
 
 The Template branch is the boilerlift-template branch a boilerlift pull request or release is checked
 against. For a pull request: the branch with the pull request's head branch name when it exists, else
-`main`; a pull request from a fork always uses `main`. For a release: the `template_branch` input of
-release.yml, `main` when it does not exist. The SHA must fast-forward boilerlift-template `main`, or the
+`main`; a release pull request uses the `Template branch:` line of its description instead (`main` without
+one); a pull request from a fork always uses `main`. For a release: the Template branch the `event` step of
+release.yml chose, `main` when it does not exist. The SHA must fast-forward boilerlift-template `main`, or the
 step fails. The template repository is public, so reading it needs no token.
 
-Environment: MODE (`pull_request` or `release`), REPOSITORY, HEAD_REF and HEAD_REPO (pull request),
+Environment: MODE (`pull_request` or `release`), REPOSITORY, HEAD_REF, HEAD_REPO, TITLE and BODY (pull request),
 TEMPLATE_BRANCH, VERSION and TEMPLATE_NEEDED (release), RUNNER_TEMP, GITHUB_OUTPUT.
 Step outputs: `branch`, `sha`, `action` (release: `update`, `tag` or `none`) and `dir`, the fresh project.
 """
@@ -20,6 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from release_event import is_release_pull_request, template_branch_from_body
+
 TEMPLATE_REPOSITORY = "laurentvandelle/boilerlift-template"
 TEMPLATE_URL = f"https://github.com/{TEMPLATE_REPOSITORY}.git"
 MAIN = "main"
@@ -28,10 +31,13 @@ MAIN = "main"
 NO_MATCHING_REF = 2
 
 
-def pull_request_branch(head_ref: str, head_repo: str, repository: str) -> str:
-    """The Template branch to try for a pull request: its head branch name, or `main` for a fork or a push."""
+def pull_request_branch(head_ref: str, head_repo: str, repository: str, title: str = "", body: str = "") -> str:
+    """The Template branch to try for a pull request: its head branch name, the `Template branch:` line of
+    a release pull request, or `main` for a fork or a push."""
     if not head_ref or head_repo != repository:
         return MAIN
+    if is_release_pull_request(head_ref, title):
+        return template_branch_from_body(body)
     return head_ref
 
 
@@ -101,7 +107,13 @@ def resolve(branch: str) -> tuple[str, str]:
 def main() -> int:
     mode = os.environ["MODE"]
     if mode == "pull_request":
-        wanted = pull_request_branch(os.environ.get("HEAD_REF", ""), os.environ.get("HEAD_REPO", ""), os.environ["REPOSITORY"])
+        wanted = pull_request_branch(
+            os.environ.get("HEAD_REF", ""),
+            os.environ.get("HEAD_REPO", ""),
+            os.environ["REPOSITORY"],
+            os.environ.get("TITLE", ""),
+            os.environ.get("BODY", ""),
+        )
     else:
         wanted = os.environ.get("TEMPLATE_BRANCH") or MAIN
 

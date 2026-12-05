@@ -2,12 +2,15 @@
 """Writes the job summary of release.yml (step `summary`, which always runs).
 
 Each of npm, tag, GitHub release and template (the boilerlift-template commit and tag) is `published`, `skipped (already done)` or `not done`.
-Reads the outputs of the `check` step and the outcomes of the publish steps from the environment.
+Reads the outputs of the `check` step, the outcomes of the publish steps and RUN_URL from the environment.
+Also writes the summary to $RUNNER_TEMP/release-summary.md (step output `file`), the comment that the next
+step posts on the merged release pull request.
 """
 
 import os
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 STEPS = (("npm", "NPM"), ("tag", "TAG"), ("GitHub release", "RELEASE"), ("boilerlift-template", "TEMPLATE"))
 
@@ -30,12 +33,19 @@ def render(env: Mapping[str, str]) -> str:
         lines += [f"{env['REASON']}.", ""]
     lines += ["| Step | Status |", "| --- | --- |"]
     lines += [f"| {label} | {status(env, step)} |" for label, step in STEPS]
+    if env.get("RUN_URL"):
+        lines += ["", f"Run: {env['RUN_URL']}"]
     return "\n".join(lines) + "\n"
 
 
 def main() -> int:
+    text = render(os.environ)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-        summary.write(render(os.environ))
+        summary.write(text)
+    comment = Path(os.environ["RUNNER_TEMP"]) / "release-summary.md"
+    comment.write_text(text)
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        output.write(f"file={comment}\n")
     return 0
 
 

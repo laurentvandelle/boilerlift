@@ -33,6 +33,16 @@ class PullRequestBranchTest(unittest.TestCase):
 
         self.assertEqual(branch, "main")
 
+    def test_should_use_the_template_branch_line_when_the_pull_request_is_a_release(self):
+        branch = pull_request_branch("release/v0.5.0", REPOSITORY, REPOSITORY, "chore(release): v0.5.0", "- New thing.\n\nTemplate branch: tech/90-template\n")
+
+        self.assertEqual(branch, "tech/90-template")
+
+    def test_should_use_main_when_the_release_pull_request_has_no_template_branch_line(self):
+        branch = pull_request_branch("release/v0.5.0", REPOSITORY, REPOSITORY, "chore(release): v0.5.0", "- New thing.\n")
+
+        self.assertEqual(branch, "main")
+
     def test_should_use_main_when_the_run_is_a_push(self):
         branch = pull_request_branch("", "", REPOSITORY)
 
