@@ -28,9 +28,10 @@ npm install --save-dev boilerlift
 
 - a node missing `name`, `type`, `typeVersion`, `position` (two numbers) or `parameters`;
 - a connection from or to a node name that is not in `nodes`;
-- a node name used twice.
+- a node name used twice;
+- pin data (`pinData`) on a node name that is not in `nodes`.
 
-Other keys of the export (`id`, `meta`, `pinData`, `versionId`, `credentials`…) are accepted as they are. `Workflow`, `WorkflowNode` and `WorkflowConnection` are exported for your own code. The types live in [`src/core/compile/`](../src/core/compile/), and [`src/core/compile/define-workflow.test-d.ts`](../src/core/compile/define-workflow.test-d.ts) shows what each rule accepts and rejects.
+Other keys of the export (`id`, `meta`, `versionId`, `credentials`…) are accepted as they are. `Workflow`, `WorkflowNode` and `WorkflowConnection` are exported for your own code. The types live in [`src/core/compile/`](../src/core/compile/), and [`src/core/compile/define-workflow.test-d.ts`](../src/core/compile/define-workflow.test-d.ts) shows what each rule accepts and rejects.
 
 `lift deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules before anything is sent: see [`lift deploy`](commands/deploy.md).
 

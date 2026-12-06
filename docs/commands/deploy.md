@@ -20,7 +20,7 @@ workflows/
   crm/crm-import.json        # a workflow exported from n8n
 ```
 
-`deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules as the editor (see [Write a workflow](../workflows.md)): the workflow has a `name`, `nodes` and `connections`; every node has `name`, `type`, `typeVersion`, `position` and `parameters`; node names are unique; every connection goes from and to an existing node. One wrong file refuses the whole run, names the file and what is wrong, and exits 1.
+`deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules as the editor (see [Write a workflow](../workflows.md)): the workflow has a `name`, `nodes` and `connections`; every node has `name`, `type`, `typeVersion`, `position` and `parameters`; node names are unique; every connection goes from and to an existing node; `pinData`, when set, is an object whose keys are node names and whose values are lists (the items in them are not checked). One wrong file refuses the whole run, names the file and what is wrong, and exits 1.
 
 Then it reads the instance's API spec (`GET /api/v1/openapi.yml`). If the instance cannot save drafts (older than the `MIN_N8N_VERSION` of [`src/core/n8n/n8n-api.ts`](../../src/core/n8n/n8n-api.ts)), it stops, changes nothing and exits 6.
 
@@ -82,6 +82,14 @@ Tag boilerlift:prod added to 4 workflows
 - A failure on one workflow marks it `✗ … failed`, with the failed call and the next step below its name, and the others are still delivered.
 - An unreachable instance or a rejected key stops the run: the workflows not yet processed are listed as `– … not processed`.
 - After the summary, stderr recaps the failed and not-processed workflows and the next step.
+
+## Pin data
+
+The `pinData` of a workflow file, the sample output pinned on its nodes, is sent with it, so you can test with pinned data straight from the n8n editor.
+
+- A file with a `pinData` key sets the pins in n8n: on create, on update, and on restore. `pinData: {}` clears them.
+- A file with no `pinData` key leaves the pins in n8n as they are: nothing is sent on create, and an update sends back the pins of the current draft. Pins you set by hand in the editor survive.
+- When the file has a `pinData` key, a change of pins alone makes the workflow `updated` (`would update` with `--dry-run`). `{}` in the file and no pins in n8n count as the same. When the file has no `pinData` key, the pins in n8n never count as a change.
 
 ## The target tag
 
