@@ -146,7 +146,10 @@ function parseWorkflowPage(value: unknown): WorkflowPage | undefined {
   return { data, nextCursor: nextCursor === '' ? null : nextCursor };
 }
 
-/** A summary and its versions, plus the draft content. Omitted `settings` default to `{}`. */
+/**
+ * A summary and its versions, plus the draft content. Omitted `settings` default to `{}`; an omitted or `null`
+ * `pinData` is left out.
+ */
 function parseWorkflow(value: unknown): N8nWorkflow | undefined {
   const summary = parseListedWorkflow(value);
   if (summary === undefined || !isRecord(value)) {
@@ -154,11 +157,12 @@ function parseWorkflow(value: unknown): N8nWorkflow | undefined {
   }
   const { nodes, connections } = value;
   const settings = value.settings ?? {};
-  if (!Array.isArray(nodes) || !isRecord(connections) || !isRecord(settings)) {
+  const pinData = value.pinData ?? undefined;
+  if (!Array.isArray(nodes) || !isRecord(connections) || !isRecord(settings) || (pinData !== undefined && !isRecord(pinData))) {
     return undefined;
   }
   const list: unknown[] = nodes;
-  return { ...summary, nodes: list, connections, settings };
+  return { ...summary, nodes: list, connections, settings, ...(pinData === undefined ? {} : { pinData }) };
 }
 
 function parseList<T>(value: unknown, parse: (item: unknown) => T | undefined): T[] | undefined {

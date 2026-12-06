@@ -2,7 +2,7 @@ import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { Result } from '#src/core/common/result';
 import { describeFailure, draftsUnsupported, isFatal, runEnd } from '#src/core/deliver/deploy-failure';
 import { DeployError, DeployPlan, DeployWarning, PlannedStep } from '#src/core/deliver/deploy.model';
-import { isSameContent } from '#src/core/deliver/normalize';
+import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
 import { DRAFT_PARAM } from '#src/core/n8n/n8n-api';
 import { ApiAnswer, ApiFailure, N8nTag, N8nWorkflow, WorkflowId } from '#src/core/n8n/n8n.model';
 
@@ -21,7 +21,7 @@ export function decideSpec(spec: Result<ApiAnswer<string>, ApiFailure>): DeployE
 
 /** A plan that stopped on `error` before any workflow. */
 export function stoppedPlan(error: DeployError): DeployPlan {
-  return { steps: [], warnings: [], tags: new Map(), ...runEnd([], error) };
+  return { steps: [], warnings: [], tags: new Map(), keptPinData: new Map(), ...runEnd([], error) };
 }
 
 /** Whether a failed draft read stops the plan: the workflows after it are not read. A 404 or another HTTP error does not. */
@@ -37,7 +37,7 @@ export function byStableName(workflows: LocalWorkflow[]): LocalWorkflow[] {
 /**
  * Decides each workflow's action from the draft reads, in stable-name order. A workflow with no recorded id is
  * `created`; a recorded id that answered 404 is `recreated`; an archived draft is `restored`, with a warning; a draft
- * with the same content is `skipped`, another one `updated`. A failed read fails that workflow; when the failure stops
+ * with the same content (and the same pin data, when the file has a `pinData` key) is `skipped`, another one `updated`. A failed read fails that workflow; when the failure stops
  * the run, every workflow after it is `not-processed`, as is a recorded workflow with no read.
  */
 export function decideSteps(
@@ -48,6 +48,7 @@ export function decideSteps(
   const warnings: DeployWarning[] = [];
   const steps: PlannedStep[] = [];
   const tags = new Map<StableName, N8nTag[]>();
+  const kept = new Map<StableName, Record<string, unknown>>();
   let fatal: DeployError | undefined;
   for (const workflow of byStableName(workflows)) {
     if (fatal !== undefined) {
@@ -70,7 +71,12 @@ export function decideSteps(
         warnings.push({ kind: 'restored', stableName: workflow.stableName, id });
         steps.push({ workflow, action: 'restored', id });
       } else {
-        steps.push({ workflow, action: isSameContent(workflow, draft.value.body) ? 'skipped' : 'updated', id });
+        const { body } = draft.value;
+        const same = isSameContent(workflow, body) && isSamePinData(workflow, body);
+        steps.push({ workflow, action: same ? 'skipped' : 'updated', id });
+        if (workflow.pinData === undefined && body.pinData !== undefined) {
+          kept.set(workflow.stableName, body.pinData);
+        }
       }
       continue;
     }
@@ -84,7 +90,7 @@ export function decideSteps(
       fatal = error;
     }
   }
-  return { steps, warnings, tags, ...runEnd(steps, fatal) };
+  return { steps, warnings, tags, keptPinData: kept, ...runEnd(steps, fatal) };
 }
 
 function failedStep(workflow: LocalWorkflow, { call, detail, hint }: DeployError, id?: WorkflowId): PlannedStep {

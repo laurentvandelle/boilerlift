@@ -477,3 +477,58 @@ describe('planDeploy', () => {
     expect(n8n.calls).toEqual(['GET /api/v1/openapi.yml']);
   });
 });
+
+describe('deploy pin data', () => {
+  test('Should send the pin data when it creates a workflow whose file pins items', async () => {
+    const pinData = { Start: [{ json: { id: 1 } }] };
+    const n8n = fakeN8n();
+
+    await run([fakeLocalWorkflow('pinned', { pinData })], n8n);
+
+    expect(n8n.workflows).toEqual([expect.objectContaining({ id: 'w1', pinData })]);
+  });
+
+  test('Should send no pin data when it creates a workflow whose file has no pinData key', async () => {
+    const n8n = fakeN8n();
+
+    await run([fakeLocalWorkflow('plain')], n8n);
+
+    expect(n8n.workflows[0]).not.toHaveProperty('pinData');
+  });
+
+  test('Should send the draft pins back when it updates a workflow whose file has no pinData key', async () => {
+    const pinData = { Start: [{ json: { id: 1 } }] };
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(fakeLocalWorkflow('crm'), { id: 'abc', name: 'Old name', pinData })] });
+
+    await run([fakeLocalWorkflow('crm')], n8n, fakeManaged({ crm: 'abc' }));
+
+    expect(n8n.workflows).toEqual([expect.objectContaining({ name: 'Workflow crm', pinData })]);
+  });
+
+  test('Should clear the pins in n8n when the file pins nothing', async () => {
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(fakeLocalWorkflow('crm'), { id: 'abc', pinData: { Start: [{ json: {} }] } })] });
+
+    const report = await run([fakeLocalWorkflow('crm', { pinData: {} })], n8n, fakeManaged({ crm: 'abc' }));
+
+    expect(report.results).toEqual([expect.objectContaining({ action: 'updated', id: 'abc' })]);
+    expect(n8n.workflows[0]?.pinData).toEqual({});
+  });
+
+  test('Should send the draft pins back when it restores an archived workflow whose file has no pinData key', async () => {
+    const pinData = { Start: [{ json: { id: 1 } }] };
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(fakeLocalWorkflow('crm'), { id: 'arc', name: 'Old name', isArchived: true, pinData })] });
+
+    await run([fakeLocalWorkflow('crm')], n8n, fakeManaged({ crm: 'arc' }));
+
+    expect(n8n.workflows).toEqual([expect.objectContaining({ name: 'Workflow crm', isArchived: false, pinData })]);
+  });
+
+  test('Should update a restored workflow when only its pin data differs from the file', async () => {
+    const workflow = fakeLocalWorkflow('crm', { pinData: { Start: [{ json: { id: 2 } }] } });
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(workflow, { id: 'arc', isArchived: true, pinData: {} })] });
+
+    await run([workflow], n8n, fakeManaged({ crm: 'arc' }));
+
+    expect(n8n.workflows[0]?.pinData).toEqual({ Start: [{ json: { id: 2 } }] });
+  });
+});

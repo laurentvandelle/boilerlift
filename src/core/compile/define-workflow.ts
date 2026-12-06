@@ -3,7 +3,7 @@ import { Workflow, WorkflowDefinition, WorkflowNode } from '#src/core/compile/wo
 /**
  * Types an n8n workflow export pasted into a `.workflow.ts` file, and returns it unchanged.
  * The editor then flags a node missing `name`, `type`, `typeVersion`, `position` or `parameters`,
- * a connection from or to a node that does not exist, and a node name used twice.
+ * a connection from or to a node that does not exist, a node name used twice, and pin data on a node that does not exist.
  *
  * ```ts
  * import { defineWorkflow } from 'boilerlift';

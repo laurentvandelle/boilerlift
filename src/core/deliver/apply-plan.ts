@@ -1,7 +1,7 @@
 import { LocalWorkflow } from '#src/core/compile/workflow.model';
 import { describeFailure, isFatal, runEnd } from '#src/core/deliver/deploy-failure';
 import { DeployError, DeployPlan, DeployReport, DeployResult, PlannedStep, ResultAction } from '#src/core/deliver/deploy.model';
-import { isSameContent } from '#src/core/deliver/normalize';
+import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { LockWriter } from '#src/core/lock/lock-file.model';
 import { ApiAnswer, ApiFailure, N8nClient, N8nWorkflowBody, WorkflowId } from '#src/core/n8n/n8n.model';
@@ -37,7 +37,7 @@ export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockW
       results.push(resultOf(step));
       continue;
     }
-    const written = await write(client, lock, step);
+    const written = await write(client, lock, step, plan.keptPinData.get(step.workflow.stableName));
     if (written.ok) {
       results.push(written.value);
       continue;
@@ -57,7 +57,7 @@ export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockW
  * The report a plan stands for, without the data apply needs. A dry run returns it: the lock file would change when
  * some workflow would be created or recreated.
  */
-export function planToReport({ steps, warnings, tags: _tags, ...end }: DeployPlan): DeployReport {
+export function planToReport({ steps, warnings, tags: _tags, keptPinData: _keptPinData, ...end }: DeployPlan): DeployReport {
   const changed = end.error === undefined && steps.some(({ action }) => action === 'created' || action === 'recreated');
   return { results: steps.map(resultOf), warnings, lockFile: { path: LOCK_FILE, changed }, ...end };
 }
@@ -66,7 +66,13 @@ function isWrite(step: PlannedStep): step is WriteStep {
   return step.action === 'created' || step.action === 'recreated' || step.action === 'updated' || step.action === 'restored';
 }
 
-async function write(client: N8nClient, lock: LockWriter, step: WriteStep): Promise<Result<DeployResult, WriteFailure>> {
+/** Runs one write. `keptPins` are the draft's pins, sent back on update when the file has no `pinData` key. */
+async function write(
+  client: N8nClient,
+  lock: LockWriter,
+  step: WriteStep,
+  keptPins: Record<string, unknown> | undefined,
+): Promise<Result<DeployResult, WriteFailure>> {
   const { workflow } = step;
   switch (step.action) {
   case 'created':
@@ -76,7 +82,7 @@ async function write(client: N8nClient, lock: LockWriter, step: WriteStep): Prom
     return create(client, lock, workflow, (id) => ({ action: 'recreated', previousId, id }));
   }
   case 'updated': {
-    const updated = failureOf(await client.updateWorkflow(step.id, bodyOf(workflow)));
+    const updated = failureOf(await client.updateWorkflow(step.id, bodyOf(workflow, keptPins)));
     return updated === undefined ? ok(result(workflow, { action: 'updated', id: step.id })) : err({ error: updated });
   }
   case 'restored': {
@@ -123,8 +129,9 @@ async function restore(client: N8nClient, workflow: LocalWorkflow, id: WorkflowI
   if (!draft.ok) {
     return err(describeFailure(draft.error));
   }
-  if (!isSameContent(workflow, draft.value.body)) {
-    const updated = failureOf(await client.updateWorkflow(id, bodyOf(workflow)));
+  const { body } = draft.value;
+  if (!isSameContent(workflow, body) || !isSamePinData(workflow, body)) {
+    const updated = failureOf(await client.updateWorkflow(id, bodyOf(workflow, body.pinData)));
     if (updated !== undefined) {
       return err(updated);
     }
@@ -137,8 +144,13 @@ function failureOf(answer: Result<ApiAnswer<unknown>, ApiFailure>): DeployError 
   return answer.ok ? undefined : describeFailure(answer.error);
 }
 
-function bodyOf({ name, nodes, connections, settings }: LocalWorkflow): N8nWorkflowBody {
-  return { name, nodes, connections, settings };
+/**
+ * What create and update send: the file's pin data when it has a `pinData` key, else `keptPins`, the pins of the draft
+ * on update. With neither, no `pinData` is sent.
+ */
+function bodyOf({ name, nodes, connections, settings, pinData }: LocalWorkflow, keptPins?: Record<string, unknown>): N8nWorkflowBody {
+  const pins = pinData ?? keptPins;
+  return { name, nodes, connections, settings, ...(pins === undefined ? {} : { pinData: pins }) };
 }
 
 function result(workflow: LocalWorkflow, action: ResultAction): DeployResult {

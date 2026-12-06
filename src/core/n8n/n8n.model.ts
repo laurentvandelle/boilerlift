@@ -62,19 +62,24 @@ export interface N8nWorkflowVersions {
 /** A workflow as `GET /api/v1/workflows` lists it: a summary and its versions, without its content. */
 export interface N8nListedWorkflow extends N8nWorkflowSummary, N8nWorkflowVersions {}
 
-/** A workflow as `GET /api/v1/workflows/{id}` returns it: the top-level fields are the current draft. Omitted `settings` default to `{}`. */
+/**
+ * A workflow as `GET /api/v1/workflows/{id}` returns it: the top-level fields are the current draft. Omitted `settings`
+ * default to `{}`; `pinData` is left out when the instance omits it or sends `null`.
+ */
 export interface N8nWorkflow extends N8nWorkflowSummary, N8nWorkflowVersions {
   nodes: unknown[];
   connections: Record<string, unknown>;
   settings: Record<string, unknown>;
+  pinData?: Record<string, unknown>;
 }
 
-/** The fields Boilerlift writes on create and update. */
+/** The fields Boilerlift writes on create and update. `pinData` is sent only when it is set. */
 export interface N8nWorkflowBody {
   name: string;
   nodes: unknown[];
   connections: Record<string, unknown>;
   settings: Record<string, unknown>;
+  pinData?: Record<string, unknown>;
 }
 
 /**

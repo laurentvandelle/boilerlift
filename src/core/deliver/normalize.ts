@@ -35,6 +35,17 @@ export function isSameContent(local: LocalWorkflow, draft: N8nWorkflow): boolean
   return stableStringify(comparable(local, keys)) === stableStringify(comparable(draft, keys));
 }
 
+/**
+ * True when the draft already holds the pin data of the local workflow. A file with no `pinData` key leaves the pins of
+ * the instance alone, so they never count as a change; `{}` and a draft with no pins are the same.
+ */
+export function isSamePinData(local: LocalWorkflow, draft: N8nWorkflow): boolean {
+  if (local.pinData === undefined) {
+    return true;
+  }
+  return stableStringify(local.pinData) === stableStringify(draft.pinData ?? {});
+}
+
 function normalizeNode(node: unknown): unknown {
   if (!isRecord(node)) {
     return node;

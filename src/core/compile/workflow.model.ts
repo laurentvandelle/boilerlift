@@ -29,6 +29,11 @@ export interface LocalWorkflow {
   nodes: WorkflowNode[];
   connections: Record<string, unknown>;
   settings: Record<string, unknown>;
+  /**
+   * The pin data of the file: node name → pinned items. Absent when the file has no `pinData` key, so deploy keeps the
+   * pins of the instance; `{}` clears them.
+   */
+  pinData?: Record<string, unknown[]>;
 }
 
 export type LoadProblemKind = 'invalid-name' | 'duplicate-name' | 'unreadable' | 'invalid-shape';
@@ -67,12 +72,21 @@ export type WorkflowConnections<Names extends string = string> = {
   [Source in Names]?: Record<string, readonly (readonly WorkflowConnection<Names>[] | null)[]>;
 };
 
-/** An n8n workflow export. Unknown keys (`id`, `meta`, `pinData`, `versionId`, `active`, `tags`…) are kept. */
+/**
+ * `pinData` of an n8n export: node name → the items pinned as its output. With literal `Names`, a key that is not a
+ * node name is a type error. The items are not checked.
+ */
+export type WorkflowPinData<Names extends string = string> = {
+  [Node in Names]?: readonly unknown[];
+};
+
+/** An n8n workflow export. Unknown keys (`id`, `meta`, `versionId`, `active`, `tags`…) are kept. */
 export interface Workflow<Names extends string = string> {
   name: string;
   nodes: readonly WorkflowNode<Names>[];
   connections: WorkflowConnections<Names>;
   settings?: Record<string, unknown>;
+  pinData?: WorkflowPinData<Names>;
   [key: string]: unknown;
 }
 
@@ -102,5 +116,6 @@ export interface WorkflowDefinition<Nodes extends readonly WorkflowNode[]> {
   nodes: Nodes & UniqueNodeNames<Nodes>;
   connections: WorkflowConnections<NoInfer<Nodes[number]['name']>>;
   settings?: Record<string, unknown>;
+  pinData?: WorkflowPinData<NoInfer<Nodes[number]['name']>>;
   [key: string]: unknown;
 }
