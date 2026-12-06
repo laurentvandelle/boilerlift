@@ -111,7 +111,53 @@ describe('loadWorkflows', () => {
 
     expect(result).toEqual({
       ok: true,
-      value: [{ stableName: 'full', path: 'workflows/full.json', name: 'Full', nodes, connections, settings: {} }],
+      value: [{ stableName: 'full', path: 'workflows/full.json', name: 'Full', nodes, connections, settings: {}, pinData: {} }],
+    });
+  });
+
+  test('Should keep the pin data as it is when the export pins items on its nodes', () => {
+    const pinData = { Start: [{ json: { id: 1 } }, 'any item'] };
+    const files = [fakeWorkflowFile(fakeLocalWorkflow('pinned', { pinData }))];
+
+    const result = loadWorkflows(files);
+
+    expect(result).toMatchObject({ ok: true, value: [{ stableName: 'pinned', pinData }] });
+  });
+
+  test('Should leave the pin data out when the export has no pinData key', () => {
+    const files = [fakeWorkflowFile(fakeLocalWorkflow('plain'))];
+
+    const result = loadWorkflows(files);
+
+    expect(result.ok && 'pinData' in (result.value[0] ?? {})).toBe(false);
+  });
+
+  test('Should reject the file when pinData is not an object', () => {
+    const files: WorkflowFile[] = [{ path: 'workflows/pins.json', content: { name: 'Pins', nodes: [fakeNode()], connections: {}, pinData: [] } }];
+
+    const result = loadWorkflows(files);
+
+    expect(result).toEqual({
+      ok: false,
+      error: [{ kind: 'invalid-shape', path: 'workflows/pins.json', detail: 'pinData must be an object that maps node names to lists of items' }],
+    });
+  });
+
+  test('Should name the node when pin data is on a node that does not exist or is not a list', () => {
+    const pinData = { Missing: [], Start: { json: {} } };
+    const files: WorkflowFile[] = [{ path: 'workflows/pins.workflow.ts', content: { name: 'Pins', nodes: [fakeNode()], connections: {}, pinData } }];
+
+    const result = loadWorkflows(files);
+
+    expect(result).toEqual({
+      ok: false,
+      error: [
+        {
+          kind: 'invalid-shape',
+          path: 'workflows/pins.workflow.ts',
+          detail: 'pin data on "Missing": no node named "Missing"; pin data on "Start" must be a list of items',
+        },
+      ],
     });
   });
 

@@ -128,6 +128,7 @@ export function fakeN8nWorkflow(
     nodes: workflow.nodes.map((node, index) => (isRecord(node) ? { ...node, id: `server-${index + 1}` } : node)),
     connections: structuredClone(workflow.connections),
     settings: { ...workflow.settings, redactionPolicy: 'none' },
+    ...(workflow.pinData === undefined ? {} : { pinData: structuredClone(workflow.pinData) }),
     tags: (tags ?? []).map(fakeTag),
     isArchived: false,
     versionId: `${workflow.stableName}-v1`,
@@ -206,10 +207,12 @@ export function fakeN8n({
         return answered(call, structuredClone(workflow));
       }),
     updateWorkflow: (id, body) =>
-      // The change lands as a new draft version: the published version stays as it was.
-      onWorkflow(`PUT ${API_PATH}/workflows/${id}`, id, (workflow) =>
-        structuredClone(Object.assign(workflow, structuredClone(body), { versionId: newVersion() })),
-      ),
+      // The change lands as a new draft version: the published version stays as it was. The body replaces the draft
+      // content, so a body without pinData leaves the draft with no pins: a test sees whether deploy sent them back.
+      onWorkflow(`PUT ${API_PATH}/workflows/${id}`, id, (workflow) => {
+        delete workflow.pinData;
+        return structuredClone(Object.assign(workflow, structuredClone(body), { versionId: newVersion() }));
+      }),
     publishWorkflow: (id) =>
       // The current draft becomes the published version.
       onWorkflow(`POST ${API_PATH}/workflows/${id}/activate`, id, (workflow) => {

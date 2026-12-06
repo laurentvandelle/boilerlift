@@ -240,6 +240,35 @@ describe('createN8nClient public API calls', () => {
     expect(result.ok && result.value.body).toMatchObject({ versionId: 'v2', activeVersionId: 'v1' });
   });
 
+  test('Should read the pin data when a fetched workflow has some', async () => {
+    const pinData = { Start: [{ json: { id: 1 } }] };
+    const { fetch } = fakeFetch(() => Promise.resolve(json({ id: 'abc', name: 'A', nodes: [], connections: {}, pinData })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.getWorkflow(ABC);
+
+    expect(result.ok && result.value.body.pinData).toEqual(pinData);
+  });
+
+  test('Should leave the pin data out when a fetched workflow has null pin data', async () => {
+    const { fetch } = fakeFetch(() => Promise.resolve(json({ id: 'abc', name: 'A', nodes: [], connections: {}, pinData: null })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.getWorkflow(ABC);
+
+    expect(result.ok && 'pinData' in result.value.body).toBe(false);
+  });
+
+  test('Should send the pin data when it creates a workflow with some', async () => {
+    const { fetch, calls } = fakeFetch(() => Promise.resolve(json({ id: 'abc', name: 'A' })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+    const body = { name: 'A', nodes: [], connections: {}, settings: {}, pinData: { Start: [{ json: { id: 1 } }] } };
+
+    await client.createWorkflow(body);
+
+    expect(sentBody(calls[0])).toEqual(body);
+  });
+
   test('Should report an invalid response when a version id is not a string', async () => {
     const { fetch } = fakeFetch(() => Promise.resolve(json({ id: 'abc', name: 'A', nodes: [], connections: {}, versionId: 2 })));
     const client = createN8nClient({ config: CONFIG, fetch });

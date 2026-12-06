@@ -122,6 +122,44 @@ describe('decideSteps', () => {
     expect(plan).toMatchObject({ outcome: 'stopped', error: { call: 'GET /api/v1/workflows/ida', kind: 'unreachable', hint: PING_HINT } });
   });
 
+  test('Should update a workflow when only its pin data differs from the draft', () => {
+    const workflow = fakeLocalWorkflow('pinned', { pinData: { Start: [{ json: { id: 2 } }] } });
+    const reads = drafts({ pinned: draft(fakeN8nWorkflow(workflow, { id: 'idp', pinData: { Start: [{ json: { id: 1 } }] } })) });
+
+    const plan = decideSteps([workflow], fakeManaged({ pinned: 'idp' }), reads);
+
+    expect(actions(plan)).toEqual([['pinned', 'updated']]);
+  });
+
+  test('Should skip a workflow when its file has no pinData key and the draft has pins', () => {
+    const workflow = fakeLocalWorkflow('plain');
+    const reads = drafts({ plain: draft(fakeN8nWorkflow(workflow, { id: 'idp', pinData: { Start: [{ json: {} }] } })) });
+
+    const plan = decideSteps([workflow], fakeManaged({ plain: 'idp' }), reads);
+
+    expect(actions(plan)).toEqual([['plain', 'skipped']]);
+  });
+
+  test('Should skip a workflow when its file pins nothing and the draft has no pins', () => {
+    const workflow = fakeLocalWorkflow('empty', { pinData: {} });
+    const { pinData: _pinData, ...unpinned } = fakeN8nWorkflow(workflow, { id: 'ide' });
+    const reads = drafts({ empty: draft(unpinned) });
+
+    const plan = decideSteps([workflow], fakeManaged({ empty: 'ide' }), reads);
+
+    expect(actions(plan)).toEqual([['empty', 'skipped']]);
+  });
+
+  test('Should keep the draft pins of a workflow when its file has no pinData key', () => {
+    const workflow = fakeLocalWorkflow('plain', { name: 'Renamed' });
+    const pinData = { Start: [{ json: {} }] };
+    const reads = drafts({ plain: draft(fakeN8nWorkflow(fakeLocalWorkflow('plain'), { id: 'idp', pinData })) });
+
+    const plan = decideSteps([workflow], fakeManaged({ plain: 'idp' }), reads);
+
+    expect(plan.keptPinData).toEqual(new Map([['plain', pinData]]));
+  });
+
   test('Should mark a recorded workflow not-processed when it has no read', () => {
     const plan = decideSteps(names('a'), fakeManaged({ a: 'ida' }), drafts({}));
 

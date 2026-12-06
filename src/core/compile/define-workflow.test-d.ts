@@ -90,6 +90,31 @@ describe('defineWorkflow', () => {
     );
   });
 
+  test('Should accept pin data when it is keyed by node names', () => {
+    assertType(
+      defineWorkflow({
+        name: 'Pinned',
+        nodes: [TRIGGER, SET],
+        connections: {},
+        pinData: { 'Set message': [{ json: { message: 'Hi' } }] },
+      }),
+    );
+  });
+
+  test('Should reject pin data when its key is not a node name', () => {
+    assertType(
+      defineWorkflow({
+        name: 'Unknown pin',
+        nodes: [TRIGGER, SET],
+        connections: {},
+        pinData: {
+          // @ts-expect-error "Set mesage" is not a node name
+          'Set mesage': [{ json: {} }],
+        },
+      }),
+    );
+  });
+
   test('Should reject the nodes when two of them share a name', () => {
     assertType(
       defineWorkflow({

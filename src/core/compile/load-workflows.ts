@@ -34,7 +34,8 @@ export function stableNamesOf(paths: readonly string[]): Set<StableName> {
 /**
  * Turns the files found under `./workflows` into local workflows. Pure, no I/O.
  * Any problem (invalid or duplicate stable name, unreadable file, missing field, invalid node, duplicate node
- * name, connection to a node that does not exist) fails the whole load,
+ * name, connection to a node that does not exist, invalid pin data or pin data on a node that does not exist) fails
+ * the whole load,
  * so nothing is sent while one file is wrong.
  */
 export function loadWorkflows(files: WorkflowFile[]): Result<LocalWorkflow[], LoadProblem[]> {
@@ -99,10 +100,44 @@ function toWorkflow(stableName: StableName, path: string, content: unknown): Res
     return err(`missing or invalid ${missing.join(', ')}`);
   }
   const graph = parseGraph(nodes, connections);
-  if (!graph.ok) {
-    return err(graph.error.join('; '));
+  const pins = parsePinData(content, graph.ok ? graph.value.map((node) => node.name) : undefined);
+  const problems = [...(graph.ok ? [] : graph.error), ...(pins.ok ? [] : pins.error)];
+  if (!graph.ok || !pins.ok) {
+    return err(problems.join('; '));
   }
-  return ok({ stableName, path, name, nodes: graph.value, connections, settings });
+  const pinData = pins.value === undefined ? {} : { pinData: pins.value };
+  return ok({ stableName, path, name, nodes: graph.value, connections, settings, ...pinData });
+}
+
+/**
+ * The `pinData` of the export: `undefined` when it has no such key, or what is wrong with it, one clause each. A key
+ * is checked against the node names once the nodes are valid (`names`). The items inside each list are not checked.
+ */
+function parsePinData(
+  content: Record<string, unknown>,
+  names: string[] | undefined,
+): Result<Record<string, unknown[]> | undefined, string[]> {
+  const { pinData } = content;
+  if (pinData === undefined) {
+    return ok(undefined);
+  }
+  if (!isRecord(pinData)) {
+    return err(['pinData must be an object that maps node names to lists of items']);
+  }
+  const problems: string[] = [];
+  const pins: Record<string, unknown[]> = {};
+  for (const [node, items] of Object.entries(pinData)) {
+    if (names !== undefined && !names.includes(node)) {
+      problems.push(`pin data on "${node}": no node named "${node}"`);
+    }
+    if (Array.isArray(items)) {
+      const list: unknown[] = items;
+      pins[node] = list;
+    } else {
+      problems.push(`pin data on "${node}" must be a list of items`);
+    }
+  }
+  return problems.length > 0 ? err(problems) : ok(pins);
 }
 
 /** The nodes, or what is wrong with the nodes and connections, one clause each: node fields, duplicate names, dangling edges. */

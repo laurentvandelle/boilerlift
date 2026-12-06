@@ -36,8 +36,8 @@ export function fakeLocalWorkflow(stableName: string, overrides: Partial<Omit<Lo
 }
 
 /** The workflow file that `loadWorkflows` turns into `workflow`: its n8n export, at its path. */
-export function fakeWorkflowFile({ path, name, nodes, connections, settings }: LocalWorkflow): WorkflowFile {
-  return { path, content: { name, nodes, connections, settings } };
+export function fakeWorkflowFile({ path, name, nodes, connections, settings, pinData }: LocalWorkflow): WorkflowFile {
+  return { path, content: { name, nodes, connections, settings, ...(pinData === undefined ? {} : { pinData }) } };
 }
 
 /** A `WorkflowFileLoader` over the files of each folder, by folder; a folder it does not list reads as empty. */

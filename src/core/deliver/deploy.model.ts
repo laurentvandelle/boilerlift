@@ -193,4 +193,9 @@ export type DeployPlan = {
   warnings: DeployWarning[];
   /** The tags each workflow the plan read has on the instance, by stable name. A workflow it did not read has none. */
   tags: Map<StableName, N8nTag[]>;
+  /**
+   * The pins of each draft the plan read, by stable name, when the file has no `pinData` key and the draft has pins: an
+   * update sends them back, so they stay as they are.
+   */
+  keptPinData: Map<StableName, Record<string, unknown>>;
 } & RunEnd;
