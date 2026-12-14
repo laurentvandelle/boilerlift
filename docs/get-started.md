@@ -120,7 +120,7 @@ Tell the person what the folder now holds, in plain words: their workflows will 
 
 First ask whether they already have an n8n instance, and its address.
 
-**No n8n instance yet.** Recommend an [n8n Cloud](https://n8n.io/pricing/) trial first: it is the quickest start. For people who prefer to run n8n themselves, point to [n8n's self-hosting docs](https://docs.n8n.io/hosting/). Say that Boilerlift needs n8n 2.35.0 or later. Wait until they have an instance, then go on.
+**No n8n instance yet.** Recommend an [n8n Cloud](https://n8n.io/pricing/) trial first: it is the quickest start. For people who prefer to run n8n themselves, point to [n8n's self-hosting docs](https://docs.n8n.io/hosting/). Say that Boilerlift needs n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). Wait until they have an instance, then go on.
 
 **Fill in `.env`.**
 

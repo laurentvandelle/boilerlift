@@ -28,6 +28,14 @@ Paste it into your AI agent (Claude Code, Cursor, Codex…). It sets up your pro
 
 Developer, or no AI agent? See the [manual install](https://github.com/laurentvandelle/boilerlift/blob/main/docs/manual-install.md).
 
+## Requirements
+
+Each Boilerlift release supports n8n from its minimum version on. On an instance older than the minimum, `lift deploy` stops before writing anything and exits 6.
+
+| boilerlift    | Minimum n8n version | Needs a newer n8n |
+| ------------- | ------------------- | ----------------- |
+| 0.1.0 – 0.4.x | 2.35.0              | none              |
+
 ## Docs
 
 - [Get started with an AI agent](https://github.com/laurentvandelle/boilerlift/blob/main/docs/get-started.md): the guide your agent follows
