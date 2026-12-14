@@ -2,9 +2,11 @@
 
 **Build n8n workflows with AI in minutes**
 
+🌐 [boilerlift.com](https://boilerlift.com)
+
 ![A lift raising a block of generic workflow nodes](https://raw.githubusercontent.com/laurentvandelle/boilerlift/main/.github/assets/boilerlift-lift.gif)
 
-[![npm version](https://img.shields.io/npm/v/boilerlift)](https://www.npmjs.com/package/boilerlift) [![CI](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml?query=branch%3Amain) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/laurentvandelle/boilerlift/blob/main/LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D22.18-brightgreen)](https://nodejs.org) [![n8n](https://img.shields.io/badge/n8n-%3E%3D2.35.0-orange)](https://docs.n8n.io)
+[![npm version](https://img.shields.io/npm/v/boilerlift)](https://www.npmjs.com/package/boilerlift) [![CI](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml?query=branch%3Amain) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/laurentvandelle/boilerlift/blob/main/LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D22.18-brightgreen)](https://nodejs.org)
 
 ## Why Boilerlift
 
@@ -12,8 +14,6 @@
 - 🗂️ Git is your source of truth and backup.
 - 🌍 Every environment and client from one repo.
 - 🤖 Ready for AI: typed workflows and `--json` output.
-
-> Status: pre-release (0.x). It works, but expect changes between versions.
 
 ## Get started
 
