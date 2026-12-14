@@ -2,7 +2,7 @@
 
 Set up Boilerlift yourself, without an AI agent. To let an agent do it with you, paste the prompt of the [README](../README.md) instead.
 
-Requires Node.js 22.18 or later, and n8n 2.35.0 or later. `lift init` also needs [git](https://git-scm.com/downloads) and a network connection: it downloads the Project template with git.
+Requires Node.js 22.18 or later, and n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). `lift init` also needs [git](https://git-scm.com/downloads) and a network connection: it downloads the Project template with git.
 
 ## Install
 

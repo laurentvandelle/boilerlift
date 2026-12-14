@@ -10,7 +10,7 @@ Boilerlift is an open source CLI that builds your n8n workflows with your AI age
 
 ### What do I need to run Boilerlift?
 
-Node.js 22.18 or later, and an n8n instance at version 2.35.0 or later with an API key (n8n → Settings → n8n API). `lift init` also needs git and a network connection, because it downloads the Project template with git. [Manual install](manual-install.md)
+Node.js 22.18 or later, and an n8n instance at version 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)) with an API key (n8n → Settings → n8n API). `lift init` also needs git and a network connection, because it downloads the Project template with git. [Manual install](manual-install.md)
 
 ### How do I install Boilerlift?
 
@@ -130,7 +130,7 @@ The key is wrong, incomplete or was deleted. Create a new one in n8n under Setti
 
 ### What if my n8n instance is too old for Boilerlift?
 
-Boilerlift needs n8n 2.35.0 or later. `lift ping` cannot check the version, because the n8n API does not expose it, but `lift deploy` reads the instance's API spec before writing anything: when the instance cannot save drafts, it stops, changes nothing and exits 6. [`lift deploy`](commands/deploy.md)
+Boilerlift needs n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). `lift ping` cannot check the version, because the n8n API does not expose it, but `lift deploy` reads the instance's API spec before writing anything: when the instance cannot save drafts, it stops, changes nothing and exits 6. [`lift deploy`](commands/deploy.md)
 
 ### What if Boilerlift cannot reach my n8n instance?
 
