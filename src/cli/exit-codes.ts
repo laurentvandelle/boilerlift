@@ -2,6 +2,7 @@ import { ApiCallOutcome } from '#src/core/api/api-call.model';
 import { CheckFailure, ConnectionReport } from '#src/core/connection/connection.model';
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { DeployErrorKind, RunEnd } from '#src/core/deliver/deploy.model';
+import { DiffReport, WorkflowDiff } from '#src/core/diff/diff.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { StatusError, StatusReport } from '#src/core/status/status.model';
 
@@ -62,6 +63,9 @@ export const EXIT_TEMPLATE_UNAVAILABLE = 13;
 /** lift api got an error status other than 401 from the instance: n8n's body is on stdout. */
 export const EXIT_API_CALL_FAILED = 14;
 
+/** lift diff read every workflow, and at least one differs from its n8n draft or is missing on the instance. */
+export const EXIT_DIFFERS = 15;
+
 /** Every exit code a command can return. EXIT_UNEXPECTED is EXIT_USAGE's code, so the union lists it once. */
 export type ExitCode =
   | typeof EXIT_OK
@@ -78,7 +82,8 @@ export type ExitCode =
   | typeof EXIT_CONFIRMATION_NEEDED
   | typeof EXIT_INIT_WRITE_FAILED
   | typeof EXIT_TEMPLATE_UNAVAILABLE
-  | typeof EXIT_API_CALL_FAILED;
+  | typeof EXIT_API_CALL_FAILED
+  | typeof EXIT_DIFFERS;
 
 /** The exit code of a failure: any code but EXIT_OK. */
 export type FailureExitCode = Exclude<ExitCode, typeof EXIT_OK>;
@@ -177,6 +182,28 @@ export function statusErrorExitCode(error: StatusError): FailureExitCode {
 /** The exit code of a status on one target: 0 whenever it could read everything, whatever the states. */
 export function statusExitCode(report: StatusReport): ExitCode {
   return report.error === undefined ? EXIT_OK : statusErrorExitCode(report.error);
+}
+
+/** Whether one workflow diff makes diff exit 15: it differs from its draft, or is missing on the instance. */
+function diffCounts(diff: WorkflowDiff): boolean {
+  switch (diff.state) {
+  case 'differs':
+  case 'missing':
+    return true;
+  case 'identical':
+    return false;
+  }
+}
+
+/**
+ * The exit code of a diff on one target: the code of its stop (the same as status), 15 when a workflow differs or is
+ * missing, else 0.
+ */
+export function diffExitCode(report: DiffReport): ExitCode {
+  if (report.error !== undefined) {
+    return statusErrorExitCode(report.error);
+  }
+  return report.workflows.some(diffCounts) ? EXIT_DIFFERS : EXIT_OK;
 }
 
 /** The exit code of a creds sync error: the list was left as it was. */
