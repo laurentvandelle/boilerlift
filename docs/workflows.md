@@ -31,9 +31,26 @@ npm install --save-dev boilerlift
 - a node name used twice;
 - pin data (`pinData`) on a node name that is not in `nodes`.
 
-Other keys of the export (`id`, `meta`, `versionId`, `credentials`…) are accepted as they are. `Workflow`, `WorkflowNode` and `WorkflowConnection` are exported for your own code. The types live in [`src/core/compile/`](../src/core/compile/), and [`src/core/compile/define-workflow.test-d.ts`](../src/core/compile/define-workflow.test-d.ts) shows what each rule accepts and rejects.
+Other keys of the export are accepted as they are (see [Your file is the n8n export](#your-file-is-the-n8n-export)). `Workflow`, `WorkflowNode` and `WorkflowConnection` are exported for your own code. The types live in [`src/core/compile/`](../src/core/compile/), and [`src/core/compile/define-workflow.test-d.ts`](../src/core/compile/define-workflow.test-d.ts) shows what each rule accepts and rejects.
 
 `lift deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules before anything is sent: see [`lift deploy`](commands/deploy.md).
+
+## Your file is the n8n export
+
+The workflow file is the n8n export, unchanged. Boilerlift does not rewrite it, and no node setting is lost between n8n, your repository and the instance. Every node keeps what n8n wrote, including:
+
+- `disabled`, for a deactivated node;
+- On Error: `onError`, or the older `continueOnFail`;
+- `notes`;
+- any node key Boilerlift does not know.
+
+`lift deploy` sends, for each workflow:
+
+- every node exactly as written, except that a `credential()` key becomes the credential of the target (see [Credentials](commands/deploy.md#credentials));
+- the workflow `name`, `connections` and `settings`;
+- `pinData`, only when the file has it (see [Pin data](commands/deploy.md#pin-data)).
+
+Other top-level keys of the export (for example `meta`, `id`, `versionId`) stay in your file but are not sent.
 
 ## Stable name
 
