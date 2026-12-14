@@ -102,16 +102,24 @@ Repeat until the user picks Merge.
 python3 ${CLAUDE_SKILL_DIR}/scripts/finish.py <url>
 ```
 
-Run it from this worktree. It refuses before changing anything when the worktree has uncommitted or untracked files, or commits not pushed (exit 3): commit and push them, then run it again. Otherwise it runs, stopping at the first failure:
+Run it from this worktree, with Bash `run_in_background`: waiting on the checks can take up to 15 minutes. Act on its JSON when it exits. Never poll it while it runs.
 
-1. `merge`: `gh pr merge <url> --squash` from the main checkout (skipped when already merged).
-2. `delete_remote`: deletes the remote branch through `gh api` (already deleted is ok).
-3. `remove_worktree`: `git worktree remove` without `--force`. This deletes the folder you are in: run later shell commands from the `main` path it prints.
-4. `delete_branch`: `git branch -D <branch>` in the main checkout.
-5. `fetch`: `git fetch --prune origin` in the main checkout.
-6. `update_base`: fast-forwards the pull request's base branch (`main` or `master`) in the main checkout to `origin/<base>`, so the next session started there has the merged change. It never merges or rebases: a diverged local base, or local edits that the update would overwrite, fail this step (exit 9) with everything else done. Report it and leave the main checkout to the user.
+It refuses before changing anything when the worktree has uncommitted or untracked files, or commits not pushed (exit 3): commit and push them, then run it again. Otherwise it runs, stopping at the first failure:
 
-It prints JSON with `ok`, `branch`, `base`, `worktree`, `main`, and `steps` (`step`, `ok`, `detail`), and one `error:` line on failure. On failure, report the failed step and its detail, and what the earlier steps already did. Do not retry with `--force` or delete anything by hand. Running it again is safe: it skips a merge already done and a branch already deleted.
+1. `checks`: `gh pr checks <url> --required --watch` from the main checkout, for up to `--timeout` seconds (default 900, 15 minutes). No required checks, or all already passed: it passes at once. Skipped when already merged. Nothing merges unless every required check passes.
+2. `merge`: `gh pr merge <url> --squash` from the main checkout (skipped when already merged).
+3. `delete_remote`: deletes the remote branch through `gh api` (already deleted is ok).
+4. `remove_worktree`: `git worktree remove` without `--force`. This deletes the folder you are in: run later shell commands from the `main` path it prints.
+5. `delete_branch`: `git branch -D <branch>` in the main checkout.
+6. `fetch`: `git fetch --prune origin` in the main checkout.
+7. `update_base`: fast-forwards the pull request's base branch (`main` or `master`) in the main checkout to `origin/<base>`, so the next session started there has the merged change. It never merges or rebases: a diverged local base, or local edits that the update would overwrite, fail this step (exit 9) with everything else done. Report it and leave the main checkout to the user.
+
+Two failures of the `checks` step merge and delete nothing, and keep the worktree:
+
+- A required check failed (exit 10): name the failing check from the step's detail, then ask the QA question again.
+- The checks are still running at the timeout (exit 11): say the checks are still running and that Merge can be picked again, then ask the QA question again.
+
+It prints JSON with `ok`, `branch`, `base`, `worktree`, `main`, and `steps` (`step`, `ok`, `detail`), and one `error:` line on failure. On failure, report the failed step and its detail, and what the earlier steps already did. Do not retry with `--force` or delete anything by hand. Running it again is safe: it starts the checks wait again, and skips a merge already done and a branch already deleted.
 
 When `ok` is true, the merge has closed the card through `Closes #N`, and the board's own rules set it to `Done`: make no status call, because the worktree holding this skill's scripts is gone. No `card` in the preflight JSON: say the pull request closed no card.
 

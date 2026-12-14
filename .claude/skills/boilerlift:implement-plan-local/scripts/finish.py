@@ -2,6 +2,8 @@
 """Squash-merge a pull request and clean up its local worktree.
 
 Run from inside the pull request's worktree. Steps, stopping at the first failure:
+  checks         gh pr checks <url> --required --watch, cwd = main checkout, up to --timeout seconds
+                 (no required checks passes at once; skipped if already MERGED)
   merge          gh pr merge <url> --squash, cwd = main checkout (skipped if already MERGED)
   delete_remote  gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/<branch> (already gone is ok)
   remove_worktree git -C <main> worktree remove <worktree>   (never --force)
@@ -37,8 +39,12 @@ exit 5  remote branch delete failed; pull request merged, worktree kept
 exit 6  git worktree remove failed; pull request merged, worktree kept
 exit 7  git branch -D failed; worktree removed
 exit 8  git fetch failed; everything else done
-exit 9  base branch fast-forward failed (local base diverged or conflicts); everything else done"""
+exit 9  base branch fast-forward failed (local base diverged or conflicts); everything else done
+exit 10 a required check failed; nothing merged or deleted
+exit 11 required checks still running at --timeout; nothing merged or deleted"""
 
+DEFAULT_TIMEOUT = 900
+NO_CHECKS = re.compile(r"no (required )?checks reported", re.IGNORECASE)
 PR_URL = re.compile(r"^https?://([^/]+)/([^/]+)/([^/]+)/pull/(\d+)/?$")
 
 
@@ -48,8 +54,8 @@ class Fail(Exception):
         self.code = code
 
 
-def run(cmd, cwd=None):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+def run(cmd, cwd=None, timeout=None):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout)
 
 
 def detail(proc) -> str:
@@ -123,7 +129,28 @@ def preconditions(url: str) -> dict:
             "base": pr.get("baseRefName") or "", "wt": wt, "main": main, "url": pr.get("url") or url}
 
 
-def finish(url: str, summary: dict) -> None:
+def wait_for_checks(url: str, main: Path, timeout: int) -> tuple[bool, str, int]:
+    """Wait on the required checks. Returns (ok, detail, exit code when not ok)."""
+    try:
+        watch = run(["gh", "pr", "checks", url, "--required", "--watch"], cwd=str(main), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, f"required checks still running after {timeout}s; nothing merged", 11
+    if watch.returncode == 0:
+        return True, "required checks passed", 0
+    if NO_CHECKS.search((watch.stderr or "") + (watch.stdout or "")):
+        return True, "no required checks", 0
+    listed = run(["gh", "pr", "checks", url, "--required", "--json", "name,bucket"], cwd=str(main))
+    try:
+        failed = [c.get("name") or "?" for c in json.loads(listed.stdout)
+                  if c.get("bucket") in ("fail", "cancel")]
+    except (ValueError, AttributeError):
+        failed = []
+    if failed:
+        return False, "required check failed: " + ", ".join(failed), 10
+    return False, f"required checks did not pass: {detail(watch) or 'gh pr checks failed'}", 10
+
+
+def finish(url: str, summary: dict, timeout: int = DEFAULT_TIMEOUT) -> None:
     info = preconditions(url)
     branch, wt, main = info["branch"], info["wt"], info["main"]
     summary.update(branch=branch, worktree=str(wt), main=str(main))
@@ -135,8 +162,11 @@ def finish(url: str, summary: dict) -> None:
             raise Fail(code, f"{name} failed: {text}")
 
     if info["state"] == "MERGED":
+        step("checks", True, "already merged", 10)
         step("merge", True, "already merged", 4)
     else:
+        ok, text, code = wait_for_checks(url, main, timeout)
+        step("checks", ok, text, code)
         merge = run(["gh", "pr", "merge", url, "--squash"], cwd=str(main))
         step("merge", merge.returncode == 0, detail(merge) or "squash-merged", 4)
 
@@ -184,13 +214,17 @@ def finish(url: str, summary: dict) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Squash-merge a pull request, delete its remote and local branch, and remove "
+        description="Wait for the required checks, squash-merge a pull request, delete its remote and local branch, and remove "
                     "the worktree you run it from. Refuses on uncommitted or unpushed work.",
         epilog=EXIT_CODES + "\n\nexample: finish.py https://github.com/acme/app/pull/12\n"
+               "example: finish.py --timeout 1800 https://github.com/acme/app/pull/12\n"
                "example: cd ../app-12-name && finish.py https://github.com/acme/app/pull/12",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("pr_url", help="GitHub pull request URL")
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SECONDS",
+                        help=f"stop waiting on the required checks after this many seconds "
+                             f"(default {DEFAULT_TIMEOUT})")
 
     def usage_error(message: str):  # keep the one "error:" line contract
         print(f"error: {message}", file=sys.stderr)
@@ -198,11 +232,13 @@ def main(argv=None) -> int:
 
     parser.error = usage_error
     args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        usage_error("--timeout must be a positive number of seconds")
     summary = {"ok": False, "pr_url": args.pr_url, "branch": None, "base": None, "worktree": None,
                "main": None, "steps": []}
     code = 0
     try:
-        finish(args.pr_url, summary)
+        finish(args.pr_url, summary, args.timeout)
     except Fail as exc:
         print(f"error: {exc}", file=sys.stderr)
         code = exc.code

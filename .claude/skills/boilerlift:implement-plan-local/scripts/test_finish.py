@@ -20,7 +20,7 @@ MAIN = SCRIPTS / "finish.py"
 PR = "https://github.com/example/demo/pull/7"
 
 FAKE_GH = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 args = sys.argv[1:]
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(os.getcwd() + "\t" + " ".join(args) + "\n")
@@ -28,6 +28,23 @@ state_path = os.environ["GH_STATE"]
 state = json.load(open(state_path))
 if args[:2] == ["pr", "view"]:
     print(json.dumps(state))
+    sys.exit(0)
+if args[:2] == ["pr", "checks"]:
+    mode = os.environ.get("GH_CHECKS", "pass")
+    if "--json" in args:
+        bucket = "fail" if mode == "fail" else "pass"
+        print(json.dumps([{"name": "verify", "bucket": bucket}, {"name": "lint", "bucket": "pass"}]))
+        sys.exit(0)
+    if mode == "slow":
+        time.sleep(30)
+    if mode == "none":
+        print("no required checks reported on the 'feature' branch", file=sys.stderr)
+        sys.exit(1)
+    if mode == "fail":
+        print("verify\tfail\t1m\thttps://example.com/run/1")
+        print("lint\tpass\t1m\thttps://example.com/run/2")
+        sys.exit(1)
+    print("verify\tpass\t1m\thttps://example.com/run/1")
     sys.exit(0)
 if args[:2] == ["pr", "merge"]:
     if os.environ.get("GH_MERGE_FAIL"):
@@ -97,6 +114,7 @@ def flow_checks(tmp: Path):
     os.environ.update(HOME=str(home), GIT_CONFIG_GLOBAL=str(home / ".gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                       GH_LOG=str(gh_log), GH_STATE=str(gh_state), GH_REMOTE=str(remote))
     os.environ.pop("GH_MERGE_FAIL", None)
+    os.environ.pop("GH_CHECKS", None)
     bin_dir = tmp / "bin"
     bin_dir.mkdir()
     (bin_dir / "gh").write_text(FAKE_GH)
@@ -133,9 +151,9 @@ def flow_checks(tmp: Path):
         gh_state.write_text(json.dumps({"state": state, "headRefName": branch, "baseRefName": "master", "url": PR,
                                         "headRefOid": git("-C", wt, "rev-parse", "HEAD")}))
 
-    def finish(cwd: Path):
+    def finish(cwd: Path, *extra):
         gh_log.write_text("")
-        out = run([sys.executable, MAIN, PR], cwd=str(cwd))
+        out = run([sys.executable, MAIN, *extra, PR], cwd=str(cwd))
         try:
             data = json.loads(out.stdout)
         except ValueError:
@@ -190,8 +208,37 @@ def flow_checks(tmp: Path):
     out, data = finish(wt)
     del os.environ["GH_MERGE_FAIL"]
     check(out.returncode == 4 and "not mergeable" in out.stderr, f"merge fail: {out.returncode} {out.stderr}")
-    check([s["step"] for s in data["steps"]] == ["merge"] and not data["steps"][0]["ok"], "merge fail steps")
+    check([(s["step"], s["ok"]) for s in data["steps"]] == [("checks", True), ("merge", False)],
+          f"merge fail steps {data['steps']}")
     check(wt.exists() and has_ref(remote, f"refs/heads/{branch}", bare=True), "merge fail cleaned up")
+
+    def kept(label: str):
+        check(not any(c[1].startswith("pr merge") or c[1].startswith("api") for c in gh_calls()),
+              f"{label}: merged or deleted")
+        check(wt.exists() and has_ref(remote, f"refs/heads/{branch}", bare=True)
+              and has_ref(demo, f"refs/heads/{branch}"), f"{label}: cleaned up")
+
+    # A failed required check: exit 10, names the check, merges and deletes nothing.
+    os.environ["GH_CHECKS"] = "fail"
+    out, data = finish(wt)
+    check(out.returncode == 10 and "verify" in out.stderr, f"check fail: {out.returncode} {out.stderr}")
+    check([(s["step"], s["ok"]) for s in data["steps"]] == [("checks", False)], f"check fail steps {data['steps']}")
+    check(data["steps"][0]["detail"] == "required check failed: verify", f"check fail detail {data['steps']}")
+    check(any(c[1] == f"pr checks {PR} --required --watch" for c in gh_calls()), f"checks call {gh_calls()}")
+    check(all(os.path.realpath(c[0]) == os.path.realpath(demo) for c in gh_calls() if c[1].startswith("pr checks")),
+          "checks did not run in the main checkout")
+    kept("check fail")
+
+    # Checks still running at the timeout: exit 11, merges and deletes nothing.
+    os.environ["GH_CHECKS"] = "slow"
+    out, data = finish(wt, "--timeout", "1")
+    check(out.returncode == 11 and "still running" in out.stderr, f"timeout: {out.returncode} {out.stderr}")
+    check([(s["step"], s["ok"]) for s in data["steps"]] == [("checks", False)], f"timeout steps {data['steps']}")
+    kept("timeout")
+    del os.environ["GH_CHECKS"]
+
+    bad_timeout = run([sys.executable, MAIN, "--timeout", "0", PR], cwd=str(wt))
+    check(bad_timeout.returncode == 2 and bad_timeout.stderr.startswith("error:"), f"timeout 0: {bad_timeout.stderr}")
 
     # Happy path: the squash commit lands on origin/master; the main checkout's master follows it.
     other = tmp / "other"
@@ -206,7 +253,7 @@ def flow_checks(tmp: Path):
     check(data["ok"] is True and data["branch"] == branch, "summary")
     check(data["worktree"] == str(wt.resolve()) and data["main"] == str(demo.resolve()), "summary paths")
     steps = [(s["step"], s["ok"]) for s in data["steps"]]
-    check(steps == [("merge", True), ("delete_remote", True), ("remove_worktree", True),
+    check(steps == [("checks", True), ("merge", True), ("delete_remote", True), ("remove_worktree", True),
                     ("delete_branch", True), ("fetch", True), ("update_base", True)], f"steps {steps}")
     check(data["base"] == "master", f"base {data['base']}")
     check(git("-C", demo, "rev-parse", "master") == git("-C", other, "rev-parse", "HEAD"),
@@ -234,15 +281,17 @@ def flow_checks(tmp: Path):
     out, data = finish(wt2)
     check(out.returncode == 0, f"retry exited {out.returncode}: {out.stderr}")
     details = {s["step"]: s["detail"] for s in data["steps"]}
-    check(details["merge"] == "already merged" and details["delete_remote"] == "already deleted",
+    check(details["checks"] == "already merged" and details["merge"] == "already merged"
+          and details["delete_remote"] == "already deleted",
           f"retry details {details}")
-    check(not any(c[1].startswith("pr merge") for c in gh_calls()), "retry merged again")
+    check(not any(c[1].startswith(("pr merge", "pr checks")) for c in gh_calls()), "retry merged or waited again")
     check(not wt2.exists() and not has_ref(demo, f"refs/heads/{branch2}"), "retry did not clean up")
 
     # Diverged local master: everything else done, exit 9.
     branch3 = "feature/14-diverged"
     wt3 = make_worktree(branch3, "demo-14-diverged")
     set_state("OPEN", branch3, wt3)
+    os.environ["GH_CHECKS"] = "none"  # no required checks: the merge goes ahead
     (other / "later.txt").write_text("later\n")
     git("-C", other, "add", "later.txt")
     git("-C", other, "commit", "-q", "-m", "feat: later")
@@ -253,13 +302,16 @@ def flow_checks(tmp: Path):
     out, data = finish(wt3)
     check(out.returncode == 9 and "update_base" in out.stderr, f"diverged: {out.returncode} {out.stderr}")
     check(data["steps"][-1]["step"] == "update_base" and not wt3.exists(), f"diverged steps {data['steps']}")
+    check(data["steps"][0] == {"step": "checks", "ok": True, "detail": "no required checks"},
+          f"no checks step {data['steps'][0]}")
+    del os.environ["GH_CHECKS"]
 
     usage = run([sys.executable, MAIN])
     check(usage.returncode == 2 and usage.stderr.startswith("error:"), f"usage: {usage.stderr}")
     bad = run([sys.executable, MAIN, "https://example.com/nope"])
     check(bad.returncode == 2 and "not a pull request URL" in bad.stderr, f"bad url: {bad.stderr}")
     helped = run([sys.executable, MAIN, "--help"])
-    check(helped.returncode == 0 and "exit 9" in helped.stdout, "--help lacks the exit codes")
+    check(helped.returncode == 0 and "exit 11" in helped.stdout and "--timeout" in helped.stdout, "--help lacks the exit codes")
 
 
 def main() -> int:
