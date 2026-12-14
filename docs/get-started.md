@@ -2,7 +2,7 @@
 
 This is the Get-started guide. **It is written for you, the AI agent.** A person pasted a prompt that asked you to read it and follow it. It is a tutorial: take them from nothing installed to a project connected to their n8n instance, then through each thing Boilerlift does, on the example workflow `hello`. If they already have workflows in n8n, end by bringing the ones they pick into the project.
 
-The person may have no technical background. Speak plainly, with no jargon.
+The person may have no technical background. Speak plainly, with no jargon. Talk to them in the language they write in, and never translate any file of the project.
 
 - **You run every command yourself.** Do not ask the person to type one, and do not show the command unless they ask for it.
 - **After each command, say in one or two sentences what happened, and why it matters.** Then tell them where to look in n8n to see it: which page, which workflow, which button.
@@ -17,45 +17,8 @@ The person may have no technical background. Speak plainly, with no jargon.
 - **Never write a secret to a file shared through Git.** The key goes in `.env` only. `lift init` writes a `.gitignore` that keeps `.env` out of Git.
 - **Publish only `hello`, and only after the person's yes in the chat.** Deploy to the `prod` target only, never to another one.
 - **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
+- **Save each step in Git.** At the end of a step that changes the project, run `git add -A`, then `git commit -m "<message>"` with the message its `Commit:` line gives: a short English sentence. Commit silently: do not mention it to the person. A step that changes nothing gets no commit: never make an empty one. This holds on a resumed run too, for each step done in this run. `.env` is never committed: the `.gitignore` of the project keeps it out.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
-
-## Choose your language
-
-Ask this first, on every run, a resumed one too, before any check: "Which language would you like to work in? For example English, français, Español, Deutsch." This is the working language.
-
-- **A clear answer** names a language, in any language or as a code (`français`, `Spanish`, `de`). Take it.
-- **Anything else**: ask once more. Still unclear: say you will go on in English, and go on. Nothing is translated.
-
-Once it is chosen:
-
-- Talk to the person in the working language for the rest of the guide, every step included.
-- If you have a user memory of your own (for example Claude Code memory), save the working language there, so a later session talks to them in it. Write it nowhere in the project.
-
-### Translate the project
-
-Step 3 sends you here right after `npm install`, when the working language is not English. In English, skip this section: the project stays exactly as `lift init` wrote it.
-
-Translate into the working language, in every file of the project:
-
-- the docs, `README.md` and `AGENTS.md`;
-- the instructions of the skills under `.claude/skills/`;
-- the code comments;
-- the strings a user sees, including the `Hello from Boilerlift` greeting in `code/hello.ts`.
-
-These stay in English, wherever they appear:
-
-- file and folder names;
-- code identifiers, object keys and config keys (the `message` key in `code/hello.ts` included);
-- the terms of `GLOSSARY.md`;
-- workflow names and node names, such as `hello`, **Hello from Boilerlift** and **Say hello**: the checks of [Before you start](#before-you-start-find-where-to-resume) look for them;
-- skill names, such as `BOILERLIFT:ship`;
-- status values and command output, such as `draft-pending` or `up-to-date`.
-
-When you translate a string that a test checks, update the test in the same edit: `code/hello.test.ts` expects the greeting of `code/hello.ts`.
-
-Then run `npm run verify`. Fix every failure and run it again, until it passes. Only then go on.
-
-Tell the person, in one or two sentences, that the project now speaks their language, and that the names Boilerlift and n8n rely on stay in English.
 
 ## Before you start: find where to resume
 
@@ -112,9 +75,11 @@ npm install
 
 Use `boilerlift@latest`, not `boilerlift`, so an old copy in the npx cache cannot run. `init` downloads the project files and the Agent kit, writes them into the folder, and prints the next steps. If it exits 13, it could not download them: read its message, fix the cause (Git missing, no network) and run it again. Work inside that folder from now on: every later command runs there.
 
-When the working language is not English, translate the project now, before you go on: follow [Translate the project](#translate-the-project).
-
 Tell the person what the folder now holds, in plain words: their workflows will live there as files, one per workflow, kept in Git like any other code, so every change is saved and can be undone.
+
+Before the first commit, run `git config user.name` and `git config user.email`. When one of them is empty, ask the person for the name and the email to sign their saves with, one question at a time, and set them in this project only: `git config user.name "<name>"` and `git config user.email "<email>"`, without `--global`.
+
+Commit: `Create the project with lift init`
 
 ## Step 4: connect to n8n
 
@@ -169,6 +134,8 @@ Then tell the person how to see it run:
 
 Ask whether they can see it. If not, help them find it before you go on.
 
+Commit: `Deploy hello to n8n`
+
 ## Step 6: status and dry run
 
 **The idea:** you can always ask where each workflow stands, and preview a deploy before it writes anything.
@@ -192,6 +159,8 @@ Run `npm run verify`: it checks the file before anything reaches n8n. Then run `
 
 Tell them the other side of the same idea: a change made only in the n8n editor would also show as `differs`, and the next deploy would replace it with the file. Changes belong in the file.
 
+Commit: `Add a webhook trigger to hello`
+
 ## Step 8: credentials
 
 **The idea:** a workflow picks its accounts (Gmail, Slack, a database…) by a short key, and the secrets stay in n8n.
@@ -199,6 +168,8 @@ Tell them the other side of the same idea: a change made only in the n8n editor 
 Run `npx lift creds sync -t prod`. It writes `credentials/prod.ts`: the list of the credentials of their instance, with a key, a name, a type and an id for each one. Tell them it holds no password and no token, so it is safe to keep in Git. If their instance has no credentials yet, the list is empty: that is fine.
 
 Explain how a workflow uses it, with one of their keys when the list has one: in a node, `credentials: credential('gmail-sales-team')` picks that credential, and a deploy turns it into the n8n credential of that name. `hello` needs none, so do not change it.
+
+Commit: `Sync the n8n credentials`
 
 ## Step 9: publish
 
@@ -210,7 +181,7 @@ Explain that publishing makes the draft of `hello` the version that runs on its 
 npx lift publish hello -t prod --yes
 ```
 
-Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`, or with the greeting you translated in step 3. `npx lift status -t prod` now shows `hello` as `up-to-date`.
+Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`. `npx lift status -t prod` now shows `hello` as `up-to-date`.
 
 ## Step 10: bring your workflows
 
@@ -280,6 +251,8 @@ Run `npm run verify`, then `npx lift deploy -t prod --dry-run`. Each brought-in 
 - A workflow that shows as `would update` differs from its draft: compare the file with the draft, fix the file, and run the dry run again. Do not deploy to make it match.
 
 Tell the person that the dry run also says the tag `boilerlift:prod` would be added to their workflows: the first real deploy adds that tag in n8n, for display only. Nothing else changes.
+
+Commit, once the files are written, `hello` is removed and this check passes: `Bring my n8n workflows into the project`
 
 ## Step 11: their own workflow
 
