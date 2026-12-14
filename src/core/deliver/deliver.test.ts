@@ -1,17 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import { fakeCredentialEntry, fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
-import { fakeLocalWorkflow, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
+import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { deliverTargets, loadDeliverySources } from '#src/core/deliver/deliver';
 import { DeliverySources } from '#src/core/deliver/deliver.model';
 import { FAKE_INSTANCE, fakeLockStore, fakeLockText } from '#src/core/lock/lock-file.fake';
-import { fakeConnectedTarget, fakeCredential, fakeN8n } from '#src/core/n8n/n8n.fake';
+import { fakeConnectedTarget, fakeCredential, fakeN8n, fakeN8nWorkflow } from '#src/core/n8n/n8n.fake';
 
 const DEV_URL = 'https://dev.example.com';
 const PROD_URL = 'https://prod.example.com';
 const INVOICE = fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts' }));
+const EXPORTED_NODE = fakeNode({ disabled: true, onError: 'continueRegularOutput', continueOnFail: true, notes: 'Retry by hand', futureSetting: { level: 2 } });
+const EXPORTED_WORKFLOW = fakeLocalWorkflow('invoice-sync', { nodes: [EXPORTED_NODE] });
+const EXPORTED = fakeWorkflowFile(EXPORTED_WORKFLOW);
 
 function sources(files: Record<string, WorkflowFile[]>, credentials: DeliverySources['credentials'] = []): DeliverySources {
   return { files: new Map(Object.entries(files)), credentials };
@@ -184,5 +187,34 @@ describe('deliverTargets', () => {
     await deliverTargets({ sources: sources(files, credentials), targets, mode: 'deploy' }, { lock: fakeLockStore().store });
 
     expect([dev.workflows.length, prod.workflows.length]).toEqual([0, 1]);
+  });
+
+  test('Should send every node exactly as the file has it when it creates the workflow', async () => {
+    const n8n = fakeN8n();
+
+    await deliverTargets({ sources: sources({ './workflows': [EXPORTED] }), targets: [fakeConnectedTarget('dev', n8n.client)], mode: 'deploy' }, { lock: fakeLockStore().store });
+
+    expect(n8n.workflows.map(({ nodes }) => nodes)).toEqual([[EXPORTED_NODE]]);
+  });
+
+  test('Should send every node exactly as the file has it when it updates the workflow', async () => {
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(fakeLocalWorkflow('invoice-sync'), { id: 'abc' })] });
+
+    await deliverTargets(
+      { sources: sources({ './workflows': [EXPORTED] }), targets: [fakeConnectedTarget('dev', n8n.client)], mode: 'deploy' },
+      { lock: fakeLockStore({ text: fakeLockText({ 'invoice-sync': 'abc' }) }).store },
+    );
+
+    expect(n8n.workflows.map(({ nodes }) => nodes)).toEqual([[EXPORTED_NODE]]);
+  });
+
+  test('Should leave out a top-level meta key of the export when it sends the workflow', async () => {
+    const n8n = fakeN8n();
+    const { path, name, nodes, connections, settings } = EXPORTED_WORKFLOW;
+    const file = { path, content: { name, nodes, connections, settings, meta: { instanceId: 'source-instance' } } };
+
+    await deliverTargets({ sources: sources({ './workflows': [file] }), targets: [fakeConnectedTarget('dev', n8n.client)], mode: 'deploy' }, { lock: fakeLockStore().store });
+
+    expect(n8n.workflows.map((workflow) => 'meta' in workflow)).toEqual([false]);
   });
 });
