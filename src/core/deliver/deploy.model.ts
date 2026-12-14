@@ -102,7 +102,7 @@ export type CredentialError =
   | (WorkflowError & { kind: 'credentials-missing'; missing: UnresolvedCredential[] });
 
 /** The command that resolves the markers: its hints say which one to run again. */
-export type ResolvingCommand = 'deploy' | 'status' | 'publish';
+export type ResolvingCommand = 'deploy' | 'status' | 'publish' | 'diff';
 
 /** What `resolveCredentials` reads the markers of one target through. */
 export interface CredentialResolution {
