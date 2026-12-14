@@ -11,7 +11,8 @@ import { ApiAnswer, ApiFailure, ConnectedTarget, N8nClient, N8nListedWorkflow, N
  * order:
  * - `missing`: the lock file records no id for it, or the recorded id answers 404.
  * - `archived`: it was deleted (archived) in the n8n editor; the next deploy restores it (ADR 0003).
- * - `differs`: its local content and the n8n draft differ (`isSameContent`); the next deploy overwrites the draft.
+ * - `differs`: its local content or pin data and the n8n draft differ (`isSameContent`, `isSamePinData`, the rule of
+ *   deploy); the next deploy overwrites the draft.
  * - `draft-pending`: the n8n draft holds the local content, but it is not the published version, or nothing is.
  * - `up-to-date`: the published version holds the local content.
  *

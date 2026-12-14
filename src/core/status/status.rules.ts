@@ -1,7 +1,7 @@
 import { LocalWorkflow } from '#src/core/compile/workflow.model';
 import { Result, err, ok } from '#src/core/common/result';
 import { ResolutionError } from '#src/core/deliver/deploy.model';
-import { isSameContent } from '#src/core/deliver/normalize';
+import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
 import { MIN_N8N_VERSION, classifyHttpError } from '#src/core/n8n/n8n-api';
 import { ApiFailure, N8nWorkflow, WorkflowId } from '#src/core/n8n/n8n.model';
 import {
@@ -75,7 +75,7 @@ function stateOf(local: LocalWorkflow, instance: N8nWorkflow): 'archived' | 'dif
   if (instance.isArchived) {
     return 'archived';
   }
-  if (!isSameContent(local, instance)) {
+  if (!isSameContent(local, instance) || !isSamePinData(local, instance)) {
     return 'differs';
   }
   const { versionId, activeVersionId } = instance;
@@ -94,8 +94,8 @@ export function credentialStop(error: ResolutionError): StatusReport {
   return stopped(error.kind === 'list-failed' ? describeFailure(error.failure) : error);
 }
 
-/** What a failed read means for status: a rejected key, an unreachable instance, or another failed read. */
-function describeFailure(failure: ApiFailure): StatusReadError {
+/** What a failed read means for status (and diff): a rejected key, an unreachable instance, or another failed read. */
+export function describeFailure(failure: ApiFailure): StatusReadError {
   switch (failure.kind) {
   case 'unreachable':
     return { kind: 'unreachable', call: failure.call, detail: `unreachable: ${failure.reason}` };

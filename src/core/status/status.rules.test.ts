@@ -51,6 +51,14 @@ describe('decideStatus', () => {
     expect(report.workflows).toEqual([expect.objectContaining({ stableName: 'crm-import', state: 'differs', id: 'crm1' })]);
   });
 
+  test('Should report a workflow differing when the file pins other data than the n8n draft, as deploy counts it', () => {
+    const pinned = fakeLocalWorkflow('crm-import', { pinData: { Start: [{ json: { a: 2 } }] } });
+
+    const report = decideStatus(NONE, { managed: [read(pinned, 'crm1', fakeN8nWorkflow(pinned, { id: 'crm1', pinData: { Start: [{ json: { a: 1 } }] } }))] });
+
+    expect(report.workflows).toEqual([expect.objectContaining({ state: 'differs' })]);
+  });
+
   test('Should report a draft pending when the draft holds the local content but another version is published', () => {
     const report = decideStatus(NONE, { managed: [read(CRM, 'crm1', fakeN8nWorkflow(CRM, { id: 'crm1', versionId: 'v2', activeVersionId: 'v1' }))] });
 

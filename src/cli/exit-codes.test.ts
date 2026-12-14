@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, outcomeExitCode, readErrorExitCode, runEndExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
+import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, diffExitCode, outcomeExitCode, readErrorExitCode, runEndExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
 import { ApiCallOutcome } from '#src/core/api/api-call.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { Check, CheckFailure } from '#src/core/connection/connection.model';
 import { DeployError, DeployErrorKind } from '#src/core/deliver/deploy.model';
+import { WorkflowDiff } from '#src/core/diff/diff.model';
+import { fakeStableName } from '#src/core/compile/workflow.fake';
+import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
 
 function deployError(kind: Exclude<DeployErrorKind, 'credentials-missing'>): DeployError {
   return { kind, call: 'GET /api/v1/workflows', detail: 'boom', hint: 'fix it' };
@@ -80,6 +83,23 @@ describe('readErrorExitCode', () => {
     ['read-failed', 3],
   ])('Should exit %s with %s when a read stops the command', (kind, exitCode) => {
     expect(readErrorExitCode(kind)).toBe(exitCode);
+  });
+});
+
+describe('diffExitCode', () => {
+  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.json', name: 'CRM' };
+  const id = fakeWorkflowId('w1');
+
+  test.each<[string, WorkflowDiff, number]>([
+    ['identical', { ...local, state: 'identical', id, published: true }, 0],
+    ['differs', { ...local, state: 'differs', id, archived: false, published: false, changes: [] }, 15],
+    ['missing', { ...local, state: 'missing' }, 15],
+  ])('Should exit with the code of a %s workflow when diff read every workflow', (_state, diff, exitCode) => {
+    expect(diffExitCode({ workflows: [diff] })).toBe(exitCode);
+  });
+
+  test('Should exit with the code of status when a read stopped the diff', () => {
+    expect(diffExitCode({ workflows: [], error: { kind: 'unreachable', call: 'GET /api/v1/workflows/w1', detail: 'unreachable: boom' } })).toBe(3);
   });
 });
 
