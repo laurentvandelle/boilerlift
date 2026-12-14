@@ -60,7 +60,7 @@ The API key of each n8n instance stays in a local file, never in chat. `lift cre
 
 ### How do I debug a failed n8n execution?
 
-Start your project from the Boilerlift template and run its `/BOILERLIFT:debug` skill in your AI agent. It finds the failed execution on prod, diagnoses the cause, and deploys a fixed draft that goes live only on a separate yes from you. [Boilerlift template](https://github.com/laurentvandelle/boilerlift-template)
+Start your project from the Boilerlift template and run its `boilerlift-debug` skill in your AI agent. It finds the failed execution on prod, diagnoses the cause, and deploys a fixed draft that goes live only on a separate yes from you. [Boilerlift template](https://github.com/laurentvandelle/boilerlift-template)
 
 ### How do I back up my n8n workflows?
 

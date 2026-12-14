@@ -258,9 +258,12 @@ Commit, once the files are written, `hello` is removed and this check passes: `B
 
 Congratulate them: Boilerlift is set up. Then explain how to create their own workflow, from this project folder:
 
-- **In Claude Code**: type `/BOILERLIFT:ship <what the workflow should do>`, for example `/BOILERLIFT:ship every Monday, send me a summary of new rows in my Google Sheet`.
-- **With another AI agent**: ask it to follow `.claude/skills/BOILERLIFT:ship/SKILL.md` for that workflow.
+- **In Claude Code**: type `/boilerlift-ship <what the workflow should do>`, for example `/boilerlift-ship every Monday, send me a summary of new rows in my Google Sheet`.
+- **In Codex, GitHub Copilot, Gemini CLI or opencode**: ask the agent to use the `boilerlift-ship` skill for that workflow.
+- **With any other AI agent**: ask it to follow `.agents/skills/boilerlift-ship/SKILL.md` for that workflow.
 
 It asks them about the workflow, builds it, checks it, deploys it as a draft on `prod` and gives them the tests to run in n8n.
+
+When a workflow fails on prod, they type `/boilerlift-debug` in Claude Code, or ask their agent to use the `boilerlift-debug` skill.
 
 Do not start a workflow in this session. Stop here.
