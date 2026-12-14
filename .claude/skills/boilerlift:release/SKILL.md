@@ -36,6 +36,15 @@ last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)
 
 Read every commit in the range (`git log <range> --format='%H%n%s%n%b%n---'`) and what changed (`git diff $last..HEAD` after a tag; with no tag, `git log --stat HEAD` and the files as they stand). No commit in the range: stop and say there is nothing to release.
 
+Then compare the minimum n8n version at the last tag and at `HEAD` (skip this with no tag yet):
+
+```bash
+git show "$last":src/core/n8n/n8n-api.ts | grep 'MIN_N8N_VERSION ='
+grep 'MIN_N8N_VERSION =' src/core/n8n/n8n-api.ts
+```
+
+Note whether it rose, and note each new feature in the range that needs a newer n8n than the minimum (it detects support on the instance at run time, as `deploy` does with `publishIfActive`). Steps 3, 6 and 6b use both. Why: `docs/adr/0023-boilerlift-versions-apart-from-n8n.md`.
+
 ## 3. Propose the version
 
 The current version is `version` in `package.json`, the single source of the release version (`lift --version` reads it).
@@ -46,6 +55,7 @@ The current version is `version` in `package.json`, the single source of the rel
   - a `feat` commit: minor bump;
   - anything else: patch bump.
 - **1.0 and above**: `feat` gives a minor bump, anything else a patch. Point out each breaking change and let the maintainer decide on a major bump.
+- **A raised minimum n8n version** (step 2) is a breaking change, whatever the commits say: minor bump below 1.0, major from 1.0 (propose it, the maintainer confirms).
 - **Non-conventional commits** are released too. File each one under the Keep a Changelog section it belongs to, but never let one raise the proposed bump above patch.
 - **Major** happens only when the maintainer chooses it. Never propose it yourself.
 - No pre-releases (`beta`, `rc`).
@@ -59,7 +69,7 @@ git switch -c release/vX.Y.Z
 npm version X.Y.Z --no-git-tag-version
 ```
 
-`npm version` updates `package.json` and `package-lock.json`. Leave them uncommitted until step 8a.
+`npm version` updates `package.json` and `package-lock.json`. Leave them, and the files of steps 6 and 6b, uncommitted until step 8a.
 
 ## 5. Check, and fix
 
@@ -68,7 +78,7 @@ npm run verify
 npm run build
 ```
 
-Either fails: fix the cause as in **Auto-fix**, commit the fix alone (`git add <its files>`, never the release files), and run both again. Still failing after 2 attempts: stop, show the error, and throw the release away as in step 8b. Nothing has left the machine.
+Either fails: fix the cause as in **Auto-fix**, commit the fix alone (`git add <its files>`, never the release files: CHANGELOG.md, package.json, package-lock.json, README.md and the docs of step 6b), and run both again. Still failing after 2 attempts: stop, show the error, and throw the release away as in step 8b. Nothing has left the machine.
 
 ## 6. Write the release notes
 
@@ -77,9 +87,20 @@ Write in English, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) fo
 - One bullet per change a user of the CLI or the package would notice, written for them, not a copy of the commit subject. Merge commits that make one change into one bullet. A fix of step 5 that a CLI user would notice gets its bullet too.
 - Leave out changes with no effect on users (CI, tests, refactors, internal docs) unless nothing else changed.
 - Breaking changes go first in their section and start with `**Breaking:**`.
+- A raised minimum n8n version gets a `**Breaking:**` bullet under `### Changed` that names the new minimum (for example `**Breaking:** Boilerlift now needs n8n 2.40.0 or later.`). Never a `### Breaking` section.
+- A new feature that needs a newer n8n than the minimum names that n8n version in its `### Added` bullet.
 - No link references at the bottom of the file: the workflow takes the release body from the lines between this heading and the next `## [` heading.
 
 Insert the new section in `CHANGELOG.md` after the introduction, above the previous release, so the newest version comes first.
+
+## 6b. Update the n8n requirements
+
+The `## Requirements` table of `README.md` has one row per range of releases with the same minimum n8n version: columns `boilerlift`, `Minimum n8n version`, `Needs a newer n8n`. Released versions only.
+
+- **The minimum rose**: add a row that starts at this release (`X.Y.Z – X.Y.x` below 1.0, `X.Y.Z – X.x` from 1.0), with the new minimum, and end the previous row at the release before. Also update the minimum written in `docs/faq.md` (both mentions), `docs/manual-install.md` and `docs/get-started.md`.
+- **A new feature needs a newer n8n**: name the feature and its n8n version in the `Needs a newer n8n` column of the row that holds this release (`none` until then). A row starts only at a release that changes a minimum.
+- **No change, minor release**: extend the last row's upper bound (`0.4.x` → `0.5.x`).
+- **No change, patch release**: change nothing.
 
 ## 7. Ask the Template branch, then the "yes"
 
@@ -91,7 +112,7 @@ Show the maintainer, then wait:
 2. the release notes;
 3. the Template branch;
 4. the fixes of step 5, or none;
-5. `git diff CHANGELOG.md package.json package-lock.json`.
+5. `git diff CHANGELOG.md package.json package-lock.json README.md`, plus `docs/faq.md docs/manual-install.md docs/get-started.md` when the minimum changed.
 
 Ask for an explicit "yes": it opens the release pull request, which merges by itself once its checks pass, and its merge publishes.
 
@@ -106,7 +127,7 @@ Template branch: <name>
 `release.yml` reads the Template branch from that line, and so does the fresh-project check of `verify.yml`; no line means `main`.
 
 ```bash
-git add CHANGELOG.md package.json package-lock.json
+git add CHANGELOG.md package.json package-lock.json README.md   # and the docs of step 6b when the minimum changed
 git commit -m "chore(release): vX.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --base main --head release/vX.Y.Z --title "chore(release): vX.Y.Z" --body-file <the description file>
@@ -120,7 +141,7 @@ Auto-merge runs with the maintainer's token, so its merge starts `release.yml`. 
 Throw the release away. Nothing has left the machine, and nothing must:
 
 ```bash
-git restore --staged --worktree CHANGELOG.md package.json package-lock.json
+git restore --staged --worktree CHANGELOG.md package.json package-lock.json README.md docs/faq.md docs/manual-install.md docs/get-started.md
 git switch main
 git branch -D release/vX.Y.Z
 ```
