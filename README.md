@@ -8,6 +8,34 @@
 
 [![npm version](https://img.shields.io/npm/v/boilerlift)](https://www.npmjs.com/package/boilerlift) [![CI](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/laurentvandelle/boilerlift/actions/workflows/verify.yml?query=branch%3Amain) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/laurentvandelle/boilerlift/blob/main/LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D22.18-brightgreen)](https://nodejs.org)
 
+## The problem
+
+Building a workflow is easy. Keeping it under control is not.
+
+- **You copy-paste JSON** for every new client or environment.
+- **You change production and hope**: nobody reviews the change first.
+- **You lose track of versions**: each copy drifts from the others.
+
+## The concept
+
+The same workflow, in a file. Your AI agent writes it, Git tracks it, and you keep the n8n editor to see it and test it.
+
+```ts
+// contact.workflow.ts
+const form = trigger({ type: 'n8n-nodes-base.formTrigger', version: 2.8, config: { name: 'Form received', … } });
+const sheet = node({ type: 'n8n-nodes-base.googleSheets', version: 4.7, config: { name: 'Add to the sheet', … } });
+const team = node({ type: 'n8n-nodes-base.slack', version: 2.7, config: { name: 'Tell the team', … } });
+
+export default workflow('contact', 'Contact').add(form).to(sheet).to(team);
+```
+
+## The method
+
+1. **Ask**: tell your AI agent what you want, in your own words.
+2. **Review**: read the diff in Git before anything is sent to n8n.
+3. **Test**: `lift deploy` sends a draft to n8n, where you open it and test it.
+4. **Publish**: `lift publish` makes it live, when you decide.
+
 ## Why Boilerlift
 
 - 🛡️ Nothing breaks: every change is checked before it leaves your machine, lands as a draft, and goes live only when you publish.
