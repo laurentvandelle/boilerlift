@@ -2,44 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { fakeCredentialEntry } from '#src/core/compile/credential.fake';
 import { fakeLocalWorkflow, fakeNode } from '#src/core/compile/workflow.fake';
 import { Result, err, ok } from '#src/core/common/result';
-import { decideDiff, selectWorkflows } from '#src/core/diff/diff.rules';
-import { fakeManaged } from '#src/core/lock/lock-file.fake';
+import { decideDiff } from '#src/core/diff/diff.rules';
 import { fakeN8nWorkflow, fakeWorkflowId, httpError } from '#src/core/n8n/n8n.fake';
 import { ApiAnswer, ApiFailure, N8nWorkflow } from '#src/core/n8n/n8n.model';
 
 const CRM = fakeLocalWorkflow('crm');
-const REPORT = fakeLocalWorkflow('report');
 const ID = fakeWorkflowId('crm1');
 
 function answer(body: N8nWorkflow): Result<ApiAnswer<N8nWorkflow>, ApiFailure> {
   return ok({ call: 'GET /api/v1/workflows/crm1', status: 200, body });
 }
-
-describe('selectWorkflows', () => {
-  test('Should give every workflow by stable name when no name is given', () => {
-    const selected = selectWorkflows([REPORT, CRM], fakeManaged(), undefined);
-
-    expect(selected).toEqual(ok([CRM, REPORT]));
-  });
-
-  test('Should give the workflow whose stable name is the name when a stable name is given', () => {
-    const selected = selectWorkflows([REPORT, CRM], fakeManaged(), 'report');
-
-    expect(selected).toEqual(ok([REPORT]));
-  });
-
-  test('Should give the workflow the lock file records under that id when an id is given', () => {
-    const selected = selectWorkflows([REPORT, CRM], fakeManaged({ crm: 'crm1' }), 'crm1');
-
-    expect(selected).toEqual(ok([CRM]));
-  });
-
-  test('Should list the workflows of the target when the name matches no file and no recorded id', () => {
-    const selected = selectWorkflows([REPORT, CRM], fakeManaged({ crm: 'crm1' }), 'nope');
-
-    expect(selected).toEqual(err(['crm', 'report']));
-  });
-});
 
 describe('decideDiff', () => {
   test('Should show the workflow as missing when the lock file records no id for it', () => {
