@@ -1,6 +1,6 @@
 # Write a workflow
 
-A workflow file is an n8n export, typed. Export a workflow from n8n (editor → ⋯ → Download), then paste the JSON into `defineWorkflow` in a `.workflow.ts` file under the workflows folder of your target (see [Configure your targets](configuration.md)). A plain `.json` export in that folder works too.
+A workflow file is an n8n export, typed. Export a workflow from n8n (editor → ⋯ → Download), then paste the JSON into `defineWorkflow` in a `.workflow.ts` file under the workflows folder of your target (see [Configure your targets](configuration.md)). Only `.workflow.ts` files are workflow files: any other file in that folder, a `.json` export included, is ignored.
 
 ```ts
 // workflows/invoice-sync.workflow.ts
@@ -33,7 +33,7 @@ npm install --save-dev boilerlift
 
 Other keys of the export are accepted as they are (see [Your file is the n8n export](#your-file-is-the-n8n-export)). `Workflow`, `WorkflowNode` and `WorkflowConnection` are exported for your own code. The types live in [`src/core/compile/`](../src/core/compile/), and [`src/core/compile/define-workflow.test-d.ts`](../src/core/compile/define-workflow.test-d.ts) shows what each rule accepts and rejects.
 
-`lift deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules before anything is sent: see [`lift deploy`](commands/deploy.md).
+`lift deploy` checks every workflow file with the same rules before anything is sent: see [`lift deploy`](commands/deploy.md).
 
 ## Your file is the n8n export
 
@@ -54,6 +54,6 @@ Other top-level keys of the export (for example `meta`, `id`, `versionId`) stay 
 
 ## Stable name
 
-The file name without `.workflow.ts` / `.json` is the workflow's **stable name**: 1 to 64 lowercase letters, digits or dashes, unique across all folders. It is how Boilerlift links the file to the workflow on the instance (see [the lock file](commands/deploy.md#the-lock-file)). Renaming the file makes a new workflow.
+The file name without `.workflow.ts` is the workflow's **stable name**: 1 to 64 lowercase letters, digits or dashes, unique across all folders. It is how Boilerlift links the file to the workflow on the instance (see [the lock file](commands/deploy.md#the-lock-file)). Renaming the file makes a new workflow.
 
 Workflows are plain TypeScript: lint, typecheck and test them in CI like any other file of your project.
