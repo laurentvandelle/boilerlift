@@ -1,11 +1,13 @@
 import { Result, err, ok } from '#src/core/common/result';
 import { API_PATH, DRAFT_PARAM } from '#src/core/n8n/n8n-api';
-import { ApiAnswer, ApiFailure, N8nClient, N8nCredential, N8nListedWorkflow, N8nTag, ProbeAnswer, ProbeFailure, WorkflowId } from '#src/core/n8n/n8n.model';
+import { ApiAnswer, ApiFailure, N8nClient, N8nCredential, N8nExecutionSummary, N8nListedWorkflow, N8nTag, ProbeAnswer, ProbeFailure, WorkflowId } from '#src/core/n8n/n8n.model';
 import { createHttp, jsonBody, textBody } from '#src/services/http/http';
 import { HttpAnswer, HttpFailure } from '#src/services/http/http.model';
 import { N8nClientOptions } from '#src/services/n8n/n8n-client.model';
 import {
   credentialPageParser,
+  executionPageParser,
+  executionParser,
   tagListParser,
   tagPageParser,
   tagParser,
@@ -22,6 +24,12 @@ const TAG_PAGE_LIMIT = 250;
 
 /** The largest page `GET /credentials` returns. */
 const CREDENTIAL_PAGE_LIMIT = 250;
+
+/** How many executions `listExecutions` reads: the first page only. */
+const EXECUTION_PAGE_LIMIT = 20;
+
+/** Where n8n serves the production webhooks, under the root url (its default `N8N_ENDPOINT_WEBHOOK`). */
+const WEBHOOK_PATH = '/webhook';
 
 /**
  * A minimal client for the n8n instance and its public API, over the HTTP transport of `services/http/`. Every JSON
@@ -123,6 +131,8 @@ export function createN8nClient({ config, fetch, timeoutMs }: N8nClientOptions):
       http.putRequest(`${workflowUrl(id)}?${DRAFT_PARAM}=false`, { headers: auth, body, response: jsonBody(workflowSummaryParser) }),
     publishWorkflow: (id) =>
       http.postRequest(`${workflowUrl(id)}/activate`, { headers: auth, response: jsonBody(workflowSummaryParser) }),
+    unpublishWorkflow: (id) =>
+      http.postRequest(`${workflowUrl(id)}/deactivate`, { headers: auth, response: jsonBody(workflowSummaryParser) }),
     archiveWorkflow: (id) =>
       http.postRequest(`${workflowUrl(id)}/archive`, { headers: auth, response: jsonBody(workflowSummaryParser) }),
     unarchiveWorkflow: (id) =>
@@ -137,5 +147,14 @@ export function createN8nClient({ config, fetch, timeoutMs }: N8nClientOptions):
         body: tags.map((tagId) => ({ id: tagId })),
         response: jsonBody(tagListParser),
       }),
+    callWebhook: (path) =>
+      http.postRequest(`${root}${WEBHOOK_PATH}/${path.split('/').map(encodeURIComponent).join('/')}`, { body: {}, response: textBody }),
+    listExecutions: async (workflowId): Promise<Result<ApiAnswer<N8nExecutionSummary[]>, ApiFailure>> => {
+      const query = new URLSearchParams({ workflowId, includeData: 'false', limit: String(EXECUTION_PAGE_LIMIT) });
+      const page = await http.getRequest(`${api}/executions?${query.toString()}`, { headers: auth, response: jsonBody(executionPageParser) });
+      return page.ok ? ok({ call: page.value.call, status: page.value.status, body: page.value.body.data }) : page;
+    },
+    getExecution: (id) =>
+      http.getRequest(`${api}/executions/${encodeURIComponent(id)}?includeData=true`, { headers: auth, response: jsonBody(executionParser) }),
   };
 }

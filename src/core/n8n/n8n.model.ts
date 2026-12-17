@@ -47,6 +47,8 @@ export interface N8nWorkflowSummary {
   tags: N8nTag[];
   /** A workflow deleted in the editor is only archived: `GET /workflows/{id}` still returns it. */
   isArchived: boolean;
+  /** When the workflow was created, as n8n writes it (ISO 8601). Left out when the instance omits it. */
+  createdAt?: string;
 }
 
 /**
@@ -92,6 +94,35 @@ export interface N8nCredential {
   type: string;
 }
 
+/**
+ * Where an execution stands, as n8n names it: `success`, `error`, `crashed` and `canceled` are ended; `new`, `running`
+ * and `waiting` (a Wait node) are not. Another value is kept as sent.
+ */
+export type N8nExecutionStatus = string;
+
+/** An execution as `GET /api/v1/executions` lists it, without its data. */
+export interface N8nExecutionSummary {
+  /** n8n sends a number: the client keeps it as text. */
+  id: string;
+  workflowId: string;
+  status: N8nExecutionStatus;
+}
+
+/** One run of one node in an execution: the `json` of every item it output, every output in order, or its error. */
+export interface N8nNodeRun {
+  items: unknown[];
+  error?: string;
+}
+
+/**
+ * An execution as `GET /api/v1/executions/{id}?includeData=true` returns it: the runs of each node that ran, by node
+ * name, and the error that ended it, when one did.
+ */
+export interface N8nExecution extends N8nExecutionSummary {
+  runs: Record<string, N8nNodeRun[]>;
+  error?: { message: string; node?: string };
+}
+
 export interface N8nClient {
   /** `GET /healthz`: is the instance up and reachable? */
   checkHealth(): Promise<Result<ProbeAnswer, ProbeFailure>>;
@@ -115,6 +146,8 @@ export interface N8nClient {
    * (`activeVersionId` = `versionId`), and the workflow runs it on its triggers.
    */
   publishWorkflow(id: WorkflowId): Promise<Result<ApiAnswer<N8nWorkflowSummary>, ApiFailure>>;
+  /** `POST /api/v1/workflows/{id}/deactivate`: no version is published any more, and the triggers stop. */
+  unpublishWorkflow(id: WorkflowId): Promise<Result<ApiAnswer<N8nWorkflowSummary>, ApiFailure>>;
   /**
    * `POST /api/v1/workflows/{id}/archive`: archives the workflow, as a delete in the n8n editor does. It stays on the
    * instance with its id, and can be unarchived. Needs the `workflow:delete` scope.
@@ -142,6 +175,18 @@ export interface N8nClient {
    * the new list.
    */
   updateWorkflowTags(id: WorkflowId, tags: TagId[]): Promise<Result<ApiAnswer<N8nTag[]>, ApiFailure>>;
+  /**
+   * `POST /webhook/{path}`, without the API key: calls the production webhook `path` of a published workflow, with an
+   * empty JSON body, and keeps the answer as text. Right after a publish, n8n may answer 404 for a moment.
+   */
+  callWebhook(path: string): Promise<Result<ApiAnswer<string>, ApiFailure>>;
+  /**
+   * `GET /api/v1/executions?workflowId={id}`, first page: the latest executions of the workflow, newest first, without
+   * their data. Some n8n versions leave out the executions still running.
+   */
+  listExecutions(workflowId: WorkflowId): Promise<Result<ApiAnswer<N8nExecutionSummary[]>, ApiFailure>>;
+  /** `GET /api/v1/executions/{id}?includeData=true`: the execution with the output of each node that ran. */
+  getExecution(id: string): Promise<Result<ApiAnswer<N8nExecution>, ApiFailure>>;
 }
 
 /** A selected target, with the client of its n8n instance. The use cases of `core/` run on these. */

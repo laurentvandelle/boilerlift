@@ -2,7 +2,17 @@
 // so past the client the types are trusted. A parser returns `undefined` when the body does not have the expected shape.
 import { isRecord } from '#src/core/common/is-record';
 import { isTagId, isWorkflowId } from '#src/core/n8n/n8n-ids';
-import { N8nCredential, N8nListedWorkflow, N8nTag, N8nWorkflow, N8nWorkflowSummary, N8nWorkflowVersions } from '#src/core/n8n/n8n.model';
+import {
+  N8nCredential,
+  N8nExecution,
+  N8nExecutionSummary,
+  N8nListedWorkflow,
+  N8nNodeRun,
+  N8nTag,
+  N8nWorkflow,
+  N8nWorkflowSummary,
+  N8nWorkflowVersions,
+} from '#src/core/n8n/n8n.model';
 import { JsonParser } from '#src/services/http/http.model';
 
 export const workflowSummaryParser: JsonParser<N8nWorkflowSummary> = {
@@ -58,6 +68,95 @@ export const credentialPageParser: JsonParser<CredentialPage> = {
   parse: (value) => parsePage(value, parseCredential),
 };
 
+/** One page of `GET /executions`: its executions, and the cursor of the next page (`null` on the last one). */
+export interface ExecutionPage {
+  data: N8nExecutionSummary[];
+  nextCursor: string | null;
+}
+
+export const executionPageParser: JsonParser<ExecutionPage> = {
+  expected: 'a page of executions (data, nextCursor)',
+  parse: (value) => parsePage(value, parseExecutionSummary),
+};
+
+export const executionParser: JsonParser<N8nExecution> = {
+  expected: 'an execution (id, workflowId, status, data)',
+  parse: parseExecution,
+};
+
+/**
+ * The id (a number or a text), the workflow id and the status. An omitted status is read from `finished`: `success`
+ * when it is true, `running` otherwise, as older instances send it.
+ */
+function parseExecutionSummary(value: unknown): N8nExecutionSummary | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = typeof value.id === 'number' ? String(value.id) : value.id;
+  const workflowId = typeof value.workflowId === 'number' ? String(value.workflowId) : value.workflowId;
+  const status = value.status ?? (value.finished === true ? 'success' : 'running');
+  if (typeof id !== 'string' || id === '' || typeof workflowId !== 'string' || typeof status !== 'string') {
+    return undefined;
+  }
+  return { id, workflowId, status };
+}
+
+/**
+ * A summary, plus `data.resultData`: the runs of each node in `runData` and the `error` that ended it. An execution
+ * without data (not saved, or still running) has no run.
+ */
+function parseExecution(value: unknown): N8nExecution | undefined {
+  const summary = parseExecutionSummary(value);
+  if (summary === undefined || !isRecord(value)) {
+    return undefined;
+  }
+  const result = isRecord(value.data) && isRecord(value.data.resultData) ? value.data.resultData : {};
+  const runData = result.runData ?? {};
+  if (!isRecord(runData)) {
+    return undefined;
+  }
+  const runs: Record<string, N8nNodeRun[]> = {};
+  for (const [node, list] of Object.entries(runData)) {
+    const parsed = parseList(list, parseNodeRun);
+    if (parsed === undefined) {
+      return undefined;
+    }
+    runs[node] = parsed;
+  }
+  const error = parseExecutionError(result.error);
+  return { ...summary, runs, ...(error === undefined ? {} : { error }) };
+}
+
+/** One run of a node: the `json` of each item of each `main` output, in order, and the message of its error. */
+function parseNodeRun(value: unknown): N8nNodeRun | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const outputs: unknown = isRecord(value.data) ? value.data.main : undefined;
+  const items: unknown[] = [];
+  if (Array.isArray(outputs)) {
+    const lists: unknown[] = outputs;
+    for (const list of lists) {
+      if (Array.isArray(list)) {
+        const entries: unknown[] = list;
+        items.push(...entries.map((item) => (isRecord(item) && 'json' in item ? item.json : item)));
+      }
+    }
+  }
+  const error = parseExecutionError(value.error);
+  return { items, ...(error === undefined ? {} : { error: error.message }) };
+}
+
+/** The `message` of an n8n error, and the name of its `node` when it names one. */
+function parseExecutionError(value: unknown): { message: string; node?: string } | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const message = typeof value.message === 'string' ? value.message : 'the execution failed';
+  const node = isRecord(value.node) && typeof value.node.name === 'string' ? value.node.name : undefined;
+  return { message, ...(node === undefined ? {} : { node }) };
+}
+
 /** Only the id, name and type are read: any other field, data included, is dropped here. */
 function parseCredential(value: unknown): N8nCredential | undefined {
   if (!isRecord(value)) {
@@ -103,7 +202,10 @@ function parseTag(value: unknown): N8nTag | undefined {
   return isTagId(id) && typeof name === 'string' ? { id, name } : undefined;
 }
 
-/** Omitted `tags` default to `[]` and omitted `isArchived` to false: older instances leave them out. */
+/**
+ * Omitted `tags` default to `[]` and omitted `isArchived` to false: older instances leave them out. `createdAt` is kept
+ * when it is a text.
+ */
 function parseWorkflowSummary(value: unknown): N8nWorkflowSummary | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -114,7 +216,8 @@ function parseWorkflowSummary(value: unknown): N8nWorkflowSummary | undefined {
   if (!isWorkflowId(id) || typeof name !== 'string' || tags === undefined || typeof isArchived !== 'boolean') {
     return undefined;
   }
-  return { id, name, tags, isArchived };
+  const { createdAt } = value;
+  return { id, name, tags, isArchived, ...(typeof createdAt === 'string' ? { createdAt } : {}) };
 }
 
 /** Omitted version ids default to null: older instances leave them out. */
