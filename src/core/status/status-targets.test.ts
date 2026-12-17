@@ -10,7 +10,7 @@ import { readStatusTargets } from '#src/core/status/status-targets';
 /** A project with no credential list. */
 const NO_LISTS = (): Promise<CredentialsFile[]> => Promise.resolve([]);
 
-const WEEKLY = fakeLocalWorkflow('weekly', { path: 'staging/weekly.json' });
+const WEEKLY = fakeLocalWorkflow('weekly', { path: 'staging/weekly.workflow.ts' });
 const FILTER: StatusFilter = { managed: true, unmanaged: false, archived: false };
 
 /** dev and staging share FAKE_INSTANCE, with the folders ./dev and ./staging. */
@@ -60,7 +60,7 @@ describe('readStatusTargets', () => {
   });
 
   test('Should go on to the next target when a workflow file of one target does not load', async () => {
-    const loadWorkflowFiles = fakeWorkflowLoader({ './dev': [{ path: 'dev/broken.json', error: 'unexpected token' }] });
+    const loadWorkflowFiles = fakeWorkflowLoader({ './dev': [{ path: 'dev/broken.workflow.ts', error: 'unexpected token' }] });
     const staging = fakeConnectedTarget('staging', fakeN8n().client, { workflows: './staging' });
 
     const statuses = await readStatusTargets(

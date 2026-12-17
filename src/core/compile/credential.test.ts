@@ -54,7 +54,7 @@ describe('findCredentialUses', () => {
 
   test('Should skip a node when its credentials are n8n references', () => {
     const node = fakeNode({ credentials: { gmailOAuth2: { id: '1', name: 'Gmail sales' } } });
-    const files = [{ path: 'workflows/a.json', content: { name: 'A', nodes: [node], connections: {} } }];
+    const files = [{ path: 'workflows/a.workflow.ts', content: { name: 'A', nodes: [node], connections: {} } }];
 
     const uses = findCredentialUses(files);
 

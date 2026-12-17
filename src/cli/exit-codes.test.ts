@@ -87,7 +87,7 @@ describe('readErrorExitCode', () => {
 });
 
 describe('diffExitCode', () => {
-  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.json', name: 'CRM' };
+  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.workflow.ts', name: 'CRM' };
   const id = fakeWorkflowId('w1');
 
   test.each<[string, WorkflowDiff, number]>([

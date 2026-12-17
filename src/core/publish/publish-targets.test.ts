@@ -10,7 +10,7 @@ const NO_LISTS = (): Promise<CredentialsFile[]> => Promise.resolve([]);
 
 const DEV_URL = 'https://dev.example.com';
 const PROD_URL = 'https://prod.example.com';
-const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.json' });
+const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.workflow.ts' });
 const FILES = fakeWorkflowLoader({ './workflows': [fakeWorkflowFile(REPORT)] });
 
 /** An instance where REPORT, recorded as `id`, has a draft waiting to be published. */
@@ -62,7 +62,7 @@ describe('planPublishTargets', () => {
 
   test('Should hold the target back with its problems when a workflow file does not load', async () => {
     const target = fakeConnectedTarget('dev', pending('rep1').client);
-    const loadWorkflowFiles = fakeWorkflowLoader({ './workflows': [{ path: 'workflows/broken.json', error: 'unexpected token' }] });
+    const loadWorkflowFiles = fakeWorkflowLoader({ './workflows': [{ path: 'workflows/broken.workflow.ts', error: 'unexpected token' }] });
 
     const run = await planPublishTargets({ targets: [target], names: [] }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, lock: fakeLockStore().store });
 

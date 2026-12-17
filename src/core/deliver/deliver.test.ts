@@ -59,8 +59,8 @@ describe('loadDeliverySources', () => {
 
   test('Should refuse the two targets and the stable name when two targets on one instance hold the same stable name', async () => {
     const loadWorkflowFiles = fakeWorkflowLoader({
-      './dev': [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'dev/invoice-sync.json' }))],
-      './demo': [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'demo/invoice-sync.json' }))],
+      './dev': [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'dev/invoice-sync.workflow.ts' }))],
+      './demo': [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'demo/invoice-sync.workflow.ts' }))],
     });
 
     const loaded = await loadDeliverySources(config({ dev: { url: DEV_URL, workflows: './dev' }, demo: { url: DEV_URL, workflows: './demo' } }), [{ name: 'dev' }], {
@@ -70,7 +70,7 @@ describe('loadDeliverySources', () => {
 
     expect(loaded).toEqual({
       ok: false,
-      error: [{ stableName: 'invoice-sync', instance: DEV_URL, first: { target: 'dev', path: 'dev/invoice-sync.json' }, second: { target: 'demo', path: 'demo/invoice-sync.json' } }],
+      error: [{ stableName: 'invoice-sync', instance: DEV_URL, first: { target: 'dev', path: 'dev/invoice-sync.workflow.ts' }, second: { target: 'demo', path: 'demo/invoice-sync.workflow.ts' } }],
     });
   });
 });
@@ -81,7 +81,7 @@ describe('deliverTargets', () => {
     const target = fakeConnectedTarget('dev', n8n.client);
 
     const [delivery] = await deliverTargets(
-      { sources: sources({ './workflows': [{ path: 'workflows/Bad Name.json', content: {} }] }), targets: [target], mode: 'deploy' },
+      { sources: sources({ './workflows': [{ path: 'workflows/Bad Name.workflow.ts', content: {} }] }), targets: [target], mode: 'deploy' },
       { lock: fakeLockStore().store },
     );
 
@@ -164,7 +164,7 @@ describe('deliverTargets', () => {
       fakeConnectedTarget('dev', dev.client, { url: DEV_URL, workflows: './dev' }),
       fakeConnectedTarget('prod', prod.client, { url: PROD_URL, workflows: './prod' }),
     ];
-    const files = { './dev': [fakeWorkflowFileUsing('dev/a.json', ['slack'])], './prod': [fakeWorkflowFileUsing('prod/a.json', ['slack'])] };
+    const files = { './dev': [fakeWorkflowFileUsing('dev/a.workflow.ts', ['slack'])], './prod': [fakeWorkflowFileUsing('prod/a.workflow.ts', ['slack'])] };
 
     await deliverTargets({ sources: sources(files, credentials), targets, mode: 'deploy' }, { lock: fakeLockStore().store });
 
@@ -182,7 +182,7 @@ describe('deliverTargets', () => {
       fakeConnectedTarget('dev', dev.client, { url: DEV_URL, workflows: './dev' }),
       fakeConnectedTarget('prod', prod.client, { url: PROD_URL, workflows: './prod' }),
     ];
-    const files = { './dev': [fakeWorkflowFileUsing('dev/a.json', ['slack'])], './prod': [fakeWorkflowFileUsing('prod/a.json', ['slack'])] };
+    const files = { './dev': [fakeWorkflowFileUsing('dev/a.workflow.ts', ['slack'])], './prod': [fakeWorkflowFileUsing('prod/a.workflow.ts', ['slack'])] };
 
     await deliverTargets({ sources: sources(files, credentials), targets, mode: 'deploy' }, { lock: fakeLockStore().store });
 

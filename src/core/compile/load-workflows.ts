@@ -4,23 +4,22 @@ import { Result, err, ok } from '#src/core/common/result';
 
 export const STABLE_NAME_PATTERN = /^[a-z0-9-]{1,64}$/;
 
-const EXTENSIONS = ['.workflow.ts', '.json'];
+const WORKFLOW_SUFFIX = '.workflow.ts';
 
 /** True when `value` follows the stable-name rule: 1 to 64 of a-z, 0-9 and -. */
 export function isStableName(value: string): value is StableName {
   return STABLE_NAME_PATTERN.test(value);
 }
 
-/** True when `path` names a workflow file: a `.workflow.ts` module or a `.json` n8n export. */
+/** True when `path` names a workflow file: a `.workflow.ts` module. Any other file, `.json` included, is not one. */
 export function isWorkflowFilePath(path: string): boolean {
-  return EXTENSIONS.some((extension) => path.endsWith(extension));
+  return path.endsWith(WORKFLOW_SUFFIX);
 }
 
-/** The file base name without `.workflow.ts` / `.json`: the stable name of a workflow file, once `isStableName` accepts it. */
+/** The file base name without `.workflow.ts`: the stable name of a workflow file, once `isStableName` accepts it. */
 export function baseNameOf(path: string): string {
   const base = path.split(/[\\/]/).pop() ?? path;
-  const extension = EXTENSIONS.find((candidate) => base.endsWith(candidate));
-  return extension === undefined ? base : base.slice(0, -extension.length);
+  return base.endsWith(WORKFLOW_SUFFIX) ? base.slice(0, -WORKFLOW_SUFFIX.length) : base;
 }
 
 /**

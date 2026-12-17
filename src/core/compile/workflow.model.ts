@@ -1,9 +1,9 @@
-/** One file found under `./workflows`: its parsed content, or why it could not be read. */
+/** One file found under `./workflows`: its default export, or why it could not be read. */
 export type WorkflowFile =
   | {
-    /** Path relative to the current folder, with `/` separators (for example `workflows/crm/import.json`). */
+    /** Path relative to the current folder, with `/` separators (for example `workflows/crm/import.workflow.ts`). */
     path: string;
-    /** The parsed JSON, or the `default` export of a `.workflow.ts` module. */
+    /** The `default` export of the `.workflow.ts` module. */
     content: unknown;
   }
   | { path: string; error: string };
@@ -15,7 +15,7 @@ export type WorkflowFile =
 export type WorkflowFileLoader = (folder: string) => Promise<WorkflowFile[]>;
 
 /**
- * The file base name without `.workflow.ts` / `.json`: 1 to 64 of a-z, 0-9 and -. It names the workflow in the
+ * The file base name without `.workflow.ts`: 1 to 64 of a-z, 0-9 and -. It names the workflow in the
  * project and in the lock file (ADR 0009). Only `isStableName` in load-workflows.ts produces one.
  */
 export type StableName = string & { readonly __brand: 'StableName' };

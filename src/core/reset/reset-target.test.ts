@@ -5,8 +5,8 @@ import { FAKE_INSTANCE, fakeLockStore, fakeLockText } from '#src/core/lock/lock-
 import { FakeN8n, fakeConnectedTarget, fakeN8n, fakeN8nWorkflow } from '#src/core/n8n/n8n.fake';
 import { applyResetTarget, isResetConfirmed, planResetTarget } from '#src/core/reset/reset-target';
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.json' });
-const SHARED = fakeLocalWorkflow('shared', { path: 'staging/shared.json' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.workflow.ts' });
+const SHARED = fakeLocalWorkflow('shared', { path: 'staging/shared.workflow.ts' });
 
 /** CRM and SHARED are deployed on the instance. */
 function instance(): FakeN8n {

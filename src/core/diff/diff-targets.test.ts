@@ -7,8 +7,8 @@ import { fakeLockStore, fakeLockText } from '#src/core/lock/lock-file.fake';
 import { fakeConnectedTarget, fakeN8n, fakeN8nWorkflow } from '#src/core/n8n/n8n.fake';
 
 const NO_LISTS = (): Promise<CredentialsFile[]> => Promise.resolve([]);
-const CRM = fakeLocalWorkflow('crm', { path: 'workflows/crm.json' });
-const REPORT = fakeLocalWorkflow('report', { path: 'workflows/report.json' });
+const CRM = fakeLocalWorkflow('crm', { path: 'workflows/crm.workflow.ts' });
+const REPORT = fakeLocalWorkflow('report', { path: 'workflows/report.workflow.ts' });
 const FILES = fakeWorkflowLoader({ './workflows': [CRM, REPORT].map(fakeWorkflowFile) });
 const LOCK = fakeLockText({ crm: 'crm1', report: 'rep1' });
 
@@ -57,7 +57,7 @@ describe('readDiffTargets', () => {
 
     const [diff] = await readDiffTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)] },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFileUsing('workflows/crm.json', ['gmail'])] }), lock: fakeLockStore({ text: LOCK }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFileUsing('workflows/crm.workflow.ts', ['gmail'])] }), lock: fakeLockStore({ text: LOCK }).store },
     );
 
     expect(diff?.kind === 'report' ? diff.report.error?.kind : diff?.kind).toBe('credentials-missing');

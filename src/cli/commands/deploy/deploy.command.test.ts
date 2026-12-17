@@ -24,7 +24,7 @@ const DRY_RUN = { positionals: [], values: { 'dry-run': true } };
 const DRY_RUN_JSON = { positionals: [], values: { 'dry-run': true, json: true } };
 
 const INVOICE = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts', name: 'Invoice sync' });
-const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm/crm-import.json', name: 'CRM import' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm/crm-import.workflow.ts', name: 'CRM import' });
 const REPORT = fakeLocalWorkflow('daily-report', { name: 'Daily report' });
 const NEW = fakeLocalWorkflow('new', { name: 'New' });
 const FILES = [INVOICE, CRM, REPORT].map(fakeWorkflowFile);
@@ -189,8 +189,8 @@ Tag boilerlift:dev added to 3 workflows
       instance: 'https://n8n.example.com',
       dryRun: false,
       results: [
-        { stableName: 'daily-report', path: 'workflows/daily-report.json', action: 'skipped', id: 'rep1', name: 'Daily report', url: 'https://n8n.example.com/workflow/rep1' },
-        { stableName: 'new', path: 'workflows/new.json', action: 'created', id: 'w1', name: 'New', url: 'https://n8n.example.com/workflow/w1' },
+        { stableName: 'daily-report', path: 'workflows/daily-report.workflow.ts', action: 'skipped', id: 'rep1', name: 'Daily report', url: 'https://n8n.example.com/workflow/rep1' },
+        { stableName: 'new', path: 'workflows/new.workflow.ts', action: 'created', id: 'w1', name: 'New', url: 'https://n8n.example.com/workflow/w1' },
       ],
       summary: { created: 1, recreated: 0, updated: 0, restored: 0, skipped: 1, failed: 0, notProcessed: 0 },
       warnings: [],
@@ -456,8 +456,8 @@ Tag boilerlift:dev added to 1 workflows
 
   test('Should exit 1 and send nothing when a stable name is invalid or duplicated', async () => {
     const files = [
-      fakeWorkflowFile(fakeLocalWorkflow('bad', { path: 'workflows/Bad_Name.json', name: 'Bad' })),
-      fakeWorkflowFile(fakeLocalWorkflow('sync', { path: 'workflows/a/sync.json', name: 'Sync' })),
+      fakeWorkflowFile(fakeLocalWorkflow('bad', { path: 'workflows/Bad_Name.workflow.ts', name: 'Bad' })),
+      fakeWorkflowFile(fakeLocalWorkflow('sync', { path: 'workflows/a/sync.workflow.ts', name: 'Sync' })),
       fakeWorkflowFile(fakeLocalWorkflow('sync', { path: 'workflows/sync.workflow.ts', name: 'Sync again' })),
     ];
     const ctx = context({ loadWorkflowFiles: () => Promise.resolve(files) });
@@ -467,9 +467,9 @@ Tag boilerlift:dev added to 1 workflows
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('Invalid workflow files. Nothing was sent to n8n.');
-    expect(result.stderr).toContain('✗ workflows/Bad_Name.json     stable name "Bad_Name"');
+    expect(result.stderr).toContain('✗ workflows/Bad_Name.workflow.ts  stable name "Bad_Name"');
     expect(result.stderr).toContain(
-      '✗ workflows/sync.workflow.ts  stable name "sync" is also used by workflows/a/sync.json',
+      '✗ workflows/sync.workflow.ts      stable name "sync" is also used by workflows/a/sync.workflow.ts',
     );
   });
 
@@ -541,8 +541,8 @@ n8n can still reject a write; this preview covers what reads can show.
       instance: 'https://n8n.example.com',
       dryRun: true,
       results: [
-        { stableName: 'daily-report', path: 'workflows/daily-report.json', action: 'restored', id: 'rep1', name: 'Daily report', url: 'https://n8n.example.com/workflow/rep1' },
-        { stableName: 'new', path: 'workflows/new.json', action: 'created', id: null, name: 'New', url: null },
+        { stableName: 'daily-report', path: 'workflows/daily-report.workflow.ts', action: 'restored', id: 'rep1', name: 'Daily report', url: 'https://n8n.example.com/workflow/rep1' },
+        { stableName: 'new', path: 'workflows/new.workflow.ts', action: 'created', id: null, name: 'New', url: null },
       ],
       summary: { created: 1, recreated: 0, updated: 0, restored: 1, skipped: 0, failed: 0, notProcessed: 0 },
       warnings: ['daily-report: workflow rep1 was archived in n8n; deploy would bring it back as an unpublished draft'],
@@ -734,7 +734,7 @@ Tag boilerlift:dev added to 1 workflows
 
     expect(result.stdout).toBe(`lift deploy --dry-run · dev (https://n8n.example.com)
 
-* crm-import  would recreate  workflows/crm/crm-import.json (n8n no longer has the recorded workflow gone)
+* crm-import  would recreate  workflows/crm/crm-import.workflow.ts (n8n no longer has the recorded workflow gone)
 
 Would: 0 create, 1 recreate, 0 update, 0 restore, 0 skip, 0 fail.
 Tag boilerlift:dev would be added to 1 workflows
@@ -886,7 +886,7 @@ Invalid boilerlift.lock.json. Nothing was sent to n8n.
 });
 
 const DEV_FILES = [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'dev/invoice-sync.workflow.ts' }))];
-const PROD_FILES = [fakeWorkflowFile(fakeLocalWorkflow('crm-import', { path: 'prod/crm-import.json' }))];
+const PROD_FILES = [fakeWorkflowFile(fakeLocalWorkflow('crm-import', { path: 'prod/crm-import.workflow.ts' }))];
 
 /** The files of `./dev` and `./prod`, by folder. */
 function twoFolders(dir: string): Promise<ReturnType<typeof fakeWorkflowFile>[]> {
@@ -1029,7 +1029,7 @@ describe('deployCommand targets', () => {
         demo: { url: `${DEV_URL}/`, apiKey: 'dev-secret', workflows: './demo' },
       },
     });
-    const demoFiles = [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'demo/invoice-sync.json' }))];
+    const demoFiles = [fakeWorkflowFile(fakeLocalWorkflow('invoice-sync', { path: 'demo/invoice-sync.workflow.ts' }))];
     const loadWorkflowFiles = (dir: string): Promise<ReturnType<typeof fakeWorkflowFile>[]> => Promise.resolve(dir === './dev' ? DEV_FILES : demoFiles);
     const ctx = targetsContext({ loadProjectConfig: config, loadWorkflowFiles, fetch: n8n.fetch });
 
@@ -1037,7 +1037,7 @@ describe('deployCommand targets', () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(
-      '✗ invoice-sync  targets dev (dev/invoice-sync.workflow.ts) and demo (demo/invoice-sync.json) both deploy it to https://dev.example.com',
+      '✗ invoice-sync  targets dev (dev/invoice-sync.workflow.ts) and demo (demo/invoice-sync.workflow.ts) both deploy it to https://dev.example.com',
     );
     expect(n8n.requests).toEqual([]);
   });
@@ -1064,7 +1064,7 @@ describe('deployCommand targets', () => {
   test('Should list each missing credential in the JSON error when the target lacks a credential', async () => {
     const n8n = fakeN8n({ credentials: [fakeCredential('slack', { id: 'other-id' })] });
     const folder = fakeCredentialsFolder({ files: [{ path: 'credentials/dev.ts', content: [fakeCredentialEntry('slack')] }] });
-    const ctx = context({ fetch: n8n.fetch, ...folder.context, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.json', ['slack'])]) });
+    const ctx = context({ fetch: n8n.fetch, ...folder.context, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.workflow.ts', ['slack'])]) });
 
     const result = await deployCommand.run(JSON_INPUT, ctx);
 
@@ -1076,7 +1076,7 @@ describe('deployCommand targets', () => {
 
   test('Should exit 8 and write nothing when a dry run finds a credential the target lacks', async () => {
     const n8n = fakeN8n();
-    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.json', ['slack'])]) });
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.workflow.ts', ['slack'])]) });
 
     const result = await deployCommand.run(DRY_RUN, ctx);
 
@@ -1085,7 +1085,7 @@ describe('deployCommand targets', () => {
 
   test('Should stop before any write and exit 9 when workflows use credential() and the API key lacks the credential:list scope', async () => {
     const n8n = fakeN8n({ failures: [httpError('GET /api/v1/credentials', 403, 'Forbidden')] });
-    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.json', ['slack'])]) });
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFileUsing('workflows/a.workflow.ts', ['slack'])]) });
 
     const result = await deployCommand.run(TEXT, ctx);
 
@@ -1205,13 +1205,13 @@ Usage: lift deploy [--target <name> | --all] [--dry-run] [--json]
 Deliver your workflows to your n8n instance as drafts
 
 Delivers every workflow in the workflows folder of a target of ./boilerlift.config.ts
-(*.workflow.ts with a default export, or *.json), pasted from an n8n export, to its n8n instance:
+(*.workflow.ts with a default export), pasted from an n8n export, to its n8n instance:
   new workflows are created (never published) and their n8n ids recorded in ./boilerlift.lock.json,
   changed workflows are updated as drafts: the published version keeps running until
   lift publish publishes them,
   unchanged workflows are skipped,
   workflows deleted (archived) in the n8n editor are restored as unpublished drafts.
-The stable name is the file name without .workflow.ts / .json: 1 to 64 of a-z, 0-9 and -.
+The stable name is the file name without .workflow.ts: 1 to 64 of a-z, 0-9 and -.
 Each delivered workflow also gets the tag boilerlift:<target>, for display in n8n only; set
 tag: false on the target in ./boilerlift.config.ts to turn it off. A tag failure is only a warning.
 

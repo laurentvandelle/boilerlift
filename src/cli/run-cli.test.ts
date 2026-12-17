@@ -471,13 +471,13 @@ Run \`lift help <command>\` for the options of one command.
 Deliver your workflows to your n8n instance as drafts
 
 Delivers every workflow in the workflows folder of a target of ./boilerlift.config.ts
-(*.workflow.ts with a default export, or *.json), pasted from an n8n export, to its n8n instance:
+(*.workflow.ts with a default export), pasted from an n8n export, to its n8n instance:
   new workflows are created (never published) and their n8n ids recorded in ./boilerlift.lock.json,
   changed workflows are updated as drafts: the published version keeps running until
   lift publish publishes them,
   unchanged workflows are skipped,
   workflows deleted (archived) in the n8n editor are restored as unpublished drafts.
-The stable name is the file name without .workflow.ts / .json: 1 to 64 of a-z, 0-9 and -.
+The stable name is the file name without .workflow.ts: 1 to 64 of a-z, 0-9 and -.
 Each delivered workflow also gets the tag boilerlift:<target>, for display in n8n only; set
 tag: false on the target in ./boilerlift.config.ts to turn it off. A tag failure is only a warning.
 

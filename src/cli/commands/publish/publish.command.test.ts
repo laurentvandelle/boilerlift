@@ -12,10 +12,10 @@ import { runCli } from '#src/cli/run-cli';
 const TEXT: CommandInput = { positionals: [], values: {} };
 const YES: CommandInput = { positionals: [], values: { yes: true } };
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.json', name: 'CRM import' });
-const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.json', name: 'Daily report' });
-const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.json', name: 'Weekly' });
-const NEW = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.json', name: 'Invoice sync' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.workflow.ts', name: 'CRM import' });
+const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.workflow.ts', name: 'Daily report' });
+const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.workflow.ts', name: 'Weekly' });
+const NEW = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts', name: 'Invoice sync' });
 const FILES = [CRM, REPORT, WEEKLY, NEW].map(fakeWorkflowFile);
 const INVOICE_USING = fakeLocalWorkflowUsing('invoice-sync', ['gmail-sales']);
 
@@ -249,8 +249,8 @@ describe('publishCommand', () => {
       instance: 'https://n8n.example.com',
       message: null,
       results: [
-        { stableName: 'crm-import', path: 'workflows/crm-import.json', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', action: 'refused', next: 'lift deploy' },
-        { stableName: 'daily-report', path: 'workflows/daily-report.json', name: 'Daily report', id: 'rep1', url: 'https://n8n.example.com/workflow/rep1', action: 'published', next: null },
+        { stableName: 'crm-import', path: 'workflows/crm-import.workflow.ts', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', action: 'refused', next: 'lift deploy' },
+        { stableName: 'daily-report', path: 'workflows/daily-report.workflow.ts', name: 'Daily report', id: 'rep1', url: 'https://n8n.example.com/workflow/rep1', action: 'published', next: null },
       ],
       summary: { published: 1, alreadyPublished: 0, refused: 1, differs: 0, failed: 0 },
       exitCode: 5,
@@ -258,7 +258,7 @@ describe('publishCommand', () => {
   });
 
   test('Should keep publishing the others and exit 5 when n8n refuses to publish one workflow', async () => {
-    const other = fakeLocalWorkflow('other', { path: 'workflows/other.json' });
+    const other = fakeLocalWorkflow('other', { path: 'workflows/other.workflow.ts' });
     const n8n = fakeN8n({
       workflows: [
         fakeN8nWorkflow(REPORT, { id: 'rep1', versionId: 'v2', activeVersionId: 'v1' }),

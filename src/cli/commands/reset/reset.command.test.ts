@@ -10,8 +10,8 @@ import { runCli } from '#src/cli/run-cli';
 const DEV: CommandInput = { positionals: [], values: { target: 'dev' } };
 const DEV_YES: CommandInput = { positionals: [], values: { target: 'dev', yes: true } };
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.json', name: 'CRM import' });
-const REPORT = fakeLocalWorkflow('daily-report', { path: 'staging/daily-report.json', name: 'Daily report' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.workflow.ts', name: 'CRM import' });
+const REPORT = fakeLocalWorkflow('daily-report', { path: 'staging/daily-report.workflow.ts', name: 'Daily report' });
 const OLD = fakeLocalWorkflow('old-report', { name: 'Old report' });
 const HAND_MADE = fakeLocalWorkflow('hand-made', { name: 'Hand made' });
 
