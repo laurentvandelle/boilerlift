@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,6 +12,7 @@ import {
   isDirectory,
   loadCredentialsFiles,
   loadProjectConfig,
+  loadSmokeFiles,
   loadWorkflowFiles,
   readLockFile,
   readPath,
@@ -22,8 +24,8 @@ import { fetchProjectTemplate, gitRunner } from '#src/services/git/project-templ
 
 /**
  * The CommandContext of this Node process, which bin.ts hands to runCli: its environment, Node version, terminals and
- * `fetch`, the Boilerlift version, the file adapters of services/fs/ with every path resolved from `cwd`, and the
- * Project template fetch of services/git/.
+ * `fetch`, the Boilerlift version, the file adapters of services/fs/ with every path resolved from `cwd`, the
+ * Project template fetch of services/git/, and its clock and random run ids.
  */
 export function nodeContext(cwd: string): CommandContext {
   return {
@@ -34,6 +36,7 @@ export function nodeContext(cwd: string): CommandContext {
     nodeVersion: process.versions.node,
     fetch: globalThis.fetch,
     loadWorkflowFiles: (dir) => loadWorkflowFiles(cwd, dir),
+    loadSmokeFiles: (dir) => loadSmokeFiles(cwd, dir),
     readLockFile: (path) => readLockFile(resolve(cwd, path)),
     writeLockFile: (path, text) => writeTextFile(resolve(cwd, path), text),
     loadCredentialsFiles: (dir) => loadCredentialsFiles(cwd, dir),
@@ -45,6 +48,9 @@ export function nodeContext(cwd: string): CommandContext {
     readPath: (path) => readPath(resolve(cwd, path)),
     fetchProjectTemplate: (version) => fetchProjectTemplate(version, { tempDir: tmpdir(), git: gitRunner(process.env) }),
     createFile: (path, text) => createFile(resolve(cwd, path), text),
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    newRunId: () => randomUUID().slice(0, 8),
   };
 }
 

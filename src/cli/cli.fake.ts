@@ -9,13 +9,23 @@ import {
   TemplateFile,
 } from '#src/cli/cli.model';
 import { Result, err, ok } from '#src/core/common/result';
+import { fakeClock } from '#src/core/smoke/smoke.fake';
+
+export { fakeClock } from '#src/core/smoke/smoke.fake';
 
 /**
  * A `CommandContext` for tests: no config file, a recent Node, a `fetch` that fails if called, no
- * workflow files, no terminal. Every folder exists.
+ * workflow or smoke files, no terminal. Every folder exists. Its clock starts at 0 and `sleep` moves it on at once
+ * (`fakeClock`); its run ids are `run1`, `run2`…
  */
 export function fakeContext(overrides: Partial<CommandContext> = {}): CommandContext {
+  const { now, sleep } = fakeClock();
+  let runs = 0;
   return {
+    now,
+    sleep,
+    newRunId: () => `run${(runs += 1)}`,
+    loadSmokeFiles: () => Promise.resolve([]),
     version: '0.0.0',
     registry: [],
     loadProjectConfig: () => Promise.resolve({ kind: 'missing' }),

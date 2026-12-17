@@ -119,6 +119,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project
@@ -401,6 +402,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project
@@ -439,6 +441,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project
@@ -610,6 +613,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project
@@ -650,6 +654,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project
@@ -690,6 +695,7 @@ Commands:
   ping        Check the connection to your n8n instance
   status      Show where each workflow stands on your n8n instance
   diff        Show how each workflow file differs from its n8n draft
+  smoke       Run each workflow on n8n with the data of its smoke file and check its output
   deploy      Deliver your workflows to your n8n instance as drafts
   publish     Publish your deployed drafts on your n8n instance
   clean       Archive the workflows you removed from the project

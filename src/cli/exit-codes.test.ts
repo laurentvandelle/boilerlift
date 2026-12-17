@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, diffExitCode, outcomeExitCode, readErrorExitCode, runEndExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
+import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, diffExitCode, outcomeExitCode, readErrorExitCode, runEndExitCode, smokeExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
 import { ApiCallOutcome } from '#src/core/api/api-call.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { Check, CheckFailure } from '#src/core/connection/connection.model';
 import { DeployError, DeployErrorKind } from '#src/core/deliver/deploy.model';
 import { WorkflowDiff } from '#src/core/diff/diff.model';
+import { SmokeResult } from '#src/core/smoke/smoke.model';
 import { fakeStableName } from '#src/core/compile/workflow.fake';
 import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
 
@@ -100,6 +101,23 @@ describe('diffExitCode', () => {
 
   test('Should exit with the code of status when a read stopped the diff', () => {
     expect(diffExitCode({ workflows: [], error: { kind: 'unreachable', call: 'GET /api/v1/workflows/w1', detail: 'unreachable: boom' } })).toBe(3);
+  });
+});
+
+describe('smokeExitCode', () => {
+  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.workflow.ts', name: 'CRM', differs: false, removal: { status: 'removed' as const } };
+  const leftovers = { removed: [], failed: [] };
+
+  test.each<[string, SmokeResult, number]>([
+    ['passed', { ...local, outcome: 'passed', executionId: '1' }, 0],
+    ['failed', { ...local, outcome: 'failed', executionId: '1', mismatches: [] }, 5],
+    ['timed-out', { ...local, outcome: 'timed-out', executionId: null }, 5],
+  ])('Should exit with the code of a %s smoke test when every smoke test ran', (_outcome, result, exitCode) => {
+    expect(smokeExitCode({ results: [result], untested: [], leftovers })).toBe(exitCode);
+  });
+
+  test('Should exit with the code of the read when a call stopped the target', () => {
+    expect(smokeExitCode({ results: [], untested: [], leftovers, error: { kind: 'key-rejected', call: 'GET /api/v1/workflows', detail: 'HTTP 401' } })).toBe(4);
   });
 });
 

@@ -1,0 +1,156 @@
+import { CommandDefinition, TargetSelection } from '#src/cli/cli.model';
+import { SmokeDeps, SmokeFormat, SmokeOutput, SmokeRunOptions } from '#src/cli/commands/smoke/smoke.model';
+import {
+  DIFFERS_NOTE,
+  renderConfirmation,
+  renderConfirmationNeeded,
+  renderDeclined,
+  renderInvalidTimeout,
+  renderNothingToRun,
+  renderPlan,
+  renderTargetReport,
+  renderTooManyNames,
+} from '#src/cli/commands/smoke/smoke.render';
+import { defineCommand } from '#src/cli/define-command';
+import { renderConfigError, renderTargets } from '#src/cli/targets.render';
+import {
+  EXIT_API_KEY_REJECTED,
+  EXIT_CREDENTIALS_MISSING,
+  EXIT_CREDENTIAL_SCOPE_MISSING,
+  EXIT_OK,
+  EXIT_PARTIAL_FAILURE,
+  EXIT_UNREACHABLE,
+  EXIT_USAGE,
+} from '#src/cli/exit-codes';
+import { err, ok } from '#src/core/common/result';
+import { CONFIG_FILE, checkWorkflowFolders } from '#src/core/config/project-config';
+import { LOCK_FILE } from '#src/core/lock/lock-file';
+import { CREDENTIAL_LIST_SCOPE } from '#src/core/n8n/n8n-api';
+import { DEFAULT_TIMEOUT_MS, isSmokeConfirmed, planSmokeTargets, runSmokeTargets } from '#src/core/smoke/smoke-targets';
+import { SMOKE_NAME_PREFIX } from '#src/core/smoke/smoke.rules';
+
+const DEFAULT_TIMEOUT_SECONDS = DEFAULT_TIMEOUT_MS / 1_000;
+
+const DESCRIPTION = `Runs the smoke test of each workflow file that has a smoke file, on the n8n instance of a
+target, and checks the output of the nodes it names. The smoke file of workflows/orders.workflow.ts
+is workflows/orders.workflow.smoke.ts, next to it: export default defineSmoke({ trigger, input,
+samples, expected }) from 'boilerlift'.
+With a name (the stable name of a workflow file, or the n8n id ./${LOCK_FILE} records for
+it), smoke tests that workflow only. Without one, smoke tests every workflow that has a smoke
+file, and lists the others as not smoke tested.
+
+Each smoke test runs a smoke temp workflow built from the local file, with its credential()
+markers resolved as lift deploy resolves them, named "${SMOKE_NAME_PREFIX}<workflow name> <run id>".
+The trigger of the smoke file outputs its input; the other triggers are removed; the nodes with
+samples output their sample and do not run; a Respond to Webhook node does nothing; the error
+workflow is not called. Smoke creates it, publishes it, calls its webhook, waits for its
+execution to end (${DEFAULT_TIMEOUT_SECONDS} s at most, or --timeout), then removes it, passed or failed. At the
+start, it removes the smoke temp workflows earlier runs left that are older than that wait.
+Nothing is deployed: the draft and the published version are never changed, published or run.
+When the draft differs from the local file, the result says "${DIFFERS_NOTE}".
+
+The other nodes run for real: they can send messages, write data or call sub-workflows. Smoke
+lists what will run and asks on stderr: y or yes runs; Enter, any other answer, a closed stdin,
+or no terminal runs nothing and exits ${EXIT_USAGE}. -y or -f skips the question. --json gives each
+workflow its outcome, each mismatch its node, path, expected and received values, and the
+execution id: scripts and CI read it with the exit code.`;
+
+export const smokeCommand: CommandDefinition = defineCommand({
+  name: 'smoke',
+  summary: 'Run each workflow on n8n with the data of its smoke file and check its output',
+  help: {
+    positionals: '[<name|id>]',
+    description: DESCRIPTION,
+    exitCodes: [
+      [EXIT_OK, 'Every smoke test passed, or there was none to run'],
+      [
+        EXIT_USAGE,
+        `Usage error, missing or invalid ${CONFIG_FILE} or ${LOCK_FILE}, unknown target or workflow, missing API key or workflows folder, invalid workflow or smoke files, or no yes: nothing ran`,
+      ],
+      [EXIT_UNREACHABLE, 'The n8n instance cannot be reached, or a read failed'],
+      [EXIT_API_KEY_REJECTED, 'The API key is rejected'],
+      [EXIT_PARTIAL_FAILURE, 'At least one smoke test failed or timed out'],
+      [EXIT_CREDENTIALS_MISSING, 'Workflows use credentials the target does not provide: nothing ran'],
+      [EXIT_CREDENTIAL_SCOPE_MISSING, `Workflows use credential(), and the API key lacks the ${CREDENTIAL_LIST_SCOPE} scope: nothing ran`],
+    ],
+  },
+  allowPositionals: true,
+  options: {
+    yes: { type: 'boolean', short: 'y', description: 'Run without asking for confirmation' },
+    force: { type: 'boolean', short: 'f', description: 'Same as --yes' },
+    timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test (default ${DEFAULT_TIMEOUT_SECONDS})` },
+    json: { type: 'boolean', description: 'Print the result as JSON', format: true },
+  },
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'newRunId'],
+  prepare: async ({ format, positionals, options }, { targets: { config, selected }, isDirectory }) => {
+    if (positionals.length > 1) {
+      return err(renderTooManyNames(positionals, format));
+    }
+    const timeout = options.text('timeout');
+    const seconds = timeout === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(timeout);
+    if (!Number.isInteger(seconds) || seconds <= 0) {
+      return err(renderInvalidTimeout(timeout ?? '', format));
+    }
+    const folders = await checkWorkflowFolders(config, [...selected], isDirectory);
+    if (!folders.ok) {
+      return err(renderConfigError(folders.error, format));
+    }
+    const [name] = positionals;
+    return ok({ ...(name === undefined ? {} : { name }), timeoutMs: seconds * 1_000 });
+  },
+  modes: {},
+  default: (prepared, deps, { options, format, target }) =>
+    run(deps, { ...prepared, yes: options.flag('yes') || options.flag('force'), json: format.json, named: target.kind !== 'default' }, rerunOf(prepared.name, target)),
+  render: (output, { format, target }) => {
+    switch (output.kind) {
+    case 'not-confirmed':
+      return output.result;
+    case 'runs':
+      return renderTargets(output.runs, { json: format.json, all: target.kind === 'all' });
+    }
+  },
+});
+
+/** The command line to run again with --yes: the same name and targets. */
+function rerunOf(name: string | undefined, target: TargetSelection): string {
+  const parts = ['lift smoke', ...(name === undefined ? [] : [name]), '--yes'];
+  switch (target.kind) {
+  case 'default':
+    break;
+  case 'one':
+    parts.push(`--target ${target.name}`);
+    break;
+  case 'all':
+    parts.push('--all');
+    break;
+  }
+  return parts.join(' ');
+}
+
+/** Plans every target, asks, then runs the smoke tests, by the options and whether a person can answer. */
+async function run(deps: SmokeDeps, { name, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
+  const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, newRunId } = deps;
+  const format: SmokeFormat = { named, timeoutSeconds: timeoutMs / 1_000 };
+  const plan = await planSmokeTargets(
+    { targets: targets.selected, ...(name === undefined ? {} : { name }) },
+    { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) } },
+  );
+  switch (plan.kind) {
+  case 'held-back':
+    return { kind: 'runs', runs: plan.plans.map((target) => renderPlan(target, format)) };
+  case 'nothing-to-run':
+    return { kind: 'runs', runs: plan.plans.map(renderNothingToRun) };
+  case 'needs-confirmation':
+    break;
+  }
+  if (!yes) {
+    if (json || !isInteractive) {
+      return { kind: 'not-confirmed', result: renderConfirmationNeeded(plan.plans, { json }, rerun) };
+    }
+    if (!isSmokeConfirmed(await ask(renderConfirmation(plan.plans)))) {
+      return { kind: 'not-confirmed', result: renderDeclined({ json }) };
+    }
+  }
+  const reports = await runSmokeTargets(plan.plans, { timeoutMs, clock: { now, sleep }, runId: newRunId });
+  return { kind: 'runs', runs: reports.map((report) => renderTargetReport(report, format)) };
+}

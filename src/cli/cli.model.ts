@@ -1,3 +1,4 @@
+import { SmokeFile } from '#src/core/compile/smoke.model';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { ExitCode } from '#src/cli/exit-codes';
 import { Result } from '#src/core/common/result';
@@ -22,6 +23,7 @@ export type {
   FileCreation,
   PathContents,
   ProjectConfigFile,
+  SmokeFile,
   TargetSelection,
   TemplateFetchError,
   TemplateFile,
@@ -207,6 +209,11 @@ export interface CommandContext {
    * exist. A file that cannot be imported comes back with an `error` instead of `content`.
    */
   loadWorkflowFiles(dir: string): Promise<WorkflowFile[]>;
+  /**
+   * Reads every smoke file under `dir` (the `.workflow.smoke.ts` files `isSmokeFilePath` accepts), as
+   * `loadWorkflowFiles` reads the workflow files.
+   */
+  loadSmokeFiles(dir: string): Promise<SmokeFile[]>;
   /** Raw text of the lock file at `path`, relative to the current folder, or `undefined` when there is no file. */
   readLockFile(path: string): Promise<string | undefined>;
   /**
@@ -262,6 +269,12 @@ export interface CommandContext {
    * coloured. defineCommand applies it to every result and question (`paint`, `output.render.ts`): commands never read it.
    */
   color: boolean;
+  /** The time now, in ms since the epoch: `Date.now()` for the real process. */
+  now(): number;
+  /** Resolves after `ms`: a `setTimeout` for the real process. A command that waits on n8n (smoke) pauses through it. */
+  sleep(ms: number): Promise<void>;
+  /** A new id, unique enough to name a temporary workflow on an instance: 8 hex characters of a random UUID. */
+  newRunId(): string;
 }
 
 /** A command as the registry and runCli see it, its types erased. Build one with defineCommand. */

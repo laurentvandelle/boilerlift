@@ -3,6 +3,7 @@ import { CheckFailure, ConnectionReport } from '#src/core/connection/connection.
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { DeployErrorKind, RunEnd } from '#src/core/deliver/deploy.model';
 import { DiffReport, WorkflowDiff } from '#src/core/diff/diff.model';
+import { SmokeReport } from '#src/core/smoke/smoke.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { StatusError, StatusReport } from '#src/core/status/status.model';
 
@@ -30,7 +31,7 @@ export const EXIT_UNREACHABLE = 3;
 /** The instance rejects the API key. */
 export const EXIT_API_KEY_REJECTED = 4;
 
-/** At least one workflow failed; deploy still delivered the others. */
+/** At least one workflow failed (deploy still delivered the others), or a smoke test failed or timed out. */
 export const EXIT_PARTIAL_FAILURE = 5;
 
 /** The instance cannot save drafts (older than MIN_N8N_VERSION in core/n8n/n8n-api.ts): nothing was written. */
@@ -204,6 +205,17 @@ export function diffExitCode(report: DiffReport): ExitCode {
     return statusErrorExitCode(report.error);
   }
   return report.workflows.some(diffCounts) ? EXIT_DIFFERS : EXIT_OK;
+}
+
+/**
+ * The exit code of a smoke run on one target: the code of the call that stopped it (4 for a rejected API key, 3
+ * otherwise), 5 when a smoke test failed or timed out, else 0.
+ */
+export function smokeExitCode(report: SmokeReport): ExitCode {
+  if (report.error !== undefined) {
+    return readErrorExitCode(report.error.kind);
+  }
+  return report.results.every((result) => result.outcome === 'passed') ? EXIT_OK : EXIT_PARTIAL_FAILURE;
 }
 
 /** The exit code of a creds sync error: the list was left as it was. */

@@ -1,0 +1,361 @@
+import { describe, expect, test } from 'vitest';
+import { CommandContext } from '#src/cli/cli.model';
+import { FAKE_DEV_URL, FAKE_PROD_URL, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget } from '#src/cli/cli.fake';
+import { smokeCommand } from '#src/cli/commands/smoke/smoke.command';
+import { runCli } from '#src/cli/run-cli';
+import { fakeSmokeFile } from '#src/core/compile/smoke.fake';
+import { SmokeDefinition } from '#src/core/compile/smoke.model';
+import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
+import { fakeLockText } from '#src/core/lock/lock-file.fake';
+import { FakeN8n, FakeN8nOptions, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, unreachable } from '#src/core/n8n/n8n.fake';
+
+const YES = { positionals: ['orders'], values: { yes: true } };
+
+const ORDERS = fakeLocalWorkflow('orders', {
+  path: 'workflows/orders.workflow.ts',
+  name: 'Orders',
+  nodes: [
+    fakeNode({ id: 'a', name: 'Every morning', type: 'n8n-nodes-base.cron' }),
+    fakeNode({ id: 'b', name: 'Get mail', type: 'n8n-nodes-base.gmail', position: [200, 0] }),
+    fakeNode({ id: 'c', name: 'Format', type: 'n8n-nodes-base.set', position: [400, 0] }),
+  ],
+  connections: {
+    'Every morning': { main: [[{ node: 'Get mail', type: 'main', index: 0 }]] },
+    'Get mail': { main: [[{ node: 'Format', type: 'main', index: 0 }]] },
+  },
+});
+const REPORT = fakeLocalWorkflow('report', { path: 'workflows/report.workflow.ts', name: 'Report' });
+
+const SMOKE: SmokeDefinition = {
+  trigger: 'Every morning',
+  input: [{}],
+  samples: { 'Get mail': [{ subject: 'Order 1' }] },
+  expected: { Format: [{ subject: 'Order 1' }] },
+};
+
+/** A project with ORDERS (and its smoke file) and REPORT, on target dev of `n8n`. */
+function context(n8n: FakeN8n, overrides: Partial<CommandContext> = {}, smoke: SmokeDefinition | Record<string, unknown> = SMOKE): CommandContext {
+  return fakeContext({
+    registry: [smokeCommand],
+    loadProjectConfig: fakeSingleTarget(),
+    loadWorkflowFiles: () => Promise.resolve([ORDERS, REPORT].map(fakeWorkflowFile)),
+    loadSmokeFiles: () => Promise.resolve([fakeSmokeFile(ORDERS.path, smoke)]),
+    fetch: n8n.fetch,
+    ...fakeLockFile().context,
+    ...overrides,
+  });
+}
+
+function passedOutput(): string {
+  return [
+    'lift smoke · dev (https://n8n.example.com)',
+    '',
+    '✓ orders  passed  workflows/orders.workflow.ts  (execution 1)',
+    '',
+    '1 passed, 0 failed, 0 timed out, 0 not smoke tested',
+    '',
+  ].join('\n');
+}
+
+describe('smokeCommand', () => {
+  test('Should report the smoke test as passed, exit 0 and leave no smoke temp workflow when the result of a Cron workflow matches its smoke file', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run(YES, context(n8n));
+
+    expect([result, n8n.workflows]).toEqual([{ exitCode: 0, stdout: passedOutput(), stderr: '' }, []]);
+  });
+
+  test('Should show the expected and received values, exit 5, remove the smoke temp workflow and leave the draft unchanged when an expression gives an empty field', async () => {
+    const deployed = fakeN8nWorkflow(ORDERS, { id: 'ord1' });
+    const n8n = fakeN8n({ workflows: [deployed], execution: { outputs: { Format: [{ subject: '' }] } } });
+    const ctx = context(n8n, fakeLockFile({ text: fakeLockText({ orders: 'ord1' }) }).context);
+
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true } }, ctx);
+
+    expect([result, n8n.workflows]).toEqual([
+      {
+        exitCode: 5,
+        stdout: [
+          'lift smoke · dev (https://n8n.example.com)',
+          '',
+          '✗ orders  failed  workflows/orders.workflow.ts  (execution 1)',
+          '  node Format: [0].subject',
+          '    expected "Order 1"',
+          '    received ""',
+          '– report  not smoke tested  workflows/report.workflow.ts (no smoke file)',
+          '',
+          '0 passed, 1 failed, 0 timed out, 1 not smoke tested',
+          '',
+        ].join('\n'),
+        stderr: '',
+      },
+      [deployed],
+    ]);
+  });
+
+  test('Should send no email and give the next node the sample output when the smoke file has a sample for a Gmail node', async () => {
+    const n8n = fakeN8n();
+
+    await smokeCommand.run(YES, context(n8n));
+
+    expect([n8n.created[0]?.nodes.some((node) => JSON.stringify(node).includes('gmail')), n8n.executions[0]?.runs['Format']]).toEqual([false, [{ items: [{ subject: 'Order 1' }] }]]);
+  });
+
+  test('Should run from the local file and deploy nothing when the workflow was never deployed', async () => {
+    const n8n = fakeN8n();
+    const lock = fakeLockFile();
+
+    const result = await smokeCommand.run(YES, context(n8n, lock.context));
+
+    expect([result.exitCode, lock.writes, n8n.workflows]).toEqual([0, [], []]);
+  });
+
+  test('Should say to lift deploy before lift publish when the local file differs from its draft', async () => {
+    const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(ORDERS, { id: 'ord1', nodes: [] })] });
+    const ctx = context(n8n, fakeLockFile({ text: fakeLockText({ orders: 'ord1' }) }).context);
+
+    const result = await smokeCommand.run(YES, ctx);
+
+    expect(result.stdout).toContain('✓ orders  passed  workflows/orders.workflow.ts  (execution 1)\n  draft differs from the local file: lift deploy before lift publish\n');
+  });
+
+  test('Should list what will run, ask [y/N], and run nothing and exit 1 when the answer is Enter', async () => {
+    const n8n = fakeN8n();
+    const answer = fakeAnswer('');
+
+    const result = await smokeCommand.run({ positionals: [], values: {} }, context(n8n, { isInteractive: true, ask: answer.ask }));
+
+    expect([answer.prompts, result, n8n.calls.filter((call) => !call.startsWith('GET '))]).toEqual([
+      [
+        [
+          'lift smoke runs these workflows on n8n, each as a smoke temp workflow built from its local file:',
+          '',
+          'dev (https://n8n.example.com)\n– orders  workflows/orders.workflow.ts',
+          '',
+          'Their nodes run for real, except the nodes with samples: they can send messages or write data. Run 1 smoke test? [y/N] ',
+        ].join('\n'),
+      ],
+      { exitCode: 1, stdout: '', stderr: 'Nothing ran: the answer was not yes.\n' },
+      [],
+    ]);
+  });
+
+  test('Should run the smoke tests when the answer is yes', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run({ positionals: ['orders'], values: {} }, context(n8n, { isInteractive: true, ask: fakeAnswer('y').ask }));
+
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('Should run nothing, exit 1 and give lift smoke --yes next when there is no terminal to ask', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run({ positionals: ['orders'], values: {} }, context(n8n));
+
+    expect([result, n8n.calls.filter((call) => !call.startsWith('GET '))]).toEqual([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr: [
+          'dev (https://n8n.example.com)',
+          '– orders  workflows/orders.workflow.ts',
+          '',
+          'Nothing ran: lift smoke runs workflows for real and needs a yes, but there is no terminal to ask. Run it again with --yes.',
+          '',
+          '→ lift smoke orders --yes',
+          '',
+        ].join('\n'),
+      },
+      [],
+    ]);
+  });
+
+  test('Should list every workflow as not smoke tested, ask nothing and exit 0 when no workflow has a smoke file', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run({ positionals: [], values: {} }, context(n8n, { loadSmokeFiles: () => Promise.resolve([]) }));
+
+    expect([result.exitCode, result.stdout, n8n.calls]).toEqual([
+      0,
+      [
+        'lift smoke · dev (https://n8n.example.com)',
+        '',
+        '– orders  not smoke tested  workflows/orders.workflow.ts (no smoke file)',
+        '– report  not smoke tested  workflows/report.workflow.ts (no smoke file)',
+        '',
+        '0 passed, 0 failed, 0 timed out, 2 not smoke tested',
+        '',
+      ].join('\n'),
+      [],
+    ]);
+  });
+
+  test('Should exit 1 before anything runs when the smoke file names a node the workflow does not have', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run(YES, context(n8n, {}, { ...SMOKE, expected: { Nope: [] } }));
+
+    expect([result, n8n.calls]).toEqual([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr: [
+          '✗ workflows/orders.workflow.smoke.ts  expected on "Nope": no node named "Nope" in workflows/orders.workflow.ts',
+          '',
+          'Invalid smoke files. Smoke runs nothing.',
+          '',
+        ].join('\n'),
+      },
+      [],
+    ]);
+  });
+
+  test('Should exit 1 when the workflow named has no smoke file', async () => {
+    const result = await smokeCommand.run({ positionals: ['report'], values: { yes: true } }, context(fakeN8n()));
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: '',
+      stderr: 'Workflow report has no smoke file on target dev: write workflows/report.workflow.smoke.ts with defineSmoke.\n',
+    });
+  });
+
+  test('Should fail the smoke test, exit 5 and remove the smoke temp workflow when the execution does not end within --timeout', async () => {
+    const n8n = fakeN8n({ execution: { running: true } });
+
+    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, timeout: '30' } }, context(n8n));
+
+    expect([result.exitCode, result.stdout.split('\n').slice(2, 4), n8n.workflows]).toEqual([
+      5,
+      ['✗ orders  timed out after 30 s  workflows/orders.workflow.ts  (execution 1)', '  the execution did not end within 30 s; --timeout <seconds> waits longer'],
+      [],
+    ]);
+  });
+
+  test('Should warn with the workflow link and keep exit 0 when the smoke temp workflow cannot be removed', async () => {
+    const n8n = fakeN8n({ failures: [{ kind: 'http-error', call: 'DELETE /api/v1/workflows/w1', status: 500, message: 'boom' }] });
+
+    const result = await smokeCommand.run(YES, context(n8n));
+
+    expect([result.exitCode, result.stdout.split('\n').slice(3, 7)]).toEqual([
+      0,
+      [
+        '',
+        '! orders: the smoke temp workflow could not be removed  https://n8n.example.com/workflow/w1',
+        '  DELETE /api/v1/workflows/w1 : HTTP 500: boom',
+        '  the next lift smoke removes it',
+      ],
+    ]);
+  });
+
+  test('Should exit 1 when more than one name is given', async () => {
+    const result = await smokeCommand.run({ positionals: ['orders', 'report'], values: { yes: true } }, context(fakeN8n()));
+
+    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: 'lift smoke takes at most one workflow name or id, found 2: orders, report.\n' });
+  });
+
+  test('Should exit 1 when --timeout is not a whole number of seconds', async () => {
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true, timeout: '1.5' } }, context(fakeN8n()));
+
+    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: '--timeout takes a whole number of seconds above 0, found "1.5".\n' });
+  });
+});
+
+describe('lift smoke, whole output through runCli', () => {
+  test('Should print the passed smoke test when it is run with --yes', async () => {
+    const result = await runCli(['smoke', 'orders', '-t', 'dev', '--yes'], context(fakeN8n()));
+
+    expect(result).toEqual({ exitCode: 0, stdout: passedOutput(), stderr: '' });
+  });
+
+  test('Should give the result of each smoke tested workflow per target as JSON when --all --json --yes is given on several targets', async () => {
+    const dev = fakeN8n();
+    const prod = fakeN8n({ execution: { outputs: { Format: [] } } });
+    const ctx = context(dev, {
+      loadProjectConfig: fakeProjectConfig({
+        targets: { dev: { url: FAKE_DEV_URL, apiKey: 'dev-secret', workflows: './workflows' }, prod: { url: FAKE_PROD_URL, apiKey: 'prod-secret', workflows: './workflows' } },
+      }),
+      fetch: fakeN8nByOrigin({ [FAKE_DEV_URL]: dev, [FAKE_PROD_URL]: prod }),
+      loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(ORDERS)]),
+    });
+
+    const result = await runCli(['smoke', '--all', '--json', '--yes'], ctx);
+
+    const workflow = { stableName: 'orders', path: 'workflows/orders.workflow.ts', name: 'Orders', executionId: '1', differs: false, note: null };
+    const leftovers = { removed: [], failed: [] };
+    expect([result.exitCode, JSON.parse(result.stdout), result.stderr]).toEqual([
+      5,
+      {
+        targets: [
+          {
+            target: 'dev',
+            instance: FAKE_DEV_URL,
+            workflows: [{ ...workflow, outcome: 'passed', mismatches: [], error: null, removal: { status: 'removed' } }],
+            summary: { passed: 1, failed: 0, timedOut: 0, notSmokeTested: 0 },
+            leftovers,
+            error: null,
+            exitCode: 0,
+          },
+          {
+            target: 'prod',
+            instance: FAKE_PROD_URL,
+            workflows: [
+              {
+                ...workflow,
+                outcome: 'failed',
+                mismatches: [{ node: 'Format', kind: 'count', path: null, expected: 1, received: 0 }],
+                error: null,
+                removal: { status: 'removed' },
+              },
+            ],
+            summary: { passed: 0, failed: 1, timedOut: 0, notSmokeTested: 0 },
+            leftovers,
+            error: null,
+            exitCode: 5,
+          },
+        ],
+        exitCode: 5,
+      },
+      '',
+    ]);
+  });
+
+  test('Should tell the user to run lift ping and exit 3 when the instance cannot be reached', async () => {
+    const n8n = fakeN8n({ failures: [unreachable('POST /api/v1/workflows', 'connection refused')] } satisfies FakeN8nOptions);
+
+    const result = await runCli(['smoke', 'orders', '--yes'], context(n8n));
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: [
+        'lift smoke · dev (https://n8n.example.com)',
+        '',
+        '✗ orders  failed  workflows/orders.workflow.ts',
+        '  POST /api/v1/workflows : unreachable: connection refused',
+        '',
+        '0 passed, 1 failed, 0 timed out, 0 not smoke tested',
+        '',
+      ].join('\n'),
+      stderr: '✗ POST /api/v1/workflows : unreachable: connection refused\n  → lift ping\n',
+    });
+  });
+
+  test('Should list every exit code of smoke when its help is asked for', async () => {
+    const result = await runCli(['smoke', '--help'], context(fakeN8n()));
+
+    expect(result.stdout).toContain(
+      [
+        'Exit codes:',
+        '  0  Every smoke test passed, or there was none to run',
+        '  1  Usage error, missing or invalid boilerlift.config.ts or boilerlift.lock.json, unknown target or workflow, missing API key or workflows folder, invalid workflow or smoke files, or no yes: nothing ran',
+        '  3  The n8n instance cannot be reached, or a read failed',
+        '  4  The API key is rejected',
+        '  5  At least one smoke test failed or timed out',
+        '  8  Workflows use credentials the target does not provide: nothing ran',
+        '  9  Workflows use credential(), and the API key lacks the credential:list scope: nothing ran',
+      ].join('\n'),
+    );
+  });
+});
