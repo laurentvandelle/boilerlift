@@ -1,0 +1,47 @@
+import { StableName } from '#src/core/compile/workflow.model';
+
+/**
+ * One item of n8n data, as a smoke file writes it: the `json` of the item, `{ email: 'ada@example.com' }`. Binary data
+ * is not written.
+ */
+export type SmokeItem = Readonly<Record<string, unknown>>;
+
+/**
+ * What `defineSmoke` takes: the one smoke test of a workflow, in its smoke file `<stable name>.workflow.smoke.ts`.
+ * Every key names a node of the workflow by its name.
+ */
+export interface SmokeDefinition {
+  /** The trigger node the smoke test starts from. Its output is `input`, so `$json` and `$('Trigger')` read it. */
+  trigger: string;
+  /** The items the trigger outputs, in the shape the real trigger gives. */
+  input: readonly SmokeItem[];
+  /** Node name → the items it outputs instead of running: those nodes never run. */
+  samples?: Readonly<Record<string, readonly SmokeItem[]>>;
+  /**
+   * Node name → the items it must output: the same number of items, and each field listed equal to the one received
+   * (fields not listed are ignored, nested objects too).
+   */
+  expected: Readonly<Record<string, readonly SmokeItem[]>>;
+}
+
+/** One file found next to the workflow files: the default export of a `.workflow.smoke.ts` module, or why it could not be read. */
+export type SmokeFile = { path: string; content: unknown } | { path: string; error: string };
+
+/**
+ * Reads every smoke file under `folder`, sorted by path; `[]` when the folder does not exist. A port: the CLI fills it
+ * with `CommandContext.loadSmokeFiles`.
+ */
+export type SmokeFileLoader = (folder: string) => Promise<SmokeFile[]>;
+
+/** A smoke file that loaded, with the path of the workflow file it pairs with. */
+export interface LocalSmoke {
+  /** The stable name of the workflow it tests: its file base name without `.workflow.smoke.ts`. */
+  stableName: StableName;
+  path: string;
+  /** The workflow file it pairs with: the same folder and base name, `<stable name>.workflow.ts`. */
+  workflowPath: string;
+  trigger: string;
+  input: SmokeItem[];
+  samples: Record<string, SmokeItem[]>;
+  expected: Record<string, SmokeItem[]>;
+}

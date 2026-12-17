@@ -10,6 +10,7 @@ import {
   isFile,
   loadCredentialsFiles,
   loadProjectConfig,
+  loadSmokeFiles,
   loadWorkflowFiles,
   readLockFile,
   readPath,
@@ -38,6 +39,23 @@ async function write(folder: string, path: string, content: string): Promise<voi
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, content);
 }
+
+describe('loadSmokeFiles', () => {
+  test('Should read only the smoke files of every subfolder, sorted, when the folder holds workflow and smoke files', async () => {
+    const cwd = await tempFolder();
+    const smoke = { trigger: 'Start', input: [{}], expected: {} };
+    await write(cwd, 'workflows/crm/import.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/crm/import.workflow.smoke.ts', workflowModule(smoke));
+    await write(cwd, 'workflows/billing.workflow.smoke.ts', workflowModule(smoke));
+
+    const files = await loadSmokeFiles(cwd, 'workflows');
+
+    expect(files).toEqual([
+      { path: 'workflows/billing.workflow.smoke.ts', content: smoke },
+      { path: 'workflows/crm/import.workflow.smoke.ts', content: smoke },
+    ]);
+  });
+});
 
 describe('loadWorkflowFiles', () => {
   test('Should read the files of every subfolder, sorted, with paths from the folder when the workflows are nested', async () => {
