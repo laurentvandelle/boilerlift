@@ -20,10 +20,10 @@ import { runCli } from '#src/cli/run-cli';
 const TEXT = { positionals: [], values: {} };
 const JSON_INPUT = { positionals: [], values: { json: true } };
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.json', name: 'CRM import' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.workflow.ts', name: 'CRM import' });
 const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.workflow.ts', name: 'Daily report' });
 const INVOICE = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts', name: 'Invoice sync' });
-const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.json', name: 'Weekly' });
+const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.workflow.ts', name: 'Weekly' });
 const HAND_MADE = fakeLocalWorkflow('hand-made', { name: 'Hand made' });
 const OLD_HAND_MADE = fakeLocalWorkflow('old-hand-made', { name: 'Old hand made' });
 const FILES = [CRM, REPORT, INVOICE, WEEKLY].map(fakeWorkflowFile);
@@ -142,7 +142,7 @@ describe('statusCommand', () => {
       instance: 'https://n8n.example.com',
       message: null,
       workflows: [
-        { state: 'differs', stableName: 'crm-import', path: 'workflows/crm-import.json', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', next: 'lift deploy' },
+        { state: 'differs', stableName: 'crm-import', path: 'workflows/crm-import.workflow.ts', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', next: 'lift deploy' },
         { state: 'draft-pending', stableName: 'daily-report', id: 'rep1', url: 'https://n8n.example.com/workflow/rep1', next: 'lift publish daily-report' },
         { state: 'missing', stableName: 'invoice-sync', id: null, url: null, next: 'lift deploy' },
         { state: 'archived', stableName: 'weekly', id: 'wk1', url: 'https://n8n.example.com/workflow/wk1', next: 'lift deploy' },
@@ -293,7 +293,7 @@ describe('statusCommand', () => {
   });
 
   test('Should exit 1 when a workflow file does not load', async () => {
-    const ctx = context(mixedInstance(), { loadWorkflowFiles: () => Promise.resolve([{ path: 'workflows/Bad Name.json', content: {} }]) });
+    const ctx = context(mixedInstance(), { loadWorkflowFiles: () => Promise.resolve([{ path: 'workflows/Bad Name.workflow.ts', content: {} }]) });
 
     const result = await statusCommand.run(TEXT, ctx);
 

@@ -55,7 +55,7 @@ Removed from the project:
 - old-report  Old report (old1): will be archived
 
 Not deployed yet:
-+ invoice-sync  workflows/invoice-sync.json
++ invoice-sync  workflows/invoice-sync.workflow.ts
 
 Not in my project (clean never touches them):
 · Hand made (h1)

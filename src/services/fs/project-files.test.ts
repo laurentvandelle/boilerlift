@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
+import { loadWorkflows } from '#src/core/compile/load-workflows';
 import {
   createFile,
   isDirectory,
@@ -18,6 +19,11 @@ import {
 } from '#src/services/fs/project-files';
 
 const WORKFLOW = { name: 'Invoice sync', nodes: [], connections: {} };
+
+/** The text of a `.workflow.ts` file whose default export is `content`. */
+function workflowModule(content: object): string {
+  return `const workflow: object = ${JSON.stringify(content)};\nexport default workflow;\n`;
+}
 
 /** A new empty folder in the system temp folder, deleted when the test ends. */
 async function tempFolder(): Promise<string> {
@@ -36,52 +42,69 @@ async function write(folder: string, path: string, content: string): Promise<voi
 describe('loadWorkflowFiles', () => {
   test('Should read the files of every subfolder, sorted, with paths from the folder when the workflows are nested', async () => {
     const cwd = await tempFolder();
-    await write(cwd, 'workflows/zeta.json', JSON.stringify(WORKFLOW));
-    await write(cwd, 'workflows/crm/import.json', JSON.stringify(WORKFLOW));
-    await write(cwd, 'workflows/billing/invoice.workflow.ts', `const workflow: object = ${JSON.stringify(WORKFLOW)};\nexport default workflow;\n`);
+    await write(cwd, 'workflows/zeta.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/crm/import.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/billing/invoice.workflow.ts', workflowModule(WORKFLOW));
 
     const files = await loadWorkflowFiles(cwd, 'workflows');
 
     expect(files).toEqual([
       { path: 'workflows/billing/invoice.workflow.ts', content: WORKFLOW },
-      { path: 'workflows/crm/import.json', content: WORKFLOW },
-      { path: 'workflows/zeta.json', content: WORKFLOW },
+      { path: 'workflows/crm/import.workflow.ts', content: WORKFLOW },
+      { path: 'workflows/zeta.workflow.ts', content: WORKFLOW },
     ]);
   });
 
   test('Should skip every file under node_modules when the folder holds one', async () => {
     const cwd = await tempFolder();
-    await write(cwd, 'workflows/a.json', JSON.stringify(WORKFLOW));
+    await write(cwd, 'workflows/a.workflow.ts', workflowModule(WORKFLOW));
     await write(cwd, 'workflows/node_modules/some-package/package.json', '{"name":"some-package"}');
-    await write(cwd, 'workflows/crm/node_modules/b.json', JSON.stringify(WORKFLOW));
+    await write(cwd, 'workflows/crm/node_modules/b.workflow.ts', workflowModule(WORKFLOW));
 
     const files = await loadWorkflowFiles(cwd, 'workflows');
 
-    expect(files.map((file) => file.path)).toEqual(['workflows/a.json']);
+    expect(files.map((file) => file.path)).toEqual(['workflows/a.workflow.ts']);
   });
 
-  test('Should skip the other files when the folder holds files that are neither .workflow.ts nor .json', async () => {
+  test('Should skip the other files when the folder holds files that are not .workflow.ts', async () => {
     const cwd = await tempFolder();
-    await write(cwd, 'workflows/a.json', JSON.stringify(WORKFLOW));
+    await write(cwd, 'workflows/a.workflow.ts', workflowModule(WORKFLOW));
     await write(cwd, 'workflows/notes.md', '# Notes\n');
     await write(cwd, 'workflows/helper.ts', 'export const helper = 1;\n');
+    await write(cwd, 'workflows/export.json', JSON.stringify(WORKFLOW));
 
     const files = await loadWorkflowFiles(cwd, 'workflows');
 
-    expect(files.map((file) => file.path)).toEqual(['workflows/a.json']);
+    expect(files.map((file) => file.path)).toEqual(['workflows/a.workflow.ts']);
   });
 
-  test('Should return the parse error of that file and read the others when a JSON file is invalid', async () => {
+  test('Should load only orders when the folder holds orders.workflow.ts and invoices.json', async () => {
     const cwd = await tempFolder();
-    await write(cwd, 'workflows/a.json', JSON.stringify(WORKFLOW));
-    await write(cwd, 'workflows/broken.json', '');
+    await write(cwd, 'workflows/orders.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/invoices.json', JSON.stringify(WORKFLOW));
 
-    const files = await loadWorkflowFiles(cwd, 'workflows');
+    const loaded = loadWorkflows(await loadWorkflowFiles(cwd, 'workflows'));
 
-    expect(files).toEqual([
-      { path: 'workflows/a.json', content: WORKFLOW },
-      { path: 'workflows/broken.json', error: 'Unexpected end of JSON input' },
-    ]);
+    expect(loaded).toMatchObject({ ok: true, value: [{ stableName: 'orders', path: 'workflows/orders.workflow.ts' }] });
+  });
+
+  test('Should report no duplicate stable name when the folder holds orders.workflow.ts and orders.json', async () => {
+    const cwd = await tempFolder();
+    await write(cwd, 'workflows/orders.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/orders.json', JSON.stringify(WORKFLOW));
+
+    const loaded = loadWorkflows(await loadWorkflowFiles(cwd, 'workflows'));
+
+    expect(loaded).toMatchObject({ ok: true, value: [{ stableName: 'orders', path: 'workflows/orders.workflow.ts' }] });
+  });
+
+  test('Should give no workflow and no problem when the only file of the folder is an invalid .json', async () => {
+    const cwd = await tempFolder();
+    await write(cwd, 'workflows/broken.json', '{ not json');
+
+    const loaded = loadWorkflows(await loadWorkflowFiles(cwd, 'workflows'));
+
+    expect(loaded).toEqual({ ok: true, value: [] });
   });
 
   test('Should return the error of that file when a .workflow.ts file throws on import', async () => {

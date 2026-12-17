@@ -45,7 +45,7 @@ export type CredentialSlot<Key extends string> = { [Type in CredentialTypeOf<Key
 export interface CredentialUse {
   /** The path of the workflow file. */
   path: string;
-  /** The file base name without `.workflow.ts` / `.json`. */
+  /** The file base name without `.workflow.ts`. */
   workflow: string;
   node: string;
   key: string;

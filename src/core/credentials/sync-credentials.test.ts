@@ -145,7 +145,7 @@ declare module 'boilerlift' {
     const { report } = await sync({
       credentials: [fakeCredential('Slack')],
       files: [
-        fakeWorkflowFileUsing('workflows/zeta.json', ['stripe', 'slack', 'stripe']),
+        fakeWorkflowFileUsing('workflows/zeta.workflow.ts', ['stripe', 'slack', 'stripe']),
         fakeWorkflowFileUsing('workflows/alpha.workflow.ts', ['stripe'], 'stripeApi'),
       ],
     });
@@ -154,7 +154,7 @@ declare module 'boilerlift' {
   });
 
   test('Should give no type when no list ever held the missing key', async () => {
-    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.json', ['ghost'], 'unknown')] });
+    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown')] });
 
     expect(report).toMatchObject({ missing: [{ key: 'ghost', type: undefined }] });
   });
@@ -167,7 +167,7 @@ declare module 'boilerlift' {
   });
 
   test('Should report every key missing when the instance has no credentials and workflows use some', async () => {
-    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.json', ['slack'])] });
+    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['slack'])] });
 
     expect(report).toMatchObject({ credentials: [], missing: [{ key: 'slack' }] });
   });

@@ -24,13 +24,13 @@ import { LockStore } from '#src/core/lock/lock-file.model';
 import { CREDENTIAL_LIST_SCOPE, MIN_N8N_VERSION } from '#src/core/n8n/n8n-api';
 
 const DESCRIPTION = `Delivers every workflow in the workflows folder of a target of ./${CONFIG_FILE}
-(*.workflow.ts with a default export, or *.json), pasted from an n8n export, to its n8n instance:
+(*.workflow.ts with a default export), pasted from an n8n export, to its n8n instance:
   new workflows are created (never published) and their n8n ids recorded in ./${LOCK_FILE},
   changed workflows are updated as drafts: the published version keeps running until
   lift publish publishes them,
   unchanged workflows are skipped,
   workflows deleted (archived) in the n8n editor are restored as unpublished drafts.
-The stable name is the file name without .workflow.ts / .json: 1 to 64 of a-z, 0-9 and -.
+The stable name is the file name without .workflow.ts: 1 to 64 of a-z, 0-9 and -.
 Each delivered workflow also gets the tag boilerlift:<target>, for display in n8n only; set
 tag: false on the target in ./${CONFIG_FILE} to turn it off. A tag failure is only a warning.
 

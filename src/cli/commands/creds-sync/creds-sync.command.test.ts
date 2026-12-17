@@ -45,7 +45,7 @@ describe('credsSyncCommand', () => {
       loadWorkflowFiles: workflowFolders({
         './workflows': [
           fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'gmailOAuth2'),
-          fakeWorkflowFileUsing('workflows/crm-import.json', ['gmail-sales', 'slack'], 'gmailOAuth2'),
+          fakeWorkflowFileUsing('workflows/crm-import.workflow.ts', ['gmail-sales', 'slack'], 'gmailOAuth2'),
         ],
       }),
     });
@@ -67,7 +67,7 @@ describe('credsSyncCommand', () => {
     });
     const ctx = context({
       fetch: fakeN8n().fetch,
-      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/invoice-sync.json', ['gmail-sales'], 'unknown')] }),
+      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'unknown')] }),
       ...folder.context,
     });
 
@@ -92,7 +92,7 @@ describe('credsSyncCommand', () => {
     const ctx = context({
       loadProjectConfig: fakeTwoTargets(),
       fetch: fakeN8nByOrigin({ [DEV_URL]: fakeN8n(), [PROD_URL]: fakeN8n() }),
-      loadWorkflowFiles: workflowFolders({ './dev': [], './prod': [fakeWorkflowFileUsing('prod/billing.json', ['stripe'])] }),
+      loadWorkflowFiles: workflowFolders({ './dev': [], './prod': [fakeWorkflowFileUsing('prod/billing.workflow.ts', ['stripe'])] }),
     });
 
     const result = await credsSyncCommand.run({ positionals: [], values: { target: 'dev' } }, ctx);
@@ -103,7 +103,7 @@ describe('credsSyncCommand', () => {
   test('Should print the list and the missing keys of the target as JSON when --json is set', async () => {
     const ctx = context({
       fetch: fakeN8n({ credentials: [fakeCredential('Slack', { id: '7', type: 'slackApi' })] }).fetch,
-      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/a.json', ['ghost'], 'unknown')] }),
+      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown')] }),
     });
 
     const result = await credsSyncCommand.run(JSON_INPUT, ctx);

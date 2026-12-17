@@ -10,8 +10,8 @@ import { runCli } from '#src/cli/run-cli';
 const TEXT: CommandInput = { positionals: [], values: {} };
 const YES: CommandInput = { positionals: [], values: { yes: true } };
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.json', name: 'CRM import' });
-const NEW = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.json', name: 'Invoice sync' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.workflow.ts', name: 'CRM import' });
+const NEW = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts', name: 'Invoice sync' });
 const OLD = fakeLocalWorkflow('old-report', { name: 'Old report' });
 const LEGACY = fakeLocalWorkflow('legacy', { name: 'Legacy' });
 const HAND_MADE = fakeLocalWorkflow('hand-made', { name: 'Hand made' });
@@ -88,7 +88,7 @@ describe('cleanCommand', () => {
         '- old-report  archived  Old report (old1)',
         '',
         'Not deployed yet:',
-        '+ invoice-sync  workflows/invoice-sync.json',
+        '+ invoice-sync  workflows/invoice-sync.workflow.ts',
         '',
         'Not in my project (clean never touches them):',
         '· Hand made (h1)',
@@ -141,7 +141,7 @@ describe('cleanCommand', () => {
         '- old-report  Old report (old1): will be archived',
         '',
         'Not deployed yet:',
-        '+ invoice-sync  workflows/invoice-sync.json',
+        '+ invoice-sync  workflows/invoice-sync.workflow.ts',
         '',
         'Not in my project (clean never touches them):',
         '· Hand made (h1)',
@@ -173,7 +173,7 @@ describe('cleanCommand', () => {
         { stableName: 'legacy', id: 'leg1', name: 'Legacy', state: 'already-archived', next: 'lift clean --yes' },
         { stableName: 'old-report', id: 'old1', name: 'Old report', state: 'to-archive', next: 'lift clean --yes' },
       ],
-      notDeployed: [{ stableName: 'invoice-sync', path: 'workflows/invoice-sync.json', next: 'lift deploy' }],
+      notDeployed: [{ stableName: 'invoice-sync', path: 'workflows/invoice-sync.workflow.ts', next: 'lift deploy' }],
       unmanaged: [{ id: 'h1', name: 'Hand made', next: null }],
       exitCode: 11,
     });
@@ -292,7 +292,7 @@ describe('cleanCommand', () => {
         '- old-report  deleted  Old report (old1)',
         '',
         'Not deployed yet:',
-        '+ invoice-sync  workflows/invoice-sync.json',
+        '+ invoice-sync  workflows/invoice-sync.workflow.ts',
         '',
         'Not in my project (clean never touches them):',
         '· Hand made (h1)',

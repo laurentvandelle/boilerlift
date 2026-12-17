@@ -66,9 +66,9 @@ Colour is never the only carrier of meaning: with colour off, every symbol, word
 ```text
 lift deploy · dev (https://n8n.example.com)
 
-+ crm-import    created  workflows/crm-import.json
-~ daily-report  updated  workflows/daily-report.json (draft; published version still running)
-↺ weekly-sync   restored  workflows/weekly-sync.json (unpublished draft)
++ crm-import    created  workflows/crm-import.workflow.ts
+~ daily-report  updated  workflows/daily-report.workflow.ts (draft; published version still running)
+↺ weekly-sync   restored  workflows/weekly-sync.workflow.ts (unpublished draft)
 ✗ invoices      failed
   PUT /api/v1/workflows/inv1 : HTTP 500: boom
   → Check the workflow file and the n8n instance, then run deploy again

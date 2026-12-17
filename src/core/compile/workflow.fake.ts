@@ -22,11 +22,11 @@ export function fakeStableName(value: string): StableName {
   return value;
 }
 
-/** A local workflow, as `loadWorkflows` returns it, read from `workflows/{stableName}.json` unless `path` says otherwise. */
+/** A local workflow, as `loadWorkflows` returns it, read from `workflows/{stableName}.workflow.ts` unless `path` says otherwise. */
 export function fakeLocalWorkflow(stableName: string, overrides: Partial<Omit<LocalWorkflow, 'stableName'>> = {}): LocalWorkflow {
   return {
     stableName: fakeStableName(stableName),
-    path: `workflows/${stableName}.json`,
+    path: `workflows/${stableName}.workflow.ts`,
     name: `Workflow ${stableName}`,
     nodes: [fakeNode()],
     connections: {},

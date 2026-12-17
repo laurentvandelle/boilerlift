@@ -6,11 +6,11 @@ import { fakeManaged } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeN8n, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
 import { WorkflowToRemove } from '#src/core/removal/removal.model';
 
-const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.json', name: 'CRM import' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm-import.workflow.ts', name: 'CRM import' });
 const OLD = fakeLocalWorkflow('old-report', { name: 'Old report' });
 const LEGACY = fakeLocalWorkflow('legacy', { name: 'Legacy' });
 const HAND_MADE = fakeLocalWorkflow('hand-made', { name: 'Hand made' });
-const NEW = { stableName: fakeStableName('invoice-sync'), path: 'workflows/invoice-sync.json' };
+const NEW = { stableName: fakeStableName('invoice-sync'), path: 'workflows/invoice-sync.workflow.ts' };
 
 /** OLD is on the instance, LEGACY archived; one hand-made workflow, and one archived one. */
 function instance(): FakeN8n {

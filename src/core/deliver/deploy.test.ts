@@ -39,7 +39,7 @@ describe('deploy', () => {
       results: [
         {
           stableName: 'invoice-sync',
-          path: 'workflows/invoice-sync.json',
+          path: 'workflows/invoice-sync.workflow.ts',
           action: 'created',
           id: 'w1',
           name: 'Workflow invoice-sync',
@@ -256,7 +256,7 @@ describe('deploy', () => {
     expect(report.results).toEqual([
       {
         stableName: 'crm',
-        path: 'workflows/crm.json',
+        path: 'workflows/crm.workflow.ts',
         action: 'failed',
         id: 'arc',
         name: 'Workflow crm',
@@ -334,7 +334,7 @@ describe('deploy', () => {
 
     const report = await run([fakeLocalWorkflow('a'), fakeLocalWorkflow('b')], n8n);
 
-    expect(report.results[1]).toEqual({ stableName: 'b', path: 'workflows/b.json', action: 'not-processed', name: 'Workflow b' });
+    expect(report.results[1]).toEqual({ stableName: 'b', path: 'workflows/b.workflow.ts', action: 'not-processed', name: 'Workflow b' });
   });
 
   test('Should stop the run and name the created id when the lock file cannot be written', async () => {

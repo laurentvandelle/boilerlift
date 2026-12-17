@@ -6,8 +6,8 @@ import { FAKE_INSTANCE, fakeLockStore, fakeLockText } from '#src/core/lock/lock-
 import { FakeN8n, fakeConnectedTarget, fakeN8n, fakeN8nWorkflow, unreachable } from '#src/core/n8n/n8n.fake';
 
 const OTHER_URL = 'https://other.example.com';
-const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.json' });
-const OLD = fakeLocalWorkflow('old-report', { path: 'staging/old-report.json' });
+const CRM = fakeLocalWorkflow('crm-import', { path: 'dev/crm-import.workflow.ts' });
+const OLD = fakeLocalWorkflow('old-report', { path: 'staging/old-report.workflow.ts' });
 
 /** CRM and OLD are deployed on the instance. */
 function instance(): FakeN8n {

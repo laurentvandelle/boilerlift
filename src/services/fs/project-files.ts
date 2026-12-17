@@ -169,10 +169,6 @@ export async function loadWorkflowFiles(cwd: string, dir: string): Promise<Workf
 async function readWorkflowFile(cwd: string, absolute: string): Promise<WorkflowFile> {
   const path = relative(cwd, absolute).split(sep).join('/');
   try {
-    if (absolute.endsWith('.json')) {
-      const content: unknown = JSON.parse(await readFile(absolute, 'utf8'));
-      return { path, content };
-    }
     // Node 22.18 and later strip TypeScript types natively, so a .workflow.ts file imports as is.
     const module: unknown = await import(pathToFileURL(absolute).href);
     return { path, content: isRecord(module) ? module.default : undefined };

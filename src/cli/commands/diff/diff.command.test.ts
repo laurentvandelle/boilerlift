@@ -11,13 +11,13 @@ import { runCli } from '#src/cli/run-cli';
 const TEXT = { positionals: [], values: {} };
 
 const CRM = fakeLocalWorkflow('crm-import', {
-  path: 'workflows/crm-import.json',
+  path: 'workflows/crm-import.workflow.ts',
   name: 'CRM import',
   nodes: [fakeNode({ name: 'Fetch', parameters: { url: 'https://api.example.com/v2' } })],
 });
 const REPORT = fakeLocalWorkflow('daily-report', { path: 'workflows/daily-report.workflow.ts', name: 'Daily report' });
 const INVOICE = fakeLocalWorkflow('invoice-sync', { path: 'workflows/invoice-sync.workflow.ts', name: 'Invoice sync' });
-const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.json', name: 'Weekly' });
+const WEEKLY = fakeLocalWorkflow('weekly', { path: 'workflows/weekly.workflow.ts', name: 'Weekly' });
 const FILES = [CRM, REPORT, INVOICE, WEEKLY].map(fakeWorkflowFile);
 
 /** CRM's Fetch url was changed in the editor, REPORT is identical, WEEKLY is archived, INVOICE is not recorded. */
@@ -192,7 +192,7 @@ describe('lift diff, whole output through runCli', () => {
           {
             state: 'differs',
             stableName: 'crm-import',
-            path: 'workflows/crm-import.json',
+            path: 'workflows/crm-import.workflow.ts',
             name: 'CRM import',
             id: 'crm1',
             url: 'https://n8n.example.com/workflow/crm1',

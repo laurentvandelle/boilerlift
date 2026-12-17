@@ -17,10 +17,11 @@ lift deploy --json     # the report as JSON, for scripts and AI agents
 ```text
 workflows/
   invoice-sync.workflow.ts   # export default <workflow pasted from an n8n export>
-  crm/crm-import.json        # a workflow exported from n8n
+  crm/crm-import.workflow.ts # another workflow, in a subfolder
+  notes.md                   # not a .workflow.ts file: ignored, like a .json export
 ```
 
-`deploy` checks every file, `.workflow.ts` and `.json` alike, with the same rules as the editor (see [Write a workflow](../workflows.md)): the workflow has a `name`, `nodes` and `connections`; every node has `name`, `type`, `typeVersion`, `position` and `parameters`; node names are unique; every connection goes from and to an existing node; `pinData`, when set, is an object whose keys are node names and whose values are lists (the items in them are not checked). One wrong file refuses the whole run, names the file and what is wrong, and exits 1.
+`deploy` reads only the `.workflow.ts` files, and checks each one with the same rules as the editor (see [Write a workflow](../workflows.md)): the workflow has a `name`, `nodes` and `connections`; every node has `name`, `type`, `typeVersion`, `position` and `parameters`; node names are unique; every connection goes from and to an existing node; `pinData`, when set, is an object whose keys are node names and whose values are lists (the items in them are not checked). One wrong file refuses the whole run, names the file and what is wrong, and exits 1.
 
 Then it reads the instance's API spec (`GET /api/v1/openapi.yml`). If the instance cannot save drafts (older than the `MIN_N8N_VERSION` of [`src/core/n8n/n8n-api.ts`](../../src/core/n8n/n8n-api.ts)), it stops, changes nothing and exits 6.
 

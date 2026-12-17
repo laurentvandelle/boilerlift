@@ -30,12 +30,12 @@ describe('nodeContext', () => {
   test('Should resolve the paths of the file adapters from cwd when it builds the context', async () => {
     const cwd = await tempFolder();
     await write(cwd, 'boilerlift.lock.json', '{}\n');
-    await write(cwd, 'workflows/a.json', '{}');
+    await write(cwd, 'workflows/a.workflow.ts', '{}');
     const ctx = nodeContext(cwd);
 
     const read = [await ctx.readLockFile('boilerlift.lock.json'), await ctx.isDirectory('workflows'), await ctx.readPath('workflows')];
 
-    expect(read).toEqual(['{}\n', true, { kind: 'folder', entries: ['a.json'] }]);
+    expect(read).toEqual(['{}\n', true, { kind: 'folder', entries: ['a.workflow.ts'] }]);
   });
 });
 
