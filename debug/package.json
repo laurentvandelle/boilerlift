@@ -8,5 +8,8 @@
   "dependencies": {
     "boilerlift": "file:../dist"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@n8n/workflow-sdk": "^1.6.3"
+  }
 }
