@@ -12,7 +12,7 @@
 ## Shape
 
 - `bin.ts` is the executable: it hands `process.argv` and `nodeContext(process.cwd())` (`cli/node-context.ts`) to `runCli`, then writes the `CliResult`. An error that escapes a command reaches it and exits 1 with its stack.
-- `index.ts` is the package entry point: what workflow files and `boilerlift.config.ts` import from `'boilerlift'` (`defineWorkflow`, `defineSmoke`, `defineConfig` and their types). Everything it exports is public API.
+- `index.ts` is the package entry point: what workflow files and `boilerlift.config.ts` import from `'boilerlift'` (`defineWorkflow`, `defineSmoke`, `present`, `defineConfig` and their types). Everything it exports is public API.
 - Imports across folders use the `#src/` alias (`#src/cli/cli.model`). Relative imports fail lint. Node.js resolves the alias at runtime through `package.json` `imports` (`#src/*` → `./dist/*.js`). `tsconfig.json` `paths` maps it to `src/` for type-checking and lint, and `vitest.config.mts` maps it in tests. The alias must start with `#`: Node.js rejects other prefixes such as `@/`.
 - Type files are named `*.model.ts` and hold types only.
 - Rule files are named `*.rules.ts` and hold pure functions only: no port, no I/O, no `async`. No check enforces this.

@@ -19,9 +19,14 @@ export interface SmokeDefinition {
   samples?: Readonly<Record<string, readonly SmokeItem[]>>;
   /**
    * Node name → the items it must output: the same number of items, and each field listed equal to the one received
-   * (fields not listed are ignored, nested objects too).
+   * (fields not listed are ignored, nested objects too). A field set to `present()` only has to have a value.
    */
   expected: Readonly<Record<string, readonly SmokeItem[]>>;
+}
+
+/** What `present()` stores in an expected item: the field must have a value, whatever it is. */
+export interface PresentMarker {
+  boilerlift: 'present';
 }
 
 /** One file found next to the workflow files: the default export of a `.workflow.smoke.ts` module, or why it could not be read. */

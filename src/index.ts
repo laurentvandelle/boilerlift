@@ -8,8 +8,8 @@ export type {
   CredentialMarker,
   CredentialSlot,
 } from '#src/core/compile/credential.model';
-export { defineSmoke } from '#src/core/compile/define-smoke';
-export type { SmokeDefinition, SmokeItem } from '#src/core/compile/smoke.model';
+export { defineSmoke, present } from '#src/core/compile/define-smoke';
+export type { PresentMarker, SmokeDefinition, SmokeItem } from '#src/core/compile/smoke.model';
 export { defineWorkflow } from '#src/core/compile/define-workflow';
 export type { Workflow, WorkflowConnection, WorkflowConnections, WorkflowNode } from '#src/core/compile/workflow.model';
 export { defineConfig } from '#src/core/config/project-config';

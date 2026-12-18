@@ -4,6 +4,7 @@ import { fakeLocalWorkflow, fakeNode, fakeStableName } from '#src/core/compile/w
 import { isRecord } from '#src/core/common/is-record';
 import { err } from '#src/core/common/result';
 import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
+import { present } from '#src/core/compile/define-smoke';
 import { buildSmokeTemp, compareOutput, isLeftover, isSmokeConfirmed, isTriggerNode, pairSmokes, smokeTempName } from '#src/core/smoke/smoke.rules';
 
 const ORDERS = fakeLocalWorkflow('orders', {
@@ -146,6 +147,24 @@ describe('buildSmokeTemp', () => {
 });
 
 describe('compareOutput', () => {
+  test('Should find no mismatch when a present() field has any value', () => {
+    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ id: '5f0c2a1e-9d3b-4c6a-8e7f-1a2b3c4d5e6f' }] }] });
+
+    expect(mismatches).toEqual([]);
+  });
+
+  test('Should report a present() field when the node did not output it', () => {
+    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ message: 'Hello' }] }] });
+
+    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: present(), received: undefined }]);
+  });
+
+  test('Should report a present() field when its value is null', () => {
+    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ id: null }] }] });
+
+    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: present(), received: null }]);
+  });
+
   test('Should find no mismatch when every listed field is equal, whatever the other fields', () => {
     const mismatches = compareOutput({ Format: [{ text: 'Order 1', customer: { email: 'a@b.c' } }] }, {
       Format: [{ items: [{ text: 'Order 1', at: '2026-12-17', customer: { email: 'a@b.c', id: 4 } }] }],

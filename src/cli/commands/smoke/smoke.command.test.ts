@@ -3,6 +3,7 @@ import { CommandContext } from '#src/cli/cli.model';
 import { FAKE_DEV_URL, FAKE_PROD_URL, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget } from '#src/cli/cli.fake';
 import { smokeCommand } from '#src/cli/commands/smoke/smoke.command';
 import { runCli } from '#src/cli/run-cli';
+import { present } from '#src/core/compile/define-smoke';
 import { fakeSmokeFile } from '#src/core/compile/smoke.fake';
 import { SmokeDefinition } from '#src/core/compile/smoke.model';
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
@@ -92,6 +93,28 @@ describe('smokeCommand', () => {
       },
       [deployed],
     ]);
+  });
+
+  test('Should show any value as expected and exit 5 when a present() field is missing from the output', async () => {
+    const n8n = fakeN8n({ execution: { outputs: { Format: [{ subject: 'Order 1' }] } } });
+
+    const result = await smokeCommand.run(YES, context(n8n, {}, { ...SMOKE, expected: { Format: [{ subject: 'Order 1', id: present() }] } }));
+
+    expect(result).toEqual({
+      exitCode: 5,
+      stdout: [
+        'lift smoke · dev (https://n8n.example.com)',
+        '',
+        '✗ orders  failed  workflows/orders.workflow.ts  (execution 1)',
+        '  node Format: [0].id',
+        '    expected (any value)',
+        '    received (no value)',
+        '',
+        '0 passed, 1 failed, 0 timed out, 0 not smoke tested',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
   });
 
   test('Should send no email and give the next node the sample output when the smoke file has a sample for a Gmail node', async () => {

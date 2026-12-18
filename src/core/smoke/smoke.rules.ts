@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isPresentMarker } from '#src/core/compile/define-smoke';
 import { LocalSmoke, SmokeItem } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
@@ -196,7 +197,8 @@ export function hasEnded(status: string): boolean {
  * Compares the output of each node of `expected` with what it output in the execution (`runs`): every item of every
  * run, every output in order. A node that did not run, another number of items, or a listed field that differs is a
  * mismatch. A field the smoke file does not list is ignored; a nested object is compared the same way, field by field.
- * Any other value (a list, a text, a number) must be equal as a whole.
+ * A field set to `present()` only has to have a value (not `undefined` or `null`). Any other value (a list, a text, a
+ * number) must be equal as a whole.
  */
 export function compareOutput(expected: Readonly<Record<string, readonly SmokeItem[]>>, runs: Readonly<Record<string, N8nNodeRun[]>>): NodeMismatch[] {
   const mismatches: NodeMismatch[] = [];
@@ -222,7 +224,11 @@ function fieldMismatches(node: string, expected: Readonly<Record<string, unknown
   for (const [key, value] of Object.entries(expected)) {
     const got = isRecord(received) ? received[key] : undefined;
     const at = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
-    if (isRecord(value) && isRecord(got)) {
+    if (isPresentMarker(value)) {
+      if (got === undefined || got === null) {
+        mismatches.push({ node, kind: 'value', path: at, expected: value, received: got });
+      }
+    } else if (isRecord(value) && isRecord(got)) {
       mismatches.push(...fieldMismatches(node, value, got, at));
     } else if (!isDeepStrictEqual(value, got)) {
       mismatches.push({ node, kind: 'value', path: at, expected: value, received: got });
