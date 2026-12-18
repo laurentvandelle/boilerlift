@@ -4,7 +4,7 @@ import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped, warning } from '#src/cli/output.render';
 import { TargetPlace, TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE, smokeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
-import { isPresentMarker } from '#src/core/compile/define-smoke';
+import { isSmokeMatcher, matcherText } from '#src/core/compile/smoke-matchers';
 import { isRecord } from '#src/core/common/is-record';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { workflowLink } from '#src/core/n8n/n8n-api';
@@ -280,10 +280,10 @@ function errorLines(error: SmokeError): string[] {
   }
 }
 
-/** A value on one line, as JSON; a field the node did not output is `(no value)`, a `present()` field `(any value)`. */
+/** A value on one line, as JSON; a field the node did not output is `(no value)`, a matcher as the smoke file writes it. */
 function valueText(value: unknown): string {
-  if (isPresentMarker(value)) {
-    return '(any value)';
+  if (isSmokeMatcher(value)) {
+    return matcherText(value);
   }
   return value === undefined ? '(no value)' : (JSON.stringify(value) ?? 'undefined');
 }

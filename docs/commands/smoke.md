@@ -41,7 +41,21 @@ export default defineSmoke({
 
 An item is the `json` of an n8n item. Every key of `trigger`, `samples` and `expected` is a node name of the workflow: an unknown name, a `trigger` that is not a trigger node, or a sample on the trigger stops smoke before anything runs, with exit 1.
 
-A node of `expected` passes when it output the same number of items (every run of the node, every output, in order) and each field the smoke file lists is equal to the field received. A field the smoke file does not list, such as an id or a date, is ignored, in nested objects too. A list, a text or a number must be equal as a whole. A field whose value cannot be known, such as a random id or the time of the run, takes `present()` (imported from `'boilerlift'` with `defineSmoke`): it passes with any value, and fails when the field is missing or `null`, shown as `expected (any value)`.
+A node of `expected` passes when it output the same number of items (every run of the node, every output, in order) and each field the smoke file lists is equal to the field received. A field the smoke file does not list, such as an id or a date, is ignored, in nested objects too. A list, a text or a number must be equal as a whole. A field whose value cannot be known, such as a random id or the time of the run, takes a matcher of `expect`, imported from `'boilerlift'` with `defineSmoke` and named as in Vitest:
+
+| Matcher | The field passes when it is |
+| --- | --- |
+| `expect.anything()` | any value but `null`; a missing field fails |
+| `expect.any(String)`, `Number`, `Boolean`, `Object`, `Array` | a value of that type (`Object` is not a list) |
+| `expect.any(Date)` | a text a date parses from, such as `2026-12-18T09:00:00.000Z`: n8n output is JSON |
+| `expect.stringMatching(/^[0-9a-f-]{36}$/)` | a text the pattern matches |
+| `expect.stringContaining('Hello')` | a text that holds `Hello` |
+
+```ts
+expected: { Hello: [{ message: expect.stringContaining('Hello'), id: expect.stringMatching(/^[0-9a-f-]{36}$/) }] },
+```
+
+A field that does not match shows the matcher as expected: `expected expect.any(Number)`.
 
 ## The smoke temp workflow
 

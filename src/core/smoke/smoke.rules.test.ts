@@ -4,7 +4,7 @@ import { fakeLocalWorkflow, fakeNode, fakeStableName } from '#src/core/compile/w
 import { isRecord } from '#src/core/common/is-record';
 import { err } from '#src/core/common/result';
 import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
-import { present } from '#src/core/compile/define-smoke';
+import { expect as smokeExpect } from '#src/core/compile/smoke-matchers';
 import { buildSmokeTemp, compareOutput, isLeftover, isSmokeConfirmed, isTriggerNode, pairSmokes, smokeTempName } from '#src/core/smoke/smoke.rules';
 
 const ORDERS = fakeLocalWorkflow('orders', {
@@ -147,22 +147,22 @@ describe('buildSmokeTemp', () => {
 });
 
 describe('compareOutput', () => {
-  test('Should find no mismatch when a present() field has any value', () => {
-    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ id: '5f0c2a1e-9d3b-4c6a-8e7f-1a2b3c4d5e6f' }] }] });
+  test('Should find no mismatch when a matcher field matches what the node output', () => {
+    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.stringMatching(/^[0-9a-f-]{36}$/) }] }, { Hello: [{ items: [{ id: '5f0c2a1e-9d3b-4c6a-8e7f-1a2b3c4d5e6f' }] }] });
 
     expect(mismatches).toEqual([]);
   });
 
-  test('Should report a present() field when the node did not output it', () => {
-    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ message: 'Hello' }] }] });
+  test('Should report a matcher field when the node did not output it', () => {
+    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.anything() }] }, { Hello: [{ items: [{ message: 'Hello' }] }] });
 
-    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: present(), received: undefined }]);
+    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: smokeExpect.anything(), received: undefined }]);
   });
 
-  test('Should report a present() field when its value is null', () => {
-    const mismatches = compareOutput({ Hello: [{ id: present() }] }, { Hello: [{ items: [{ id: null }] }] });
+  test('Should report a matcher field when the value has another type', () => {
+    const mismatches = compareOutput({ Hello: [{ count: smokeExpect.any(Number) }] }, { Hello: [{ items: [{ count: '3' }] }] });
 
-    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: present(), received: null }]);
+    expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].count', expected: smokeExpect.any(Number), received: '3' }]);
   });
 
   test('Should find no mismatch when every listed field is equal, whatever the other fields', () => {

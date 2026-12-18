@@ -19,15 +19,23 @@ export interface SmokeDefinition {
   samples?: Readonly<Record<string, readonly SmokeItem[]>>;
   /**
    * Node name → the items it must output: the same number of items, and each field listed equal to the one received
-   * (fields not listed are ignored, nested objects too). A field set to `present()` only has to have a value.
+   * (fields not listed are ignored, nested objects too). A field set to an `expect` matcher only has to match it.
    */
   expected: Readonly<Record<string, readonly SmokeItem[]>>;
 }
 
-/** What `present()` stores in an expected item: the field must have a value, whatever it is. */
-export interface PresentMarker {
-  boilerlift: 'present';
-}
+/** The types `expect.any()` takes, by name: n8n output is JSON, so a `Date` is a text a date parses from. */
+export type SmokeAnyType = 'String' | 'Number' | 'Boolean' | 'Date' | 'Object' | 'Array';
+
+/**
+ * What an `expect` matcher stores in an expected item, in place of a value: the field must match it. Plain data, so a
+ * smoke file loads it as is and `--json` shows it.
+ */
+export type SmokeMatcher =
+  | { boilerlift: 'matcher'; kind: 'anything' }
+  | { boilerlift: 'matcher'; kind: 'any'; type: SmokeAnyType }
+  | { boilerlift: 'matcher'; kind: 'string-matching'; source: string; flags: string }
+  | { boilerlift: 'matcher'; kind: 'string-containing'; text: string };
 
 /** One file found next to the workflow files: the default export of a `.workflow.smoke.ts` module, or why it could not be read. */
 export type SmokeFile = { path: string; content: unknown } | { path: string; error: string };
