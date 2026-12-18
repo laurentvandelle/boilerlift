@@ -16,7 +16,7 @@ const noBarrelOrRelative = {
 };
 
 /** The core/ folders: cli/ and the commands may import any of them (src/AGENTS.md). */
-const CORE = ['compile', 'deliver', 'status', 'diff', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'connection', 'common'];
+const CORE = ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'connection', 'common'];
 
 /**
  * The src/services/ folders: adapters to the outside world. Only cli/targets-need.ts imports services/n8n/ and only
@@ -198,6 +198,7 @@ export default tseslint.config(
         { type: 'deliver', pattern: 'src/core/deliver' },
         { type: 'status', pattern: 'src/core/status' },
         { type: 'diff', pattern: 'src/core/diff' },
+        { type: 'smoke', pattern: 'src/core/smoke' },
         { type: 'publish', pattern: 'src/core/publish' },
         { type: 'clean', pattern: 'src/core/clean' },
         { type: 'reset', pattern: 'src/core/reset' },
@@ -270,6 +271,12 @@ export default tseslint.config(
               // as status/ does. It never writes.
               from: { element: { type: 'diff' } },
               allow: { to: { element: { type: ['diff', 'status', 'deliver', 'lock', 'compile', 'config', 'n8n'] } } },
+            },
+            {
+              // smoke/ selects the workflows and reads where each draft stands as status/ does, resolves the credential
+              // markers and compares contents through deliver/, then runs smoke temp workflows through the n8n/ port.
+              from: { element: { type: 'smoke' } },
+              allow: { to: { element: { type: ['smoke', 'status', 'deliver', 'lock', 'compile', 'config', 'n8n'] } } },
             },
             {
               // publish/ plans from what status/ reads, then publishes the drafts through the n8n/ port.
@@ -384,17 +391,17 @@ export default tseslint.config(
             // 5. The allowlist already blocks these edges. These policies only name the rule in the error.
             {
               from: { element: { type: 'compile' } },
-              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'n8n', 'connection'] } } },
+              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'n8n', 'connection'] } } },
               message: 'compile/ imports only compile/, config/ and common/: it never imports deliver/ and makes no network call (src/core/AGENTS.md).',
             },
             {
               from: { element: { type: ['config', 'n8n', 'common'] } },
-              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'diff', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
-              message: 'A shared core/ folder imports neither compile/, deliver/, status/, diff/, publish/, clean/, reset/, removal/, lock/, credentials/ nor api/ (src/core/AGENTS.md).',
+              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
+              message: 'A shared core/ folder imports neither compile/, deliver/, status/, diff/, smoke/, publish/, clean/, reset/, removal/, lock/, credentials/ nor api/ (src/core/AGENTS.md).',
             },
             {
               from: { element: { type: 'lock' } },
-              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'publish', 'clean', 'reset', 'removal', 'credentials', 'config', 'connection'] } } },
+              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'credentials', 'config', 'connection'] } } },
               message: 'lock/ imports only compile/, n8n/ and common/: every command reads the lock file, so it knows no stage (src/core/AGENTS.md).',
             },
             {

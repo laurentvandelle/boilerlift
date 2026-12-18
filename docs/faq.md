@@ -84,6 +84,10 @@ Run `lift status`. For each workflow of the target it shows where it stands on t
 
 Run `lift diff`. It shows, node by node, how each workflow file differs from its current n8n draft: the content the next `lift deploy` overwrites. It only reads. [`lift diff`](commands/diff.md)
 
+### How do I check a workflow still works before I deploy or publish?
+
+Write a smoke file next to the workflow file, `<stable name>.workflow.smoke.ts`, with `defineSmoke`: the trigger, its input and the expected output of some nodes. Then run `lift smoke`. It builds a temporary workflow from the local file on the n8n instance, runs it with that input, checks the output and removes it. The real workflow, its draft and its published version are never touched, but the nodes still call their services. [`lift smoke`](commands/smoke.md)
+
 ### How do I deploy n8n workflows from my repository?
 
 Run `lift deploy`. It checks every workflow file first, then delivers each one to the n8n instance of the target as a draft: the published version keeps running until you publish. `lift deploy --dry-run` shows what it would do without writing anything. [`lift deploy`](commands/deploy.md)

@@ -1,0 +1,290 @@
+import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
+import { CredentialsFile } from '#src/core/compile/credential.model';
+import { loadSmokes } from '#src/core/compile/load-smokes';
+import { loadWorkflows } from '#src/core/compile/load-workflows';
+import { everyTargetReady } from '#src/core/common/every-target-ready';
+import { resolveCredentials } from '#src/core/deliver/resolve-credentials';
+import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
+import { managedIds, readLock } from '#src/core/lock/lock-file';
+import { classifyHttpError } from '#src/core/n8n/n8n-api';
+import { ApiFailure, ConnectedTarget, N8nClient, WorkflowId } from '#src/core/n8n/n8n.model';
+import {
+  LeftoverSweep,
+  PlannedSmoke,
+  ReadyPlan,
+  SmokePlan,
+  SmokePorts,
+  SmokeReport,
+  SmokeResult,
+  SmokeRunOptions,
+  SmokeTargetsInput,
+  SmokeWorkflow,
+  TargetSmokePlan,
+  TargetSmokeReport,
+  TempRemoval,
+} from '#src/core/smoke/smoke.model';
+import { buildSmokeTemp, compareOutput, hasEnded, isLeftover, pairSmokes } from '#src/core/smoke/smoke.rules';
+import { StatusReadError } from '#src/core/status/status.model';
+import { credentialStop, describeFailure, selectWorkflows, stopsStatus } from '#src/core/status/status.rules';
+
+export { isSmokeConfirmed } from '#src/core/smoke/smoke.rules';
+
+/** How many times smoke calls the webhook while n8n answers 404 right after the publish. */
+export const WEBHOOK_ATTEMPTS = 10;
+
+/** The pause between two webhook calls that answered 404, in ms. */
+export const WEBHOOK_RETRY_MS = 1_000;
+
+/** The pause between two reads of the executions of a smoke temp workflow, in ms. */
+export const POLL_MS = 1_000;
+
+/** The default maximum wait of one smoke test, in ms: 5 minutes. */
+export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1_000;
+
+/**
+ * Plans the smoke tests of each selected target in turn: its workflow files and smoke files, the lock file, the
+ * workflows selected (`name`, or every one), the node names of each smoke file, the `credential()` markers resolved as
+ * deploy does, and whether each draft differs from its file. GET calls only: nothing is created yet. When a target is not
+ * ready, nothing runs anywhere (`held-back`); otherwise the command asks for a confirmation first.
+ */
+export async function planSmokeTargets({ targets, name }: SmokeTargetsInput, ports: SmokePorts): Promise<SmokePlan> {
+  const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
+  const plans: TargetSmokePlan[] = [];
+  for (const target of targets) {
+    plans.push(await planTarget(target, name, credentials, ports));
+  }
+  const ready = everyTargetReady(plans);
+  if (!ready.ok) {
+    return { kind: 'held-back', plans: ready.error };
+  }
+  return ready.value.some((plan) => plan.smokes.length > 0) ? { kind: 'needs-confirmation', plans: ready.value } : { kind: 'nothing-to-run', plans: ready.value };
+}
+
+async function planTarget(target: ConnectedTarget, name: string | undefined, credentials: readonly CredentialsFile[], ports: SmokePorts): Promise<TargetSmokePlan> {
+  const loaded = loadWorkflows(await ports.loadWorkflowFiles(target.workflows));
+  if (!loaded.ok) {
+    return { kind: 'invalid-files', target, problems: loaded.error };
+  }
+  const smokes = loadSmokes(await ports.loadSmokeFiles(target.workflows));
+  const paired = smokes.ok ? pairSmokes(loaded.value, smokes.value) : smokes;
+  if (!paired.ok) {
+    return { kind: 'invalid-smoke-files', target, problems: paired.error };
+  }
+  const lock = await readLock(ports.lock);
+  if (!lock.ok) {
+    return { kind: 'invalid-lock-file', target, error: lock.error };
+  }
+  const managed = managedIds(lock.value, target.connection.url.value);
+  const selected = selectWorkflows(loaded.value, managed, name);
+  if (!selected.ok) {
+    return { kind: 'unknown-workflow', target, name: name ?? '', available: selected.error };
+  }
+  const [named] = selected.value;
+  if (name !== undefined && named !== undefined && !paired.value.has(named.stableName)) {
+    return { kind: 'no-smoke-file', target, workflow: refOf(named) };
+  }
+  const tested = selected.value.filter((workflow) => paired.value.has(workflow.stableName));
+  const untested = selected.value.filter((workflow) => !paired.value.has(workflow.stableName)).map(refOf);
+  if (tested.length === 0) {
+    return { kind: 'ready', target, smokes: [], untested };
+  }
+  const { client } = target;
+  const resolved = await resolveCredentials({
+    workflows: tested,
+    client,
+    target: target.name,
+    credentials: targetCredentials(credentials, target.name),
+    command: 'smoke',
+  });
+  if (!resolved.ok) {
+    const stop = credentialStop(resolved.error);
+    return stop.error === undefined ? { kind: 'ready', target, smokes: [], untested } : { kind: 'stopped', target, error: stop.error };
+  }
+  const planned: PlannedSmoke[] = [];
+  for (const workflow of resolved.value) {
+    const smoke = paired.value.get(workflow.stableName);
+    if (smoke === undefined) {
+      continue;
+    }
+    const id = managed.get(workflow.stableName);
+    if (id === undefined) {
+      planned.push({ workflow, smoke, differs: false });
+      continue;
+    }
+    const draft = await client.getWorkflow(id);
+    if (!draft.ok) {
+      if (stopsStatus(draft.error)) {
+        return { kind: 'stopped', target, error: describeFailure(draft.error) };
+      }
+      planned.push({ workflow, smoke, differs: false });
+      continue;
+    }
+    const body = draft.value.body;
+    planned.push({ workflow, smoke, differs: !body.isArchived && !(isSameContent(workflow, body) && isSamePinData(workflow, body)) });
+  }
+  return { kind: 'ready', target, smokes: planned, untested };
+}
+
+function refOf({ stableName, path, name }: SmokeWorkflow): SmokeWorkflow {
+  return { stableName, path, name };
+}
+
+/**
+ * Runs the smoke tests of each ready target in turn. On each target, it first removes the smoke temp workflows earlier
+ * runs left that are older than the maximum wait, then runs each smoke test: it creates the smoke temp workflow,
+ * publishes it, calls its webhook (again while n8n answers 404), reads its execution until it ends or the maximum wait
+ * is over, compares the output, then removes the smoke temp workflow, passed or failed. The draft and the published
+ * version of the workflow are never read, changed or run here. A call that finds the instance unreachable, or the API
+ * key rejected, stops the target; the next targets still run.
+ */
+export async function runSmokeTargets(plans: readonly ReadyPlan[], options: SmokeRunOptions): Promise<TargetSmokeReport[]> {
+  const reports: TargetSmokeReport[] = [];
+  for (const plan of plans) {
+    reports.push({ target: plan.target, report: await runTarget(plan, options) });
+  }
+  return reports;
+}
+
+async function runTarget({ target, smokes, untested }: ReadyPlan, options: SmokeRunOptions): Promise<SmokeReport> {
+  const leftovers: LeftoverSweep = { removed: [], failed: [] };
+  if (smokes.length === 0) {
+    return { results: [], untested, leftovers };
+  }
+  const { client } = target;
+  const swept = await sweepLeftovers(client, options, leftovers);
+  if (swept !== undefined) {
+    return { results: [], untested, leftovers, error: swept };
+  }
+  const results: SmokeResult[] = [];
+  for (const planned of smokes) {
+    const { result, stop } = await runSmoke(client, planned, options);
+    results.push(result);
+    if (stop !== undefined) {
+      return { results, untested, leftovers, error: stop };
+    }
+  }
+  return { results, untested, leftovers };
+}
+
+/** Removes the leftovers older than the maximum wait into `sweep`. The failure of the list stops the target. */
+async function sweepLeftovers(client: N8nClient, { clock, timeoutMs }: SmokeRunOptions, sweep: LeftoverSweep): Promise<StatusReadError | undefined> {
+  const listed = await client.listWorkflows();
+  if (!listed.ok) {
+    return describeFailure(listed.error);
+  }
+  const now = clock.now();
+  for (const workflow of listed.value.body.filter((candidate) => isLeftover(candidate, now, timeoutMs))) {
+    const removal = await removeTemp(client, workflow.id);
+    if (removal.status === 'failed') {
+      sweep.failed.push({ id: workflow.id, name: workflow.name, call: removal.call, detail: removal.detail });
+    } else {
+      sweep.removed.push(workflow.id);
+    }
+  }
+  return undefined;
+}
+
+/** What one smoke test gives before its removal: its outcome, and the call that stops the target, if one did. */
+type Exercise = { result: SmokeOutcome; stop?: StatusReadError };
+type SmokeOutcome = DistributiveOmit<SmokeResult, keyof SmokeWorkflow | 'differs' | 'removal'>;
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** One smoke test, from the creation of its smoke temp workflow to its removal. */
+async function runSmoke(client: N8nClient, { workflow, smoke, differs }: PlannedSmoke, options: SmokeRunOptions): Promise<{ result: SmokeResult; stop?: StatusReadError }> {
+  const ref = { ...refOf(workflow), differs };
+  const temp = buildSmokeTemp(workflow, smoke, options.runId());
+  const deadline = options.clock.now() + options.timeoutMs;
+  const created = await client.createWorkflow(temp.body);
+  if (!created.ok) {
+    const { result, stop } = callFailed(created.error, null);
+    return { result: { ...ref, ...result, removal: { status: 'not-created' } }, ...(stop === undefined ? {} : { stop }) };
+  }
+  const id = created.value.body.id;
+  const { result, stop } = await exercise(client, id, temp.webhookPath, smoke.expected, deadline, options);
+  const removal = await removeTemp(client, id);
+  return { result: { ...ref, ...result, removal }, ...(stop === undefined ? {} : { stop }) };
+}
+
+/** Publishes the smoke temp workflow, calls its webhook, waits for its execution to end, then compares its output. */
+async function exercise(
+  client: N8nClient,
+  id: WorkflowId,
+  webhookPath: string,
+  expected: PlannedSmoke['smoke']['expected'],
+  deadline: number,
+  { clock }: SmokeRunOptions,
+): Promise<Exercise> {
+  const published = await client.publishWorkflow(id);
+  if (!published.ok) {
+    return callFailed(published.error, null);
+  }
+  for (let attempt = 1; ; attempt += 1) {
+    const called = await client.callWebhook(webhookPath);
+    if (called.ok) {
+      break;
+    }
+    const warmingUp = called.error.kind === 'http-error' && called.error.status === 404;
+    if (!warmingUp || attempt >= WEBHOOK_ATTEMPTS || clock.now() >= deadline) {
+      return callFailed(called.error, null);
+    }
+    await clock.sleep(WEBHOOK_RETRY_MS);
+  }
+  for (;;) {
+    const listed = await client.listExecutions(id);
+    if (!listed.ok) {
+      return callFailed(listed.error, null);
+    }
+    const [latest] = listed.value.body;
+    if (latest !== undefined && hasEnded(latest.status)) {
+      return readOutcome(client, latest.id, expected);
+    }
+    if (clock.now() >= deadline) {
+      return { result: { outcome: 'timed-out', executionId: latest?.id ?? null } };
+    }
+    await clock.sleep(POLL_MS);
+  }
+}
+
+/** Reads the execution that ended: failed with its error, unless it succeeded, then the comparison of its output. */
+async function readOutcome(client: N8nClient, executionId: string, expected: PlannedSmoke['smoke']['expected']): Promise<Exercise> {
+  const read = await client.getExecution(executionId);
+  if (!read.ok) {
+    return callFailed(read.error, executionId);
+  }
+  const execution = read.value.body;
+  if (execution.status !== 'success') {
+    const { message = `the execution ended with status ${execution.status}`, node } = execution.error ?? {};
+    return {
+      result: {
+        outcome: 'failed',
+        executionId,
+        mismatches: [],
+        error: { kind: 'execution', message, status: execution.status, ...(node === undefined ? {} : { node }) },
+      },
+    };
+  }
+  const mismatches = compareOutput(expected, execution.runs);
+  return { result: mismatches.length === 0 ? { outcome: 'passed', executionId } : { outcome: 'failed', executionId, mismatches } };
+}
+
+/** A failed call: the smoke test failed with it; an unreachable instance or a rejected API key also stops the target. */
+function callFailed(failure: ApiFailure, executionId: string | null): Exercise {
+  const read = describeFailure(failure);
+  const result: SmokeOutcome = { outcome: 'failed', executionId, mismatches: [], error: { kind: 'call', call: read.call, detail: read.detail } };
+  return read.kind === 'read-failed' ? { result } : { result, stop: read };
+}
+
+/**
+ * Removes a smoke temp workflow: unpublishes it, archives it, then deletes it for good. Only the delete decides: a 404
+ * means it is already gone, any other failure leaves it on the instance, for the next run to remove.
+ */
+async function removeTemp(client: N8nClient, id: WorkflowId): Promise<TempRemoval> {
+  await client.unpublishWorkflow(id);
+  await client.archiveWorkflow(id);
+  const deleted = await client.deleteWorkflow(id);
+  if (deleted.ok || (deleted.error.kind === 'http-error' && classifyHttpError(deleted.error.status) === 'not-found')) {
+    return { status: 'removed' };
+  }
+  const { call, detail } = describeFailure(deleted.error);
+  return { status: 'failed', id, call, detail };
+}

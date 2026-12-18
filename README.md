@@ -75,6 +75,7 @@ Each Boilerlift release supports n8n from its minimum version on. On an instance
 - [`lift ping`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/ping.md): check the connection to your instance
 - [`lift status`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/status.md): see where each workflow stands on your instance, and the next step
 - [`lift diff`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/diff.md): see, node by node, how each workflow file differs from its n8n draft before a deploy overwrites it
+- [`lift smoke`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/smoke.md): run each workflow on n8n with the data of its smoke file, on a temporary workflow, and check its output
 - [`lift deploy`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/deploy.md): deliver your workflows, or preview with `--dry-run`
 - [`lift publish`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/publish.md): publish your deployed drafts, after a confirmation
 - [`lift clean`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/clean.md): archive the workflows you removed from the project, or delete them for good with `--delete`, after a confirmation

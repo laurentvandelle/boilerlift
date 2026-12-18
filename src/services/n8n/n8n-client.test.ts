@@ -496,4 +496,94 @@ describe('createN8nClient public API calls', () => {
     expect(calls[0]?.init?.method).toBe('PUT');
     expect(sentBody(calls[0])).toEqual([{ id: 'h' }, { id: 't1' }]);
   });
+
+  test('Should POST with the API key and no body to deactivate when it unpublishes a workflow', async () => {
+    const { fetch, calls } = fakeFetch(() => Promise.resolve(json({ id: 'abc', name: 'A' })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.unpublishWorkflow(ABC);
+
+    expect(result).toMatchObject({ ok: true, value: { call: 'POST /api/v1/workflows/abc/deactivate' } });
+    expect([calls[0]?.url, calls[0]?.init?.method, calls[0]?.init?.body]).toEqual(['https://n8n.example.com/api/v1/workflows/abc/deactivate', 'POST', undefined]);
+    expect(calls[0]?.init?.headers).toMatchObject({ 'X-N8N-API-KEY': 'secret' });
+  });
+
+  test('Should keep the creation date when a listed workflow has one', async () => {
+    const { fetch } = fakeFetch(() => Promise.resolve(json({ data: [{ id: 'abc', name: 'A', createdAt: '2026-12-17T10:00:00.000Z' }], nextCursor: null })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.listWorkflows();
+
+    expect(result.ok && result.value.body[0]?.createdAt).toBe('2026-12-17T10:00:00.000Z');
+  });
+
+  test('Should POST an empty JSON body without the API key when it calls a webhook', async () => {
+    const { fetch, calls } = fakeFetch(() => Promise.resolve(new Response('{"message":"Workflow was started"}', { status: 200 })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.callWebhook('lift-smoke-run1');
+
+    expect(result).toEqual({ ok: true, value: { call: 'POST /webhook/lift-smoke-run1', status: 200, body: '{"message":"Workflow was started"}' } });
+    expect([calls[0]?.url, calls[0]?.init?.method, sentBody(calls[0])]).toEqual(['https://n8n.example.com/webhook/lift-smoke-run1', 'POST', {}]);
+    expect(calls[0]?.init?.headers).not.toHaveProperty('X-N8N-API-KEY');
+  });
+
+  test('Should list the executions of the workflow, ids as text, when it lists executions', async () => {
+    const { fetch, calls } = fakeFetch(() => Promise.resolve(json({ data: [{ id: 42, workflowId: 'abc', status: 'running', finished: false }], nextCursor: null })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.listExecutions(ABC);
+
+    expect(result).toEqual({ ok: true, value: { call: 'GET /api/v1/executions', status: 200, body: [{ id: '42', workflowId: 'abc', status: 'running' }] } });
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/executions?workflowId=abc&includeData=false&limit=20');
+    expect(calls[0]?.init?.headers).toMatchObject({ 'X-N8N-API-KEY': 'secret' });
+  });
+
+  test('Should read the status from finished when a listed execution has none', async () => {
+    const { fetch } = fakeFetch(() => Promise.resolve(json({ data: [{ id: 1, workflowId: 'abc', finished: true }] })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.listExecutions(ABC);
+
+    expect(result.ok && result.value.body[0]?.status).toBe('success');
+  });
+
+  test('Should read the json of each item of each output, and the error, when it reads an execution with its data', async () => {
+    const execution = {
+      id: 42,
+      workflowId: 'abc',
+      status: 'error',
+      data: {
+        resultData: {
+          runData: {
+            Split: [{ data: { main: [[{ json: { a: 1 } }], [{ json: { a: 2 } }]] } }],
+            Send: [{ data: { main: [] }, error: { message: 'Bad request' } }],
+          },
+          error: { message: 'Bad request', node: { name: 'Send' } },
+        },
+      },
+    };
+    const { fetch, calls } = fakeFetch(() => Promise.resolve(json(execution)));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.getExecution('42');
+
+    expect(result.ok && result.value.body).toEqual({
+      id: '42',
+      workflowId: 'abc',
+      status: 'error',
+      runs: { Split: [{ items: [{ a: 1 }, { a: 2 }] }], Send: [{ items: [], error: 'Bad request' }] },
+      error: { message: 'Bad request', node: 'Send' },
+    });
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/executions/42?includeData=true');
+  });
+
+  test('Should report an invalid response when an execution has no workflow id', async () => {
+    const { fetch } = fakeFetch(() => Promise.resolve(json({ id: 42, status: 'success' })));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.getExecution('42');
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'invalid-response', call: 'GET /api/v1/executions/42' } });
+  });
 });

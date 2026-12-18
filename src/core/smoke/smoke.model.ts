@@ -1,0 +1,153 @@
+import { CredentialsFile } from '#src/core/compile/credential.model';
+import { LocalSmoke, SmokeFileLoader } from '#src/core/compile/smoke.model';
+import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
+import { LockFileError, LockReader } from '#src/core/lock/lock-file.model';
+import { ConnectedTarget, WorkflowId } from '#src/core/n8n/n8n.model';
+import { StatusError, StatusReadError } from '#src/core/status/status.model';
+
+/** A workflow of the project, as a smoke result names it. */
+export interface SmokeWorkflow {
+  stableName: StableName;
+  path: string;
+  name: string;
+}
+
+/**
+ * One smoke test ready to run: the workflow with its `credential()` markers resolved for the target, its smoke test,
+ * and whether its n8n draft differs from the local file (state `differs` of status): the result then carries a note.
+ */
+export interface PlannedSmoke {
+  workflow: LocalWorkflow;
+  smoke: LocalSmoke;
+  differs: boolean;
+}
+
+/**
+ * What smoke read on one target before running anything, tagged by `kind`. Every kind but `ready` stops the whole run
+ * before anything is created on any target.
+ * - `invalid-files`: a workflow file of its folder does not load.
+ * - `invalid-smoke-files`: a smoke file does not load, has no workflow file next to it, or names a node the workflow
+ *   does not have (or a `trigger` that is not a trigger node).
+ * - `invalid-lock-file`: the lock file cannot be read.
+ * - `unknown-workflow`: the name or id given matches no workflow of the target; `available` lists its stable names.
+ * - `no-smoke-file`: the workflow named has no smoke file.
+ * - `stopped`: a `credential()` marker does not resolve on the target, or a read of the instance failed.
+ * - `ready`: the smoke tests to run, and the workflows of the target that have no smoke file (`untested`).
+ */
+export type TargetSmokePlan =
+  | { kind: 'invalid-files'; target: ConnectedTarget; problems: LoadProblem[] }
+  | { kind: 'invalid-smoke-files'; target: ConnectedTarget; problems: LoadProblem[] }
+  | { kind: 'invalid-lock-file'; target: ConnectedTarget; error: LockFileError }
+  | { kind: 'unknown-workflow'; target: ConnectedTarget; name: string; available: StableName[] }
+  | { kind: 'no-smoke-file'; target: ConnectedTarget; workflow: SmokeWorkflow }
+  | { kind: 'stopped'; target: ConnectedTarget; error: StatusError }
+  | { kind: 'ready'; target: ConnectedTarget; smokes: PlannedSmoke[]; untested: SmokeWorkflow[] };
+
+export type ReadyPlan = Extract<TargetSmokePlan, { kind: 'ready' }>;
+
+/**
+ * What smoke plans for the selected targets, tagged by `kind`:
+ * - `held-back`: a target is not ready; nothing runs anywhere.
+ * - `nothing-to-run`: every target is ready, and none has a smoke test to run.
+ * - `needs-confirmation`: the smoke tests run once the command has a yes (`isSmokeConfirmed`) or `--yes`.
+ */
+export type SmokePlan =
+  | { kind: 'held-back'; plans: TargetSmokePlan[] }
+  | { kind: 'nothing-to-run'; plans: ReadyPlan[] }
+  | { kind: 'needs-confirmation'; plans: ReadyPlan[] };
+
+/**
+ * One node whose output does not match the smoke file:
+ * - `not-run`: the node did not run.
+ * - `count`: it output another number of items.
+ * - `value`: the field at `path` (`[0].customer.email`) is not the expected value. A field the node did not output is
+ *   received as `undefined`.
+ */
+export type NodeMismatch =
+  | { node: string; kind: 'not-run' }
+  | { node: string; kind: 'count'; expected: number; received: number }
+  | { node: string; kind: 'value'; path: string; expected: unknown; received: unknown };
+
+/** Why a smoke test failed without a mismatch: the execution ended with an error, or a call to the instance failed. */
+export type SmokeError =
+  | { kind: 'execution'; message: string; node?: string; status: string }
+  | { kind: 'call'; call: string; detail: string };
+
+/**
+ * What became of the smoke temp workflow after its smoke test: removed, never created, or still on the instance
+ * because its removal failed (the next run removes it).
+ */
+export type TempRemoval = { status: 'removed' } | { status: 'not-created' } | { status: 'failed'; id: WorkflowId; call: string; detail: string };
+
+/**
+ * The result of one smoke test, tagged by `outcome`. `executionId` is null when no execution was found.
+ * - `passed`: every node of `expected` output what the smoke file expects.
+ * - `failed`: a node did not (`mismatches`), or the execution or a call failed (`error`).
+ * - `timed-out`: the execution did not end within the maximum wait.
+ */
+export type SmokeResult = SmokeWorkflow & { differs: boolean; removal: TempRemoval } & (
+  | { outcome: 'passed'; executionId: string }
+  | { outcome: 'failed'; executionId: string | null; mismatches: NodeMismatch[]; error?: SmokeError }
+  | { outcome: 'timed-out'; executionId: string | null }
+);
+
+/** A smoke temp workflow left by an earlier run, older than the maximum wait, that smoke could not remove. */
+export interface LeftoverFailure {
+  id: WorkflowId;
+  name: string;
+  call: string;
+  detail: string;
+}
+
+/** The leftovers of earlier runs that smoke removed at the start, and the ones it could not. */
+export interface LeftoverSweep {
+  removed: WorkflowId[];
+  failed: LeftoverFailure[];
+}
+
+/**
+ * The smoke tests of one target, in the order they ran, the workflows with no smoke file, and the leftovers swept at
+ * the start. `error`: a call that stops the target (the instance is unreachable, or rejects the API key); the smoke
+ * tests after it did not run.
+ */
+export interface SmokeReport {
+  results: SmokeResult[];
+  untested: SmokeWorkflow[];
+  leftovers: LeftoverSweep;
+  error?: StatusReadError;
+}
+
+export interface TargetSmokeReport {
+  target: ConnectedTarget;
+  report: SmokeReport;
+}
+
+export interface SmokeTargetsInput {
+  /** The selected targets, in the order smoke reads and runs them. */
+  targets: readonly ConnectedTarget[];
+  /** The stable name, or the n8n id the lock file records, of the one workflow to smoke test; every one when undefined. */
+  name?: string;
+}
+
+/** The ports smoke reads the project through. It never writes to the project. */
+export interface SmokePorts {
+  /** Imports the credential lists of a folder. Called before `loadWorkflowFiles`: the lists give `credential()` its types. */
+  loadCredentialsFiles: (dir: string) => Promise<CredentialsFile[]>;
+  loadWorkflowFiles: WorkflowFileLoader;
+  loadSmokeFiles: SmokeFileLoader;
+  lock: LockReader;
+}
+
+/** Time, as smoke reads and waits for it: ms since the epoch, and a pause of `ms`. */
+export interface Clock {
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export interface SmokeRunOptions {
+  /** The maximum wait of one smoke test, in ms: past it, the smoke test has timed out. */
+  timeoutMs: number;
+  clock: Clock;
+  /** A new run id, unique on the instance: it names the smoke temp workflow and its webhook. */
+  runId: () => string;
+}

@@ -6,7 +6,7 @@ import { fakeManaged } from '#src/core/lock/lock-file.fake';
 import { fakeN8nWorkflow, fakeWorkflowId, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
 import { ApiAnswer, ApiFailure, N8nListedWorkflow, N8nWorkflow } from '#src/core/n8n/n8n.model';
 import { ManagedRead, StatusFilter, StatusReads } from '#src/core/status/status.model';
-import { decideStatus } from '#src/core/status/status.rules';
+import { decideStatus, selectWorkflows } from '#src/core/status/status.rules';
 
 const ALL: StatusFilter = { managed: true, unmanaged: true, archived: false };
 const CRM = fakeLocalWorkflow('crm-import', { name: 'CRM import' });
@@ -148,5 +148,34 @@ describe('decideStatus', () => {
     const report = decideStatus(NONE, { managed: [], listed: err(httpError(LIST, 500, 'boom')) });
 
     expect(report).toMatchObject({ workflows: [], error: { kind: 'read-failed', detail: 'HTTP 500: boom' } });
+  });
+});
+
+const SELECT_CRM = fakeLocalWorkflow('crm');
+const SELECT_REPORT = fakeLocalWorkflow('report');
+
+describe('selectWorkflows', () => {
+  test('Should give every workflow by stable name when no name is given', () => {
+    const selected = selectWorkflows([SELECT_REPORT, SELECT_CRM], fakeManaged(), undefined);
+
+    expect(selected).toEqual(ok([SELECT_CRM, SELECT_REPORT]));
+  });
+
+  test('Should give the workflow whose stable name is the name when a stable name is given', () => {
+    const selected = selectWorkflows([SELECT_REPORT, SELECT_CRM], fakeManaged(), 'report');
+
+    expect(selected).toEqual(ok([SELECT_REPORT]));
+  });
+
+  test('Should give the workflow the lock file records under that id when an id is given', () => {
+    const selected = selectWorkflows([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'crm1');
+
+    expect(selected).toEqual(ok([SELECT_CRM]));
+  });
+
+  test('Should list the workflows of the target when the name matches no file and no recorded id', () => {
+    const selected = selectWorkflows([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'nope');
+
+    expect(selected).toEqual(err(['crm', 'report']));
   });
 });

@@ -4,11 +4,11 @@ import { loadWorkflows } from '#src/core/compile/load-workflows';
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { resolveCredentials } from '#src/core/deliver/resolve-credentials';
 import { DiffPorts, DiffReport, DiffTargetsInput, TargetDiff } from '#src/core/diff/diff.model';
-import { decideDiff, selectWorkflows } from '#src/core/diff/diff.rules';
+import { decideDiff } from '#src/core/diff/diff.rules';
 import { managedIds, readLock } from '#src/core/lock/lock-file';
 import { ConnectedTarget, WorkflowId } from '#src/core/n8n/n8n.model';
 import { ManagedRead } from '#src/core/status/status.model';
-import { credentialStop, stopsStatus } from '#src/core/status/status.rules';
+import { credentialStop, selectWorkflows, stopsStatus } from '#src/core/status/status.rules';
 
 /**
  * Reads, for each selected target in turn, how each of its workflow files (or the one `name` picks) differs from its

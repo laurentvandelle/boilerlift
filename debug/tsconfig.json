@@ -6,11 +6,14 @@
     "lib": ["ES2024"],
     "strict": true,
     "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
       "boilerlift": ["../dist/index.d.ts"]
     }
   },
-  "include": ["main.ts", "boilerlift.config.ts", "workflows/**/*.ts", "workflows-prod/**/*.ts", "credentials/*.ts"]
+  "include": ["main.ts", "boilerlift.config.ts", "workflows/**/*.ts", "workflows-prod/**/*.ts", "credentials/*.ts", "common/*.ts"]
 }

@@ -1,4 +1,4 @@
-import { LocalWorkflow } from '#src/core/compile/workflow.model';
+import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { Result, err, ok } from '#src/core/common/result';
 import { ResolutionError } from '#src/core/deliver/deploy.model';
 import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
@@ -20,6 +20,24 @@ import {
 /** The workflows of the project in the order status reads and shows them: by stable name. */
 export function readOrder(workflows: LocalWorkflow[]): LocalWorkflow[] {
   return [...workflows].sort((a, b) => a.stableName.localeCompare(b.stableName));
+}
+
+/**
+ * The workflows a command over one or every workflow reads (diff, smoke): every one of the target with no name, else the one whose stable name is `name`, or
+ * whose id in the lock file is `name`. A name that matches neither is an error carrying the stable names of the
+ * target, sorted.
+ */
+export function selectWorkflows(
+  workflows: LocalWorkflow[],
+  managed: ReadonlyMap<StableName, WorkflowId>,
+  name: string | undefined,
+): Result<LocalWorkflow[], StableName[]> {
+  const ordered = readOrder(workflows);
+  if (name === undefined) {
+    return ok(ordered);
+  }
+  const chosen = ordered.find((workflow) => workflow.stableName === name || managed.get(workflow.stableName) === name);
+  return chosen === undefined ? err(ordered.map(({ stableName }) => stableName)) : ok([chosen]);
 }
 
 /** Whether a failed read stops status: anything but a 404, which only means the recorded workflow is missing. */

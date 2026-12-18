@@ -5,7 +5,9 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { CredentialsFile } from '#src/core/compile/credential.model';
+import { isSmokeFilePath } from '#src/core/compile/load-smokes';
 import { isWorkflowFilePath } from '#src/core/compile/load-workflows';
+import { SmokeFile } from '#src/core/compile/smoke.model';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
@@ -147,7 +149,20 @@ export async function writeTextFileInFolder(path: string, text: string): Promise
 }
 
 /** `CommandContext.loadWorkflowFiles`, with `dir` resolved from `cwd` and the paths relative to `cwd`. */
-export async function loadWorkflowFiles(cwd: string, dir: string): Promise<WorkflowFile[]> {
+export function loadWorkflowFiles(cwd: string, dir: string): Promise<WorkflowFile[]> {
+  return importModules(cwd, dir, isWorkflowFilePath);
+}
+
+/** `CommandContext.loadSmokeFiles`, with `dir` resolved from `cwd` and the paths relative to `cwd`. */
+export function loadSmokeFiles(cwd: string, dir: string): Promise<SmokeFile[]> {
+  return importModules(cwd, dir, isSmokeFilePath);
+}
+
+/**
+ * Imports every file under `dir` whose path `accepts`, recursively, skipping `node_modules`, sorted by path. `[]` when
+ * `dir` does not exist.
+ */
+async function importModules(cwd: string, dir: string, accepts: (path: string) => boolean): Promise<WorkflowFile[]> {
   const root = resolve(cwd, dir);
   let entries: string[];
   try {
@@ -159,7 +174,7 @@ export async function loadWorkflowFiles(cwd: string, dir: string): Promise<Workf
     throw error;
   }
   const files = entries
-    .filter(isWorkflowFilePath)
+    .filter(accepts)
     .filter((entry) => !entry.split(sep).includes('node_modules'))
     .map((entry) => resolve(root, entry))
     .sort();
@@ -169,7 +184,7 @@ export async function loadWorkflowFiles(cwd: string, dir: string): Promise<Workf
 async function readWorkflowFile(cwd: string, absolute: string): Promise<WorkflowFile> {
   const path = relative(cwd, absolute).split(sep).join('/');
   try {
-    // Node 22.18 and later strip TypeScript types natively, so a .workflow.ts file imports as is.
+    // Node 22.18 and later strip TypeScript types natively, so a .workflow.ts or .workflow.smoke.ts file imports as is.
     const module: unknown = await import(pathToFileURL(absolute).href);
     return { path, content: isRecord(module) ? module.default : undefined };
   } catch (error) {
