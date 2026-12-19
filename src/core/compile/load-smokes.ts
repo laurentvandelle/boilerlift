@@ -49,7 +49,7 @@ export function loadSmokes(files: readonly SmokeFile[]): Result<LocalSmoke[], Lo
   return problems.length > 0 ? err(problems) : ok(smokes);
 }
 
-type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'samples' | 'expected'>;
+type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'samples' | 'expected' | 'before' | 'after'>;
 
 /** The fields of a smoke test, or a sentence saying what is missing. */
 function toSmoke(content: unknown): Result<SmokeFields, string> {
@@ -57,19 +57,54 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
     return err('must export a smoke test: export default defineSmoke({ trigger, input, expected })');
   }
   const trigger = typeof content.trigger === 'string' && content.trigger.trim() !== '' ? content.trigger : undefined;
-  const input = itemList(content.input);
+  const before = content.before === undefined ? undefined : hookOf(content.before);
+  const after = content.after === undefined ? undefined : hookOf(content.after);
+  // With `before`, `input` may be left out: the one `before` returns is checked when it runs.
+  const input = content.input === undefined && before !== undefined ? undefined : itemList(content.input);
   const samples = content.samples === undefined ? {} : itemsByNode(content.samples);
   const expected = itemsByNode(content.expected);
-  if (trigger === undefined || input === undefined || samples === undefined || expected === undefined) {
+  if (
+    trigger === undefined ||
+    (input === undefined && before === undefined) ||
+    samples === undefined ||
+    expected === undefined ||
+    before === null ||
+    after === null
+  ) {
     const missing = [
       trigger === undefined && 'trigger (a node name)',
-      input === undefined && 'input (a list of items)',
+      input === undefined && before === undefined && 'input (a list of items)',
       samples === undefined && 'samples (node names to lists of items, when set)',
       expected === undefined && 'expected (node names to lists of items)',
+      before === null && 'before (a function, when set)',
+      after === null && 'after (a function, when set)',
     ].filter((label) => label !== false);
     return err(`missing or invalid ${missing.join(', ')}`);
   }
-  return ok({ trigger, input, samples, expected });
+  return ok({
+    trigger,
+    ...(input === undefined ? {} : { input }),
+    samples,
+    expected,
+    ...(before === undefined ? {} : { before }),
+    ...(after === undefined ? {} : { after }),
+  });
+}
+
+/**
+ * A hook of a smoke file as a function that returns a promise, whether it is `async` or not; `null` when `value` is
+ * not a function. A hook that throws at once rejects the promise.
+ */
+function hookOf(value: unknown): ((...args: unknown[]) => Promise<unknown>) | null {
+  if (typeof value !== 'function') {
+    return null;
+  }
+  return (...args: unknown[]): Promise<unknown> => Promise.resolve().then((): unknown => Reflect.apply(value, undefined, args));
+}
+
+/** True when `value` is a list of items, each an object, as `input` must be. */
+export function isItemList(value: unknown): value is SmokeItem[] {
+  return itemList(value) !== undefined;
 }
 
 /** A list of items, each an object; `undefined` for anything else. */

@@ -138,7 +138,7 @@ describe('runSmokeTargets', () => {
     await smokeRun(n8n);
 
     const sent = n8n.created[0]?.nodes.find((node) => isRecord(node) && node.name === 'Get mail');
-    expect([isRecord(sent) ? sent.type : undefined, n8n.executions[0]?.runs['Format']]).toEqual(['n8n-nodes-base.code', [{ items: [{ subject: 'Order 1' }] }]]);
+    expect([isRecord(sent) ? sent.type : undefined, n8n.executions[0]?.runs['Format']]).toEqual(['n8n-nodes-base.code', [{ outputs: [[{ subject: 'Order 1' }]], source: [{ node: 'Get mail', output: 0, run: 0 }] }]]);
   });
 
   test('Should leave the draft and the published version unchanged when the workflow is deployed', async () => {
@@ -214,5 +214,163 @@ describe('runSmokeTargets', () => {
     const { report } = await smokeRun(n8n);
 
     expect([report?.results[0]?.outcome, report?.error]).toEqual(['failed', { kind: 'unreachable', call: 'POST /webhook/lift-smoke-run1', detail: 'unreachable: connection refused' }]);
+  });
+});
+
+describe('runSmokeTargets with smoke hooks', () => {
+  const never = (): Promise<never> => new Promise(() => undefined);
+
+  test('Should run before, then the smoke temp workflow, then after with the outcome, the nodes and the context, when both hooks are set', async () => {
+    const n8n = instance();
+    const steps: string[] = [];
+    let received: unknown;
+    const smoke = {
+      ...SMOKE,
+      before: (): { context: { orderId: string } } => {
+        steps.push(`before (${n8n.created.length} created)`);
+        return { context: { orderId: 'o-1' } };
+      },
+      after: (run: unknown): void => {
+        steps.push('after');
+        received = run;
+      },
+    };
+
+    const { report } = await smokeRun(n8n, { smoke });
+
+    expect([steps, report?.results[0]?.outcome, report?.results[0]?.hookError, received]).toEqual([
+      ['before (0 created)', 'after'],
+      'passed',
+      null,
+      {
+        outcome: 'passed',
+        executionId: '1',
+        nodes: {
+          'Every morning': { input: [], output: [{}] },
+          'Get mail': { input: [{}], output: [{ subject: 'Order 1' }] },
+          Format: { input: [{ subject: 'Order 1' }], output: [{ subject: 'Order 1' }] },
+        },
+        context: { orderId: 'o-1' },
+      },
+    ]);
+  });
+
+  test('Should run the workflow with the input before returns, in place of the static input, when before returns one', async () => {
+    const n8n = instance();
+    const { input: _input, ...withoutInput } = SMOKE;
+
+    const { report } = await smokeRun(n8n, { smoke: { ...withoutInput, before: () => Promise.resolve({ input: [{ day: 'friday' }] }) } });
+
+    expect([report?.results[0]?.outcome, n8n.executions[0]?.runs['Every morning']?.[0]?.outputs]).toEqual(['passed', [[{ day: 'friday' }]]]);
+  });
+
+  test('Should fail with the before hook error, trigger nothing and skip after, when before throws', async () => {
+    const n8n = instance();
+    let afterRan = false;
+    const smoke = {
+      ...SMOKE,
+      before: (): never => {
+        throw new Error('no test customer');
+      },
+      after: (): void => {
+        afterRan = true;
+      },
+    };
+
+    const { report } = await smokeRun(n8n, { smoke });
+
+    expect([report?.results[0], n8n.created, afterRan]).toEqual([
+      expect.objectContaining({ outcome: 'failed', executionId: null, mismatches: [], removal: { status: 'not-created' }, hookError: { hook: 'before', message: 'no test customer' } }),
+      [],
+      false,
+    ]);
+  });
+
+  test('Should time out with the before hook error, trigger nothing and skip after, when before never ends', async () => {
+    const n8n = instance();
+    let afterRan = false;
+    const smoke = { ...SMOKE, before: never, after: (): void => void (afterRan = true) };
+
+    const { report } = await smokeRun(n8n, { smoke });
+
+    expect([report?.results[0], n8n.created, afterRan]).toEqual([
+      expect.objectContaining({
+        outcome: 'timed-out',
+        executionId: null,
+        removal: { status: 'not-created' },
+        hookError: { hook: 'before', message: 'did not end within 300 s; --timeout <seconds> waits longer' },
+      }),
+      [],
+      false,
+    ]);
+  });
+
+  test('Should fail with the before hook error and trigger nothing when before returns an input that is not a list of items', async () => {
+    const n8n = instance();
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, before: () => ({ input: 'friday' }) } });
+
+    expect([report?.results[0]?.outcome, report?.results[0]?.hookError, n8n.created]).toEqual(['failed', { hook: 'before', message: 'returned invalid input (a list of items)' }, []]);
+  });
+
+  test('Should fail naming the missing input, and still run after, when neither before nor the smoke file gives an input', async () => {
+    const n8n = instance();
+    const { input: _input, ...withoutInput } = SMOKE;
+    let received: unknown;
+
+    const { report } = await smokeRun(n8n, { smoke: { ...withoutInput, before: () => undefined, after: (run: unknown) => void (received = run) } });
+
+    expect([report?.results[0], n8n.created, received]).toEqual([
+      expect.objectContaining({
+        outcome: 'failed',
+        executionId: null,
+        error: { kind: 'no-input', message: 'no input to run with: before returned no input, and the smoke file sets none' },
+        hookError: null,
+        removal: { status: 'not-created' },
+      }),
+      [],
+      { outcome: 'failed', executionId: null, nodes: {}, context: undefined },
+    ]);
+  });
+
+  test('Should fail a passed smoke test with the after hook error when after throws', async () => {
+    const n8n = instance();
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, after: () => Promise.reject(new Error('no row written')) } });
+
+    expect(report?.results[0]).toEqual(
+      expect.objectContaining({ outcome: 'failed', executionId: '1', mismatches: [], hookError: { hook: 'after', message: 'no row written' }, removal: { status: 'removed' } }),
+    );
+  });
+
+  test('Should keep the outcome and the run error, and add the after hook error, when after throws after a failed run', async () => {
+    const n8n = instance({ execution: { errors: { Format: 'Bad request' } } });
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, after: () => Promise.reject(new Error('cleanup failed')) } });
+
+    expect(report?.results[0]).toEqual(
+      expect.objectContaining({
+        outcome: 'failed',
+        error: { kind: 'execution', message: 'Bad request', node: 'Format', status: 'error' },
+        hookError: { hook: 'after', message: 'cleanup failed' },
+      }),
+    );
+  });
+
+  test('Should time a passed smoke test out with the after hook error when after never ends', async () => {
+    const n8n = instance();
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, after: never } });
+
+    expect([report?.results[0]?.outcome, report?.results[0]?.hookError]).toEqual(['timed-out', { hook: 'after', message: 'did not end within 300 s; --timeout <seconds> waits longer' }]);
+  });
+
+  test('Should run after with no execution and no nodes when the smoke temp workflow cannot be created', async () => {
+    const n8n = instance({ failures: [httpError('POST /api/v1/workflows', 400, 'bad workflow')] });
+    let received: unknown;
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, after: (run: unknown) => void (received = run) } });
+
+    expect([report?.results[0]?.outcome, received]).toEqual(['failed', { outcome: 'failed', executionId: null, nodes: {}, context: undefined }]);
   });
 });

@@ -10,7 +10,7 @@ export type {
 } from '#src/core/compile/credential.model';
 export { defineSmoke } from '#src/core/compile/define-smoke';
 export { expect } from '#src/core/compile/smoke-matchers';
-export type { SmokeAnyType, SmokeDefinition, SmokeItem, SmokeMatcher } from '#src/core/compile/smoke.model';
+export type { SmokeAnyType, SmokeDefinition, SmokeItem, SmokeMatcher, SmokeNodeItems, SmokeOutcome, SmokeRunReport, SmokeSetup } from '#src/core/compile/smoke.model';
 export { defineWorkflow } from '#src/core/compile/define-workflow';
 export type { Workflow, WorkflowConnection, WorkflowConnections, WorkflowNode } from '#src/core/compile/workflow.model';
 export { defineConfig } from '#src/core/config/project-config';
