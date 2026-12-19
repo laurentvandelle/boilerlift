@@ -1,7 +1,6 @@
 ---
 name: "boilerlift:plan"
-description: "Writes the plan of a settled discussion as a decision summary in a strict template (Goal, Scope, Out of scope, UI copy, Edge cases & rules, Open assumptions), from the decisions already in the conversation. Lists decisions, not steps. Use when the user invokes /boilerlift:plan, or when boilerlift:interviewing or boilerlift:ship needs the plan or pull request body at the end of an interview."
-disable-model-invocation: true
+description: "Writes the plan of a settled discussion as a decision summary in a strict template (Goal, Scope, Out of scope, UI copy, Edge cases & rules, Open assumptions), from the decisions already in the conversation. Lists decisions, not steps. Use when the user invokes /boilerlift:plan, asks in plain words to write up, sum up or draft the plan or decisions of a settled boilerlift discussion, or when boilerlift:interviewing or boilerlift:ship needs the plan or pull request body at the end of an interview."
 ---
 
 Turn the decisions already settled in this conversation into a decision summary. Write only; do not open a new round of questions.
