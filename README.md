@@ -62,7 +62,7 @@ Each Boilerlift release supports n8n from its minimum version on. On an instance
 
 | boilerlift    | Minimum n8n version | Needs a newer n8n |
 | ------------- | ------------------- | ----------------- |
-| 0.1.0 – 0.5.x | 2.35.0              | none              |
+| 0.1.0 – 0.6.x | 2.35.0              | none              |
 
 ## Docs
 
