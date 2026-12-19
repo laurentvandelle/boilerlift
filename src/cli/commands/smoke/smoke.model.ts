@@ -7,13 +7,9 @@ export interface SmokePrepared {
   timeoutMs: number;
 }
 
-/**
- * How the output is written: with `--target <name>` in the next steps when the command line picked targets (`-t` or
- * `--all`), and the maximum wait of a smoke test, in seconds, for a timeout.
- */
+/** How the output is written: with `--target <name>` in the next steps when the command line picked targets (`-t` or `--all`). */
 export interface SmokeFormat {
   named: boolean;
-  timeoutSeconds: number;
 }
 
 /** The options the handler runs with. */

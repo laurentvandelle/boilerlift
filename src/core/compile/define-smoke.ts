@@ -2,9 +2,10 @@ import { SmokeDefinition } from '#src/core/compile/smoke.model';
 
 /**
  * Types the smoke test of a workflow, in its smoke file `<stable name>.workflow.smoke.ts`, and returns it unchanged.
- * `lift smoke` runs the workflow from its trigger with `input`, replaces the nodes of `samples` by their sample
- * output, and checks the output of the nodes of `expected`. `before` and `after` run on your machine around the run:
- * `after` gets the `context` that `before` returns, typed from it with no annotation.
+ * `lift smoke`, and `lift publish` before it publishes, run the workflow from its trigger with `input`, replace the
+ * nodes of `samples` by their sample output, and check the output of the nodes of `expected`, waiting `timeout`
+ * seconds at most when it is set. `before` and `after` run on your machine around the run: `after` gets the `context`
+ * that `before` returns, typed from it with no annotation.
  *
  * ```ts
  * import { defineSmoke } from 'boilerlift';

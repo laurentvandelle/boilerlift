@@ -1,6 +1,7 @@
 import { MIN_N8N_VERSION, classifyHttpError } from '#src/core/n8n/n8n-api';
 import { ApiFailure, N8nClient } from '#src/core/n8n/n8n.model';
-import { PlanPublishInput, PlannedPublish, PublishFailure, PublishPlan, PublishReport, PublishResult } from '#src/core/publish/publish.model';
+import { StableName } from '#src/core/compile/workflow.model';
+import { PlanPublishInput, PlannedPublish, PublishFailure, PublishPlan, PublishReport, PublishResult, PublishSmoke } from '#src/core/publish/publish.model';
 import { decidePublish } from '#src/core/publish/publish.rules';
 import { readStatus } from '#src/core/status/status';
 
@@ -17,19 +18,21 @@ export async function planPublish({ workflows, client, managed, names, target, c
 /**
  * Publishes every `to-publish` workflow of the plan, in order: its current draft becomes the published version. A
  * failure fails only that workflow; the others are still published. A refused or failed workflow makes the run exit 5.
+ * `smokes`: the smoke test of each `to-publish` workflow, by stable name; one it does not list has none.
  */
-export async function applyPublish(workflows: PlannedPublish[], client: N8nClient): Promise<PublishReport> {
+export async function applyPublish(workflows: PlannedPublish[], client: N8nClient, smokes: ReadonlyMap<StableName, PublishSmoke> = new Map()): Promise<PublishReport> {
   const results: PublishResult[] = [];
   for (const { action, ...workflow } of workflows) {
     switch (action) {
     case 'already-published':
     case 'refused':
     case 'differs':
-      results.push({ ...workflow, action });
+      results.push({ ...workflow, smoke: null, action });
       break;
     case 'to-publish': {
+      const smoke = smokes.get(workflow.stableName) ?? { outcome: 'none' };
       const answer = await client.publishWorkflow(workflow.id);
-      results.push(answer.ok ? { ...workflow, action: 'published' } : { ...workflow, action: 'failed', error: describeFailure(answer.error) });
+      results.push(answer.ok ? { ...workflow, smoke, action: 'published' } : { ...workflow, smoke, action: 'failed', error: describeFailure(answer.error) });
       break;
     }
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, diffExitCode, outcomeExitCode, readErrorExitCode, runEndExitCode, smokeExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
+import { apiCallExitCode, checkFailureExitCode, connectionExitCode, deployErrorExitCode, diffExitCode, outcomeExitCode, publishSmokeExitCode, readErrorExitCode, runEndExitCode, smokeExitCode, statusExitCode, syncErrorExitCode, syncExitCode, templateFetchExitCode } from '#src/cli/exit-codes';
 import { ApiCallOutcome } from '#src/core/api/api-call.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
@@ -8,7 +8,8 @@ import { DeployError, DeployErrorKind } from '#src/core/deliver/deploy.model';
 import { WorkflowDiff } from '#src/core/diff/diff.model';
 import { SmokeResult } from '#src/core/smoke/smoke.model';
 import { fakeStableName } from '#src/core/compile/workflow.fake';
-import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
+import { fakeConnectedTarget, fakeN8n, fakeWorkflowId } from '#src/core/n8n/n8n.fake';
+import { TargetSmokeBlocked } from '#src/core/publish/publish.model';
 
 function deployError(kind: Exclude<DeployErrorKind, 'credentials-missing'>): DeployError {
   return { kind, call: 'GET /api/v1/workflows', detail: 'boom', hint: 'fix it' };
@@ -111,13 +112,30 @@ describe('smokeExitCode', () => {
   test.each<[string, SmokeResult, number]>([
     ['passed', { ...local, outcome: 'passed', executionId: '1' }, 0],
     ['failed', { ...local, outcome: 'failed', executionId: '1', mismatches: [] }, 5],
-    ['timed-out', { ...local, outcome: 'timed-out', executionId: null }, 5],
+    ['timed-out', { ...local, outcome: 'timed-out', executionId: null, timeoutMs: 1_000, timeoutFrom: 'run' }, 5],
   ])('Should exit with the code of a %s smoke test when every smoke test ran', (_outcome, result, exitCode) => {
     expect(smokeExitCode({ results: [result], untested: [], leftovers })).toBe(exitCode);
   });
 
   test('Should exit with the code of the read when a call stopped the target', () => {
     expect(smokeExitCode({ results: [], untested: [], leftovers, error: { kind: 'key-rejected', call: 'GET /api/v1/workflows', detail: 'HTTP 401' } })).toBe(4);
+  });
+});
+
+describe('publishSmokeExitCode', () => {
+  const blocked = (error?: TargetSmokeBlocked['smoke']['error']): TargetSmokeBlocked => ({
+    target: fakeConnectedTarget('dev', fakeN8n().client),
+    workflows: [],
+    smoke: { leftovers: { removed: [], failed: [] }, ...(error === undefined ? {} : { error }) },
+  });
+
+  test.each<[string, TargetSmokeBlocked['smoke']['error'], number]>([
+    ['a failed smoke test', undefined, 5],
+    ['an unreachable instance', { kind: 'unreachable', call: 'POST /api/v1/workflows', detail: 'unreachable: refused' }, 3],
+    ['a rejected API key', { kind: 'key-rejected', call: 'POST /api/v1/workflows', detail: 'HTTP 401' }, 4],
+    ['a smoke temp workflow not created', { kind: 'read-failed', call: 'POST /api/v1/workflows', detail: 'HTTP 400' }, 3],
+  ])('Should exit with the code of %s when the smoke tests blocked publish', (_case, error, exitCode) => {
+    expect(publishSmokeExitCode([blocked(), blocked(error)])).toBe(exitCode);
   });
 });
 

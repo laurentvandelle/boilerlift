@@ -6,7 +6,8 @@ import { fakeCredentialEntry, fakeLocalWorkflowUsing } from '#src/core/compile/c
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { LocalWorkflow, WorkflowNode } from '#src/core/compile/workflow.model';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
-import { FakeN8n, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { FakeN8n, FakeN8nOptions, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { fakeSmokeFile, fakeSmokeLoader } from '#src/core/compile/smoke.fake';
 import { runCli } from '#src/cli/run-cli';
 
 const TEXT: CommandInput = { positionals: [], values: {} };
@@ -63,7 +64,7 @@ describe('publishCommand', () => {
         '',
         '✗ crm-import    differs from n8n, not published',
         '  → lift deploy  first',
-        '^ daily-report  draft not yet published, will be published',
+        '^ daily-report  draft not yet published, will be published, no smoke test',
         '',
         'Publish 1 workflow? [Y/n] ',
       ].join('\n'),
@@ -76,6 +77,7 @@ describe('publishCommand', () => {
         '✗ crm-import    not published  differs from n8n: the local file and the n8n draft differ  https://n8n.example.com/workflow/crm1',
         '  → Run lift deploy first (it replaces any change made in the n8n editor), then lift publish crm-import',
         '^ daily-report  published  https://n8n.example.com/workflow/rep1 (the workflow now runs this version)',
+        '  no smoke test',
         '',
         '1 published, 1 to deploy first, 0 failed.',
         '',
@@ -249,10 +251,20 @@ describe('publishCommand', () => {
       instance: 'https://n8n.example.com',
       message: null,
       results: [
-        { stableName: 'crm-import', path: 'workflows/crm-import.workflow.ts', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', action: 'refused', next: 'lift deploy' },
-        { stableName: 'daily-report', path: 'workflows/daily-report.workflow.ts', name: 'Daily report', id: 'rep1', url: 'https://n8n.example.com/workflow/rep1', action: 'published', next: null },
+        { stableName: 'crm-import', path: 'workflows/crm-import.workflow.ts', name: 'CRM import', id: 'crm1', url: 'https://n8n.example.com/workflow/crm1', action: 'refused', smoke: null, next: 'lift deploy' },
+        {
+          stableName: 'daily-report',
+          path: 'workflows/daily-report.workflow.ts',
+          name: 'Daily report',
+          id: 'rep1',
+          url: 'https://n8n.example.com/workflow/rep1',
+          action: 'published',
+          smoke: { outcome: 'none', executionId: null, mismatches: [], error: null, hookError: null, reason: null, removal: null },
+          next: null,
+        },
       ],
       summary: { published: 1, alreadyPublished: 0, refused: 1, differs: 0, failed: 0 },
+      leftovers: { removed: [], failed: [] },
       exitCode: 5,
     });
   });
@@ -277,6 +289,7 @@ describe('publishCommand', () => {
     expect(result.stdout).toContain(
       '✗ other         failed\n' +
         '  POST /api/v1/workflows/oth1/activate : HTTP 400: Workflow has no node to start the workflow\n' +
+        '  no smoke test\n' +
         '  → Fix the workflow file, run lift deploy, then lift publish other\n',
     );
     expect(n8n.workflows.find(({ id }) => id === 'rep1')).toMatchObject({ activeVersionId: 'v2' });
@@ -309,6 +322,7 @@ describe('publishCommand', () => {
         '  POST /api/v1/workflows/rep1/activate : HTTP 400: Cannot publish workflow: 1 node have configuration issues:',
         '  Node "Webhook":',
         '    - Missing required credential: httpHeaderAuth',
+        '  no smoke test',
         '  → Fix the workflow file, run lift deploy, then lift publish daily-report',
         '',
         '0 published, 1 failed.',
@@ -405,11 +419,11 @@ describe('publishCommand targets', () => {
       [
         `lift publish · dev (${FAKE_DEV_URL})`,
         '',
-        '^ daily-report  draft not yet published, will be published',
+        '^ daily-report  draft not yet published, will be published, no smoke test',
         '',
         `lift publish · prod (${FAKE_PROD_URL})`,
         '',
-        '^ daily-report  draft not yet published, will be published',
+        '^ daily-report  draft not yet published, will be published, no smoke test',
         '',
         'Publish 2 workflows on 2 targets? [Y/n] ',
       ].join('\n'),
@@ -428,6 +442,137 @@ describe('publishCommand targets', () => {
     expect(result.stdout).toContain('Nothing published: another target has a problem.');
     expect(result.stderr).toContain('  → lift deploy --target prod');
     expect([published(dev), published(prod)]).toEqual([[], []]);
+  });
+});
+
+const SMOKE = { trigger: 'Start', input: [{ day: 'monday' }], expected: { Start: [{ day: 'monday' }] } };
+
+/**
+ * REPORT (with the smoke file SMOKE) and WEEKLY (without one) both wait to be published on target dev, on an instance
+ * built with `options`.
+ */
+function smokeContext(options: FakeN8nOptions = {}, overrides: Partial<CommandContext> = {}): { n8n: FakeN8n; ctx: CommandContext } {
+  const n8n = fakeN8n({
+    workflows: [fakeN8nWorkflow(REPORT, { id: 'rep1', versionId: 'v2', activeVersionId: 'v1' }), fakeN8nWorkflow(WEEKLY, { id: 'wk1', versionId: 'v2', activeVersionId: 'v1' })],
+    ...options,
+  });
+  const ctx = fakeContext({
+    registry: [publishCommand],
+    loadProjectConfig: fakeSingleTarget(),
+    loadWorkflowFiles: () => Promise.resolve([REPORT, WEEKLY].map(fakeWorkflowFile)),
+    loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(REPORT.path, SMOKE)] }),
+    fetch: n8n.fetch,
+    ...fakeLockFile({ text: fakeLockText({ 'daily-report': 'rep1', weekly: 'wk1' }) }).context,
+    ...overrides,
+  });
+  return { n8n, ctx };
+}
+
+describe('publishCommand smoke tests', () => {
+  test('Should mark the drafts smoke tested first and warn that nodes run for real, then publish each with its smoke outcome, when every smoke test passes', async () => {
+    const stdin = fakeAnswer('');
+    const { n8n, ctx } = smokeContext({}, { ask: stdin.ask });
+
+    const result = await publishCommand.run(TEXT, ctx);
+
+    expect([stdin.prompts, result, published(n8n)]).toEqual([
+      [
+        [
+          'lift publish · dev (https://n8n.example.com)',
+          '',
+          '^ daily-report  draft not yet published, will be smoke tested, then published',
+          '^ weekly        draft not yet published, will be published, no smoke test',
+          '',
+          'The smoke tests run their nodes for real, except the nodes with samples: they can send messages or write data.',
+          '',
+          'Publish 2 workflows? [Y/n] ',
+        ].join('\n'),
+      ],
+      {
+        exitCode: 0,
+        stdout: [
+          'lift publish · dev (https://n8n.example.com)',
+          '',
+          '^ daily-report  published  https://n8n.example.com/workflow/rep1 (the workflow now runs this version)',
+          '  smoke test passed (execution 1)',
+          '^ weekly        published  https://n8n.example.com/workflow/wk1 (the workflow now runs this version)',
+          '  no smoke test',
+          '',
+          '2 published, 0 failed.',
+          '',
+        ].join('\n'),
+        stderr: '',
+      },
+      ['POST /api/v1/workflows/w1/activate', 'POST /api/v1/workflows/rep1/activate', 'POST /api/v1/workflows/wk1/activate'],
+    ]);
+  });
+
+  test('Should run no smoke test, run nothing and publish nothing when the answer is not yes', async () => {
+    const stdin = fakeAnswer('n');
+    const { n8n, ctx } = smokeContext({}, { ask: stdin.ask });
+
+    const result = await publishCommand.run(TEXT, ctx);
+
+    expect([result.exitCode, n8n.created, published(n8n)]).toEqual([1, [], []]);
+  });
+
+  test('Should publish nothing and exit 5 when a smoke test fails', async () => {
+    const { n8n, ctx } = smokeContext({ execution: { outputs: { Start: [{ day: 'sunday' }] } } });
+
+    const result = await publishCommand.run(YES, ctx);
+
+    expect([result.exitCode, published(n8n).filter((call) => !call.includes('/w1/'))]).toEqual([5, []]);
+  });
+
+  test('Should fail the smoke test with its timeout as the reason, and exit 5, when the execution does not end in time', async () => {
+    const { ctx } = smokeContext({ execution: { running: true } });
+
+    const result = await publishCommand.run(YES, ctx);
+
+    expect([result.exitCode, result.stdout]).toEqual([5, expect.stringContaining('✗ daily-report  not published  smoke test failed: timed out after 300 s (execution 1)\n')]);
+  });
+
+  test('Should publish with every smoke test skipped, and say so in the question and the result, when --skip-smoke is given', async () => {
+    const stdin = fakeAnswer('y');
+    const { n8n, ctx } = smokeContext({}, { ask: stdin.ask });
+
+    const result = await publishCommand.run({ positionals: [], values: { 'skip-smoke': true } }, ctx);
+
+    expect([
+      stdin.prompts[0]?.split('\n')[2],
+      result.stdout.split('\n').slice(2, 4),
+      n8n.created,
+    ]).toEqual([
+      '^ daily-report  draft not yet published, will be published, smoke test skipped',
+      ['^ daily-report  published  https://n8n.example.com/workflow/rep1 (the workflow now runs this version)', '  smoke test skipped'],
+      [],
+    ]);
+  });
+
+  test('Should publish and warn with the leftover when a smoke test passes but its smoke temp workflow cannot be removed', async () => {
+    const { n8n, ctx } = smokeContext({ failures: [httpError('DELETE /api/v1/workflows/w1', 500, 'boom')] });
+
+    const result = await publishCommand.run(YES, ctx);
+
+    expect([result.exitCode, result.stdout, published(n8n)]).toEqual([
+      0,
+      expect.stringContaining(
+        [
+          '! daily-report: the smoke temp workflow could not be removed  https://n8n.example.com/workflow/w1',
+          '  DELETE /api/v1/workflows/w1 : HTTP 500: boom',
+          '  the next lift publish or lift smoke removes it',
+        ].join('\n'),
+      ),
+      ['POST /api/v1/workflows/w1/activate', 'POST /api/v1/workflows/rep1/activate', 'POST /api/v1/workflows/wk1/activate'],
+    ]);
+  });
+
+  test('Should publish nothing and exit 1 with the problem when a smoke file does not load', async () => {
+    const { n8n, ctx } = smokeContext({}, { loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(REPORT.path, { trigger: 'Nope', input: [], expected: {} })] }) });
+
+    const result = await publishCommand.run(YES, ctx);
+
+    expect([result.exitCode, result.stderr, published(n8n)]).toEqual([1, expect.stringContaining('Invalid smoke files. Nothing was published.'), []]);
   });
 });
 
@@ -493,6 +638,10 @@ Nothing to publish: no draft is waiting to be published.
     "differs": 0,
     "failed": 0
   },
+  "leftovers": {
+    "removed": [],
+    "failed": []
+  },
   "exitCode": 0
 }
 `,
@@ -540,7 +689,7 @@ Nothing to publish: no draft is waiting to be published.
       stdout: '',
       stderr: `Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- "--nope"
 
-Usage: lift publish [names...] [--target <name> | --all] [--yes] [--force] [--json]
+Usage: lift publish [names...] [--target <name> | --all] [--yes] [--force] [--skip-smoke] [--json]
 
 Publish your deployed drafts on your n8n instance
 
@@ -553,9 +702,18 @@ version, and the workflow runs it on its triggers.
 A node that picks a credential with credential('key') is compared with the n8n id and name of
 that key in ./credentials/<target>.ts, as deploy sends it. A key that does not resolve
 stops publish before anything is published, as it stops deploy.
-Before publishing, publish lists the workflows of every selected target, then asks once, on
-stderr, and reads the answer from stdin, TTY or not. Enter, y or yes publishes; any other answer,
-or a closed stdin, publishes nothing. -y or -f skips the question.
+Before publishing, publish runs the smoke test of each workflow it is about to publish that has
+a smoke file (<stable name>.workflow.smoke.ts, as lift smoke runs it), on every selected target,
+one after another. The nodes run for real, except the nodes with samples: they can send messages
+or write data. A smoke test waits the timeout of its smoke file, or 5 minutes. If one fails or
+times out, the others still run, then nothing is published, on any target. If one cannot run
+(the instance cannot be reached, or the smoke temp workflow is not created), the smoke tests stop
+there and nothing is published. A workflow with no smoke file is published as before.
+--skip-smoke publishes without running any smoke test.
+Publish lists the workflows of every selected target, marking those it smoke tests first, then
+asks once, on stderr, and reads the answer from stdin, TTY or not. Enter, y or yes runs the smoke
+tests and publishes; any other answer, or a closed stdin, runs and publishes nothing. -y or -f
+skips the question.
 
 A name that matches no workflow file, no id in ./boilerlift.lock.json, or an archived workflow is unknown:
 nothing is published, on any target. A named workflow whose local file differs from the n8n draft
@@ -574,6 +732,7 @@ or run on every one in turn with --all.
 Options:
   -y, --yes            Publish without asking for confirmation
   -f, --force          Same as --yes
+      --skip-smoke     Publish without running any smoke test
       --json           Print the result as JSON
   -t, --target <name>  Run on this target of boilerlift.config.ts
       --all            Run on every target, in the order boilerlift.config.ts declares them
@@ -582,9 +741,9 @@ Options:
 Exit codes:
   0  Every workflow published, already published, or nothing to publish
   1  Usage error, missing or invalid boilerlift.config.ts or boilerlift.lock.json, unknown target or workflow name, missing API key or workflows folder, invalid workflow files, or the confirmation was not yes
-  3  The n8n instance cannot be reached, or a read failed: nothing was published
+  3  The n8n instance cannot be reached, a read failed, or a smoke test could not run: nothing was published
   4  The API key is rejected: nothing was published
-  5  At least one workflow was not published (differs from n8n, or n8n refused it); the others were
+  5  A smoke test failed or timed out: nothing was published. Or at least one workflow was not published (differs from n8n, or n8n refused it); the others were
   8  Workflows use credentials the target does not provide: nothing was published
   9  Workflows use credential(), and the API key lacks the credential:list scope: nothing was published
 With --all, the exit code is the highest of the targets.
@@ -629,5 +788,120 @@ Nothing was published.
 `,
       stderr: '',
     });
+  });
+
+  test('Should run every smoke test, then publish nothing and exit 5, with each failure and the stop line, when a smoke test fails', async () => {
+    const { ctx } = smokeContext({ execution: { outputs: { Start: [{ day: 'sunday' }] } } });
+
+    const result = await runCli(['publish', '--yes'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 5,
+      stdout: `lift publish · dev (https://n8n.example.com)
+
+✗ daily-report  not published  smoke test failed (execution 1)
+  node Start: [0].day
+    expected "monday"
+    received "sunday"
+– weekly        not published  no smoke test
+
+Nothing published: publish was stopped by failed smoke tests.
+`,
+      stderr: `Smoke tests failed: daily-report.
+
+→ lift publish  once each smoke test passes: lift smoke <name> runs one again
+`,
+    });
+  });
+
+  test('Should give each workflow its smoke outcome with the expected and received values as JSON when a smoke test fails and --json is given', async () => {
+    const { ctx } = smokeContext({ execution: { outputs: { Start: [{ day: 'sunday' }] } } });
+
+    const result = await runCli(['publish', '--yes', '--json'], ctx);
+
+    expect([result.exitCode, JSON.parse(result.stdout)]).toEqual([
+      5,
+      {
+        target: 'dev',
+        instance: 'https://n8n.example.com',
+        message: 'Nothing published: publish was stopped by failed smoke tests.',
+        results: [
+          {
+            stableName: 'daily-report',
+            path: 'workflows/daily-report.workflow.ts',
+            name: 'Daily report',
+            id: 'rep1',
+            url: 'https://n8n.example.com/workflow/rep1',
+            action: 'not-published',
+            smoke: {
+              outcome: 'failed',
+              executionId: '1',
+              mismatches: [{ node: 'Start', kind: 'value', path: '[0].day', expected: 'monday', received: 'sunday' }],
+              error: null,
+              hookError: null,
+              reason: null,
+              removal: { status: 'removed' },
+            },
+            next: 'lift smoke daily-report',
+          },
+          {
+            stableName: 'weekly',
+            path: 'workflows/weekly.workflow.ts',
+            name: 'Weekly',
+            id: 'wk1',
+            url: 'https://n8n.example.com/workflow/wk1',
+            action: 'not-published',
+            smoke: { outcome: 'none', executionId: null, mismatches: [], error: null, hookError: null, reason: null, removal: null },
+            next: null,
+          },
+        ],
+        leftovers: { removed: [], failed: [] },
+        error: null,
+        exitCode: 5,
+      },
+    ]);
+  });
+
+  test('Should stop at once, publish nothing and exit 3 with lift ping next when a smoke temp workflow cannot be created', async () => {
+    const { ctx } = smokeContext({ failures: [httpError('POST /api/v1/workflows', 400, 'bad node')] });
+
+    const result = await runCli(['publish', '--yes'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 3,
+      stdout: `lift publish · dev (https://n8n.example.com)
+
+✗ daily-report  not published  smoke test failed
+  POST /api/v1/workflows : HTTP 400: bad node
+– weekly        not published  no smoke test
+
+Nothing published: a smoke test could not run.
+`,
+      stderr: `✗ POST /api/v1/workflows : HTTP 400: bad node
+  → lift ping
+`,
+    });
+  });
+
+  test('Should run no smoke test on the next target and publish nothing anywhere when the instance becomes unreachable during a smoke test', async () => {
+    const dev = fakeN8n({
+      workflows: [fakeN8nWorkflow(REPORT, { id: 'rep1', versionId: 'v2', activeVersionId: 'v1' })],
+      failures: [unreachable('POST /webhook/lift-smoke-run1', REFUSED)],
+    });
+    const prod = fakeN8n({ workflows: [fakeN8nWorkflow(REPORT, { id: 'rep2', versionId: 'v2', activeVersionId: 'v1' })] });
+    const ctx = fakeContext({
+      registry: [publishCommand],
+      loadProjectConfig: fakeTwoTargets(),
+      loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile(REPORT)]),
+      loadSmokeFiles: fakeSmokeLoader({ './dev': [fakeSmokeFile(REPORT.path, SMOKE)], './prod': [fakeSmokeFile(REPORT.path, SMOKE)] }),
+      fetch: fakeN8nByOrigin({ [FAKE_DEV_URL]: dev, [FAKE_PROD_URL]: prod }),
+      ...fakeLockFile({
+        text: `${JSON.stringify({ version: 1, instances: { [FAKE_DEV_URL]: { 'daily-report': { n8nId: 'rep1' } }, [FAKE_PROD_URL]: { 'daily-report': { n8nId: 'rep2' } } } })}\n`,
+      }).context,
+    });
+
+    const result = await runCli(['publish', '--all', '--yes'], ctx);
+
+    expect([result.exitCode, prod.created, published(dev).filter((call) => call.includes('rep')), published(prod)]).toEqual([3, [], [], []]);
   });
 });

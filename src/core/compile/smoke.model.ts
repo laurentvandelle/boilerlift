@@ -27,14 +27,19 @@ export interface SmokeDefinition<Context = undefined> {
    */
   expected: Readonly<Record<string, readonly SmokeItem[]>>;
   /**
+   * The maximum wait of this smoke test, in seconds: a positive number. Past it, the smoke test has timed out. Without
+   * it, `lift smoke` waits its `--timeout` (5 minutes by default) and `lift publish` 5 minutes.
+   */
+  timeout?: number;
+  /**
    * Runs on your machine before the smoke temp workflow is created, to prepare test data. Its `input` replaces the
-   * static `input`; its `context` goes to `after`. A throw, or a wait past `--timeout`, fails the smoke test: nothing
-   * runs on n8n, and `after` does not run.
+   * static `input`; its `context` goes to `after`. A throw, or a wait past the maximum wait of the smoke test, fails
+   * it: nothing runs on n8n, and `after` does not run.
    */
   before?: () => SmokeSetup<Context> | void | Promise<SmokeSetup<Context> | void>;
   /**
    * Runs on your machine once the run is over, whatever its outcome (unless `before` failed), to check real effects
-   * and clean up. A throw, or a wait past `--timeout`, fails a passed smoke test.
+   * and clean up. A throw, or a wait past the maximum wait of the smoke test, fails a passed one.
    */
   after?: (run: SmokeRunReport<Context>) => void | Promise<void>;
 }
@@ -97,6 +102,8 @@ export interface LocalSmoke {
   input?: SmokeItem[];
   samples: Record<string, SmokeItem[]>;
   expected: Record<string, SmokeItem[]>;
+  /** The maximum wait of this smoke test, in ms, from the `timeout` of its smoke file; undefined when it sets none. */
+  timeoutMs?: number;
   /** The `before` hook of the smoke file, when it has one. What it returns is checked when it runs. */
   before?: () => Promise<unknown>;
   /** The `after` hook of the smoke file, when it has one. */

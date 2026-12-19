@@ -44,13 +44,15 @@ markers resolved as lift deploy resolves them, named "${SMOKE_NAME_PREFIX}<workf
 The trigger of the smoke file outputs its input; the other triggers are removed; the nodes with
 samples output their sample and do not run; a Respond to Webhook node does nothing; the error
 workflow is not called. Smoke creates it, publishes it, calls its webhook, waits for its
-execution to end (${DEFAULT_TIMEOUT_SECONDS} s at most, or --timeout), then removes it, passed or failed. At the
-start, it removes the smoke temp workflows earlier runs left that are older than that wait.
+execution to end (the timeout of the smoke file, else --timeout, else ${DEFAULT_TIMEOUT_SECONDS} s at most), then
+removes it, passed or failed. At the start, it removes the smoke temp workflows earlier runs left
+that are older than the longest of those waits.
 Nothing is deployed: the draft and the published version are never changed, published or run.
 When the draft differs from the local file, the result says "${DIFFERS_NOTE}".
 A smoke file can also set before and after, smoke hooks that run on this machine around the
-run, each within --timeout: before prepares test data and may return the input; after checks
-the real effects and cleans up. A hook that fails fails the smoke test, with its hookError.
+run, each within the wait of its smoke test: before prepares test data and may return the
+input; after checks the real effects and cleans up. A hook that fails fails the smoke test,
+with its hookError.
 
 The other nodes run for real: they can send messages, write data or call sub-workflows. Smoke
 lists what will run and asks on stderr: y or yes runs; Enter, any other answer, a closed stdin,
@@ -81,7 +83,7 @@ export const smokeCommand: CommandDefinition = defineCommand({
   options: {
     yes: { type: 'boolean', short: 'y', description: 'Run without asking for confirmation' },
     force: { type: 'boolean', short: 'f', description: 'Same as --yes' },
-    timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test (default ${DEFAULT_TIMEOUT_SECONDS})` },
+    timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test whose smoke file sets no timeout (default ${DEFAULT_TIMEOUT_SECONDS})` },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
   needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'within', 'newRunId'],
@@ -133,7 +135,7 @@ function rerunOf(name: string | undefined, target: TargetSelection): string {
 /** Plans every target, asks, then runs the smoke tests, by the options and whether a person can answer. */
 async function run(deps: SmokeDeps, { name, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
   const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, within, newRunId } = deps;
-  const format: SmokeFormat = { named, timeoutSeconds: timeoutMs / 1_000 };
+  const format: SmokeFormat = { named };
   const plan = await planSmokeTargets(
     { targets: targets.selected, ...(name === undefined ? {} : { name }) },
     { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) } },

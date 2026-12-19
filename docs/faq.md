@@ -94,7 +94,7 @@ Run `lift deploy`. It checks every workflow file first, then delivers each one t
 
 ### How do I publish deployed n8n workflows?
 
-Run `lift publish`. It lists the drafts waiting to be published, asks once, and on your yes each draft becomes the published version. Name workflows to publish only those, and add `--yes` to skip the question. [`lift publish`](commands/publish.md)
+Run `lift publish`. It lists the drafts waiting to be published, asks once, and on your yes runs the smoke test of each one that has a smoke file, then each draft becomes the published version; a failed smoke test publishes nothing. Name workflows to publish only those, and add `--yes` to skip the question. [`lift publish`](commands/publish.md)
 
 ### How do I remove from n8n a workflow I deleted from my project?
 

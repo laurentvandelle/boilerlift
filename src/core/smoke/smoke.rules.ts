@@ -244,9 +244,13 @@ function fieldMismatches(node: string, expected: Readonly<Record<string, unknown
 /** The message of the hook error when `before` returns an input that is not a list of items. */
 export const INVALID_BEFORE_INPUT = 'returned invalid input (a list of items)';
 
-/** The message of the hook error of a smoke hook that ran past the maximum wait, in the wording of a timed-out execution. */
-export function hookTimedOutMessage(timeoutSeconds: number): string {
-  return `did not end within ${timeoutSeconds} s; --timeout <seconds> waits longer`;
+/**
+ * The message of the hook error of a smoke hook that ran past the maximum wait, in the wording of a timed-out
+ * execution: what waits longer is the `timeout` of the smoke file when it set the wait, else `--timeout`.
+ */
+export function hookTimedOutMessage(timeoutSeconds: number, timeoutFrom: 'smoke-file' | 'run'): string {
+  const longer = timeoutFrom === 'smoke-file' ? 'a longer timeout in its smoke file waits longer' : '--timeout <seconds> waits longer';
+  return `did not end within ${timeoutSeconds} s; ${longer}`;
 }
 
 /**

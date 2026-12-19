@@ -3,6 +3,7 @@ import { CheckFailure, ConnectionReport } from '#src/core/connection/connection.
 import { SyncError, SyncReport } from '#src/core/credentials/credentials.model';
 import { DeployErrorKind, RunEnd } from '#src/core/deliver/deploy.model';
 import { DiffReport, WorkflowDiff } from '#src/core/diff/diff.model';
+import { TargetSmokeBlocked } from '#src/core/publish/publish.model';
 import { SmokeReport } from '#src/core/smoke/smoke.model';
 import { TemplateFetchError } from '#src/core/config/config.model';
 import { StatusError, StatusReport } from '#src/core/status/status.model';
@@ -216,6 +217,15 @@ export function smokeExitCode(report: SmokeReport): ExitCode {
     return readErrorExitCode(report.error.kind);
   }
   return report.results.every((result) => result.outcome === 'passed') ? EXIT_OK : EXIT_PARTIAL_FAILURE;
+}
+
+/**
+ * The exit code of a publish that its smoke tests blocked, on every target: the code of the call that stopped them (4
+ * for a rejected API key, 3 otherwise), else 5, since a smoke test failed or timed out.
+ */
+export function publishSmokeExitCode(targets: readonly TargetSmokeBlocked[]): FailureExitCode {
+  const stop = targets.find(({ smoke }) => smoke.error !== undefined)?.smoke.error;
+  return stop === undefined ? EXIT_PARTIAL_FAILURE : readErrorExitCode(stop.kind);
 }
 
 /** The exit code of a creds sync error: the list was left as it was. */

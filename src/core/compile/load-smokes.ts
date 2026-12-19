@@ -12,7 +12,7 @@ export function isSmokeFilePath(path: string): boolean {
 }
 
 /** The path of the workflow file a smoke file pairs with: the same folder and base name, `.workflow.ts`. */
-function workflowPathOf(path: string): string {
+export function workflowPathOf(path: string): string {
   return `${path.slice(0, -SMOKE_SUFFIX.length)}.workflow.ts`;
 }
 
@@ -49,7 +49,7 @@ export function loadSmokes(files: readonly SmokeFile[]): Result<LocalSmoke[], Lo
   return problems.length > 0 ? err(problems) : ok(smokes);
 }
 
-type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'samples' | 'expected' | 'before' | 'after'>;
+type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'samples' | 'expected' | 'timeoutMs' | 'before' | 'after'>;
 
 /** The fields of a smoke test, or a sentence saying what is missing. */
 function toSmoke(content: unknown): Result<SmokeFields, string> {
@@ -63,11 +63,14 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
   const input = content.input === undefined && before !== undefined ? undefined : itemList(content.input);
   const samples = content.samples === undefined ? {} : itemsByNode(content.samples);
   const expected = itemsByNode(content.expected);
+  const timeout = content.timeout;
+  const timeoutValid = timeout === undefined || (typeof timeout === 'number' && Number.isFinite(timeout) && timeout > 0);
   if (
     trigger === undefined ||
     (input === undefined && before === undefined) ||
     samples === undefined ||
     expected === undefined ||
+    !timeoutValid ||
     before === null ||
     after === null
   ) {
@@ -76,6 +79,7 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
       input === undefined && before === undefined && 'input (a list of items)',
       samples === undefined && 'samples (node names to lists of items, when set)',
       expected === undefined && 'expected (node names to lists of items)',
+      !timeoutValid && 'timeout (a number of seconds above 0, when set)',
       before === null && 'before (a function, when set)',
       after === null && 'after (a function, when set)',
     ].filter((label) => label !== false);
@@ -86,6 +90,7 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
     ...(input === undefined ? {} : { input }),
     samples,
     expected,
+    ...(typeof timeout === 'number' ? { timeoutMs: timeout * 1_000 } : {}),
     ...(before === undefined ? {} : { before }),
     ...(after === undefined ? {} : { after }),
   });

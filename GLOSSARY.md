@@ -50,7 +50,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Removed**: a workflow removed from the project: the lock file records it for an instance, but no workflow file in the folder of any target on that instance has its stable name any more. `lift status` shows it as `removed`, with `lift clean` next. A workflow another target on the same instance still has a file for is not removed. _Avoid_: deleted, orphan.
 - **Clean**: `lift clean`, archiving the removed workflows of a target after a `[y/N]` confirmation (or `--yes` / `--force`), and dropping their entries from the lock file. With `--delete`, it deletes them for good instead, archiving each one first. It never touches a workflow the lock file does not record. _Avoid_: prune.
 - **Reset**: `lift reset --target <name>`, removing, on one target, every workflow Boilerlift recorded as deployed for that target's folder, plus the instance's removed workflows, after the target name is typed (or `--yes` / `--force`). It archives them, or deletes them for good with `--delete`, and drops their entries from the lock file. It keeps every entry whose file is in another target's folder on the same instance. _Avoid_: teardown, wipe.
-- **Publish**: `lift publish`, making the draft of deployed workflows the published version, after a `[Y/n]` confirmation (or `--yes` / `--force`). Without names, it publishes every `draft-pending` workflow and reports the `differs` ones without publishing them; with names, only those, refusing a `differs` one and skipping an `up-to-date` one.
+- **Publish**: `lift publish`, making the draft of deployed workflows the published version, after a `[Y/n]` confirmation (or `--yes` / `--force`). Without names, it publishes every `draft-pending` workflow and reports the `differs` ones without publishing them; with names, only those, refusing a `differs` one and skipping an `up-to-date` one. It runs the smoke test of each workflow it publishes that has a smoke file first, and publishes nothing when one fails or cannot run, unless `--skip-smoke`.
 - **Target tag**: The n8n tag named after the target, `boilerlift:<target>`, added on deploy, for display only.
 
 ### Smoke tests
@@ -58,7 +58,8 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Smoke test**: one run of a local workflow on a target's instance, as a smoke temp workflow, with the input of its smoke file, checked against the expected output of the nodes it names. _Avoid_: test, check.
 - **Smoke file**: the `<stable name>.workflow.smoke.ts` file next to a workflow file that holds its one smoke test, written with `defineSmoke`.
 - **Smoke temp workflow**: the temporary workflow a smoke test builds from the local file on the instance, runs and removes. _Avoid_: smoke copy, clone, temp workflow.
-- **Smoke hook**: a `before` or `after` function in a smoke file, run by `lift smoke` on the author's machine around the run of the smoke temp workflow.
+- **Smoke outcome**: what became of the smoke test of a workflow `lift publish` was to publish: `passed`, `failed` (a timeout included), `not-run` (a smoke test that could not run stopped the others first), `skipped` (`--skip-smoke`) or `none` (no smoke file).
+- **Smoke hook**: a `before` or `after` function in a smoke file, run by `lift smoke` and `lift publish` on the author's machine around the run of the smoke temp workflow.
 
 ### Credentials
 

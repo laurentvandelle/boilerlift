@@ -223,6 +223,7 @@ export default tseslint.config(
         { category: 'errors-render', pattern: 'src/cli/errors.render.ts' },
         { category: 'cli-options', pattern: 'src/cli/options.ts' },
         { category: 'output-render', pattern: 'src/cli/output.render.ts' },
+        { category: 'smoke-render', pattern: 'src/cli/smoke.render.ts' },
         { category: 'exit-codes', pattern: 'src/cli/exit-codes.ts' },
         { category: 'targets-need', pattern: 'src/cli/targets-need.ts' },
         { category: 'node-context', pattern: 'src/cli/node-context.ts' },
@@ -279,9 +280,10 @@ export default tseslint.config(
               allow: { to: { element: { type: ['smoke', 'status', 'deliver', 'lock', 'compile', 'config', 'n8n'] } } },
             },
             {
-              // publish/ plans from what status/ reads, then publishes the drafts through the n8n/ port.
+              // publish/ plans from what status/ reads, runs the smoke tests of its drafts through smoke/ (ADR 0026),
+              // then publishes the drafts through the n8n/ port.
               from: { element: { type: 'publish' } },
-              allow: { to: { element: { type: ['publish', 'status', 'lock', 'compile', 'config', 'n8n'] } } },
+              allow: { to: { element: { type: ['publish', 'smoke', 'status', 'lock', 'compile', 'config', 'n8n'] } } },
             },
             {
               // clean/ works out the removed workflows by the ids of the lock file; removal/ reads and removes them.
@@ -364,8 +366,9 @@ export default tseslint.config(
               // errors.render.ts builds every usage error and expected error a command stops on.
               // options.ts holds the global options (the command aliases and the target options) dispatch and help read.
               // exit-codes.ts holds every exit code, and maps what core returns to one.
+              // smoke.render.ts holds the smoke rendering lift smoke and lift publish share.
               from: { element: { type: 'cli-command' } },
-              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'errors-render', 'cli-options', 'output-render', 'exit-codes'] } } },
+              allow: { to: { file: { categories: ['cli-model', 'define-command', 'targets-render', 'errors-render', 'cli-options', 'output-render', 'exit-codes', 'smoke-render'] } } },
             },
             {
               from: { element: { type: 'cli-command' } },
