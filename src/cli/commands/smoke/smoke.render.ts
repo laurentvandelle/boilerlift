@@ -1,24 +1,19 @@
 import { CliResult, ConnectedTarget } from '#src/cli/cli.model';
 import { SmokeFormat } from '#src/cli/commands/smoke/smoke.model';
 import { ErrorFormat, expectedError } from '#src/cli/errors.render';
-import { Row, SYMBOLS, cause, header, next, rows, sections, stopped, warning } from '#src/cli/output.render';
+import { Row, SYMBOLS, header, next, rows, sections, stopped } from '#src/cli/output.render';
+import { failureLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timeoutReason } from '#src/cli/smoke.render';
 import { TargetPlace, TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE, smokeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
-import { isSmokeMatcher, matcherText } from '#src/core/compile/smoke-matchers';
 import { isRecord } from '#src/core/common/is-record';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
-import { workflowLink } from '#src/core/n8n/n8n-api';
 import {
-  LeftoverSweep,
-  NodeMismatch,
   ReadyPlan,
-  SmokeError,
   SmokeReport,
   SmokeResult,
   SmokeWorkflow,
   TargetSmokePlan,
   TargetSmokeReport,
-  TempRemoval,
 } from '#src/core/smoke/smoke.model';
 import { StatusError } from '#src/core/status/status.model';
 
@@ -168,7 +163,7 @@ function renderHeldBack(target: TargetPlace, plan: ReadyPlan): TargetRun {
 
 /** A target with no smoke test to run: its workflows, none smoke tested. Exit 0. */
 export function renderNothingToRun(plan: ReadyPlan): TargetRun {
-  return renderTargetReport({ target: plan.target, report: { results: [], untested: plan.untested, leftovers: { removed: [], failed: [] } } }, { named: false, timeoutSeconds: 0 });
+  return renderTargetReport({ target: plan.target, report: { results: [], untested: plan.untested, leftovers: { removed: [], failed: [] } } }, { named: false });
 }
 
 /** The question before anything runs: what will run on each target, then `[y/N]`. */
@@ -221,8 +216,8 @@ export function renderTargetReport({ target: connected, report }: TargetSmokeRep
   const summary = summarize(report.results, report.untested);
   const stop = report.error === undefined ? undefined : stopOf(report.error, target, format);
   const top = [header('lift smoke', target.name, target.instance)];
-  const list = rows([...report.results.map((result) => rowOf(result, format)), ...report.untested.map(untestedRow)]);
-  const warnings = [...report.results.flatMap((result) => removalWarning(result, target)), ...report.leftovers.failed.flatMap((leftover) => leftoverWarning(leftover, target))];
+  const list = rows([...report.results.map(rowOf), ...report.untested.map(untestedRow)]);
+  const warnings = [...report.results.flatMap((result) => removalWarning(result, target, NEXT_RUN_REMOVES)), ...report.leftovers.failed.flatMap((leftover) => leftoverWarning(leftover, target, NEXT_RUN_REMOVES))];
   return {
     target: target.name,
     url: target.instance,
@@ -248,7 +243,7 @@ function untestedRow(workflow: SmokeWorkflow): Row {
 }
 
 /** One smoke result: its row, then the differs note, then what failed. */
-function rowOf(result: SmokeResult, format: SmokeFormat): Row {
+function rowOf(result: SmokeResult): Row {
   const note = result.differs ? [DIFFERS_NOTE] : [];
   const execution = result.executionId === null ? '' : `  (execution ${result.executionId})`;
   switch (result.outcome) {
@@ -259,69 +254,18 @@ function rowOf(result: SmokeResult, format: SmokeFormat): Row {
       symbol: SYMBOLS.failed,
       name: result.stableName,
       state: `failed  ${result.path}${execution}`,
-      followUps: [...note, ...(result.error === undefined ? [] : errorLines(result.error)), ...result.mismatches.flatMap(mismatchLines)],
+      followUps: [...note, ...failureLines(result)],
     };
-  case 'timed-out':
+  case 'timed-out': {
+    const longer = result.timeoutFrom === 'smoke-file' ? 'a longer timeout in its smoke file waits longer' : '--timeout <seconds> waits longer';
     return {
       symbol: SYMBOLS.failed,
       name: result.stableName,
-      state: `timed out after ${format.timeoutSeconds} s  ${result.path}${execution}`,
-      followUps: [...note, `the execution did not end within ${format.timeoutSeconds} s; --timeout <seconds> waits longer`],
+      state: `${timeoutReason(result)}  ${result.path}${execution}`,
+      followUps: [...note, `the execution did not end within ${result.timeoutMs / 1_000} s; ${longer}`],
     };
   }
-}
-
-function errorLines(error: SmokeError): string[] {
-  switch (error.kind) {
-  case 'execution':
-    return [error.node === undefined ? `execution ${error.status}: ${error.message}` : `execution ${error.status} in node ${error.node}: ${error.message}`];
-  case 'call':
-    return cause(error.call, error.detail);
   }
-}
-
-/** A value on one line, as JSON; a field the node did not output is `(no value)`, a matcher as the smoke file writes it. */
-function valueText(value: unknown): string {
-  if (isSmokeMatcher(value)) {
-    return matcherText(value);
-  }
-  return value === undefined ? '(no value)' : (JSON.stringify(value) ?? 'undefined');
-}
-
-function mismatchLines(mismatch: NodeMismatch): string[] {
-  switch (mismatch.kind) {
-  case 'not-run':
-    return [`node ${mismatch.node}: did not run`];
-  case 'count':
-    return [`node ${mismatch.node}: ${itemCount(mismatch.expected)} expected, ${itemCount(mismatch.received)} received`];
-  case 'value':
-    return [`node ${mismatch.node}: ${mismatch.path}`, `  expected ${valueText(mismatch.expected)}`, `  received ${valueText(mismatch.received)}`];
-  }
-}
-
-function itemCount(count: number): string {
-  return count === 1 ? '1 item' : `${count} items`;
-}
-
-/** The warning of a smoke temp workflow left on the instance, with its link: the next run removes it. */
-function removalWarning(result: SmokeResult, target: TargetPlace): string[] {
-  const { removal } = result;
-  if (removal.status !== 'failed') {
-    return [];
-  }
-  return [
-    warning(`${result.stableName}: the smoke temp workflow could not be removed  ${workflowLink(target.instance, removal.id)}`),
-    ...cause(removal.call, removal.detail).map((line) => `  ${line}`),
-    `  ${NEXT_RUN_REMOVES}`,
-  ];
-}
-
-function leftoverWarning(leftover: LeftoverSweep['failed'][number], target: TargetPlace): string[] {
-  return [
-    warning(`${leftover.name}: a smoke temp workflow left by an earlier run could not be removed  ${workflowLink(target.instance, leftover.id)}`),
-    ...cause(leftover.call, leftover.detail).map((line) => `  ${line}`),
-    `  ${NEXT_RUN_REMOVES}`,
-  ];
 }
 
 function workflowPayload({ stableName, path, name }: SmokeWorkflow): Record<string, unknown> {
@@ -349,40 +293,14 @@ function resultPayload(result: SmokeResult, target: TargetPlace): Record<string,
     executionId: result.executionId,
     differs: result.differs,
     note: result.differs ? DIFFERS_NOTE : null,
-    mismatches: result.outcome === 'failed' ? result.mismatches.map(mismatchPayload) : [],
-    error: result.outcome === 'failed' && result.error !== undefined ? result.error : null,
+    mismatches: outcomePayload(result).mismatches,
+    error: outcomePayload(result).error,
     removal: removalPayload(result.removal, target),
   };
 }
 
-/** A mismatch as --json gives it; a field the node did not output is received as null. */
-function mismatchPayload(mismatch: NodeMismatch): Record<string, unknown> {
-  switch (mismatch.kind) {
-  case 'not-run':
-    return { node: mismatch.node, kind: mismatch.kind, path: null, expected: null, received: null };
-  case 'count':
-    return { node: mismatch.node, kind: mismatch.kind, path: null, expected: mismatch.expected, received: mismatch.received };
-  case 'value':
-    return { node: mismatch.node, kind: mismatch.kind, path: mismatch.path, expected: mismatch.expected, received: mismatch.received ?? null };
-  }
-}
 
-function removalPayload(removal: TempRemoval, target: TargetPlace): Record<string, unknown> {
-  switch (removal.status) {
-  case 'removed':
-  case 'not-created':
-    return { status: removal.status };
-  case 'failed':
-    return { status: removal.status, id: removal.id, url: workflowLink(target.instance, removal.id), call: removal.call, detail: removal.detail };
-  }
-}
 
-function leftoversPayload(sweep: LeftoverSweep, target: TargetPlace): Record<string, unknown> {
-  return {
-    removed: sweep.removed,
-    failed: sweep.failed.map((leftover) => ({ ...leftover, url: workflowLink(target.instance, leftover.id) })),
-  };
-}
 
 interface Summary {
   passed: number;

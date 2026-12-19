@@ -179,6 +179,26 @@ describe('runSmokeTargets', () => {
     ]);
   });
 
+  test('Should wait the timeout of the smoke file, not the default, when the smoke file sets one', async () => {
+    const n8n = instance({ execution: { running: true } });
+
+    const { report, sleeps } = await smokeRun(n8n, { smoke: { ...SMOKE, timeout: 5 } });
+
+    expect([report?.results[0], sleeps.reduce((total, ms) => total + ms, 0)]).toEqual([
+      expect.objectContaining({ outcome: 'timed-out', timeoutMs: 5_000, timeoutFrom: 'smoke-file' }),
+      5_000,
+    ]);
+  });
+
+  test('Should keep the leftovers younger than the longest timeout of the run when a smoke file waits longer than the default', async () => {
+    const leftover = fakeN8nWorkflow({ ...REPORT, stableName: 'old', name: '[lift smoke] Orders old1' }, { id: 'old1', createdAt: '1970-01-01T00:00:00.000Z' });
+    const n8n = instance({ workflows: [leftover] });
+
+    const { report } = await smokeRun(n8n, { smoke: { ...SMOKE, timeout: 600 } }, 360_000);
+
+    expect([report?.leftovers, n8n.workflows.map(({ id }) => id)]).toEqual([{ removed: [], failed: [] }, ['old1']]);
+  });
+
   test('Should call the webhook again when n8n answers 404 right after the publish', async () => {
     const n8n = instance({ webhookWarmup: 2 });
 
@@ -214,5 +234,25 @@ describe('runSmokeTargets', () => {
     const { report } = await smokeRun(n8n);
 
     expect([report?.results[0]?.outcome, report?.error]).toEqual(['failed', { kind: 'unreachable', call: 'POST /webhook/lift-smoke-run1', detail: 'unreachable: connection refused' }]);
+  });
+
+  test('Should stop the run, with no smoke test on the next target, when a smoke temp workflow cannot be created and the run halts on a stop', async () => {
+    const dev = instance({ failures: [httpError('POST /api/v1/workflows', 400, 'bad node')] });
+    const prod = instance();
+    const ports = {
+      loadCredentialsFiles: NO_LISTS,
+      loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFile(ORDERS)] }),
+      loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(ORDERS.path, SMOKE)] }),
+      lock: fakeLockStore().store,
+    };
+    const targets = [fakeConnectedTarget('dev', dev.client, { url: 'https://dev.example.com' }), fakeConnectedTarget('prod', prod.client, { url: 'https://prod.example.com' })];
+    const planned = await planSmokeTargets({ targets }, ports);
+
+    const reports = await runSmokeTargets(planned.kind === 'needs-confirmation' ? planned.plans : [], { timeoutMs: TIMEOUT_MS, clock: fakeClock(), runId: () => 'run1', haltOnStop: true });
+
+    expect([reports.map(({ target, report }) => [target.name, report.error]), prod.created]).toEqual([
+      [['dev', { kind: 'read-failed', call: 'POST /api/v1/workflows', detail: 'HTTP 400: bad node' }]],
+      [],
+    ]);
   });
 });

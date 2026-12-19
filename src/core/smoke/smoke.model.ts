@@ -83,12 +83,13 @@ export type TempRemoval = { status: 'removed' } | { status: 'not-created' } | { 
  * The result of one smoke test, tagged by `outcome`. `executionId` is null when no execution was found.
  * - `passed`: every node of `expected` output what the smoke file expects.
  * - `failed`: a node did not (`mismatches`), or the execution or a call failed (`error`).
- * - `timed-out`: the execution did not end within the maximum wait.
+ * - `timed-out`: the execution did not end within the maximum wait, `timeoutMs`: the `timeout` of the smoke file
+ *   (`smoke-file`), or the default of the run (`run`).
  */
 export type SmokeResult = SmokeWorkflow & { differs: boolean; removal: TempRemoval } & (
   | { outcome: 'passed'; executionId: string }
   | { outcome: 'failed'; executionId: string | null; mismatches: NodeMismatch[]; error?: SmokeError }
-  | { outcome: 'timed-out'; executionId: string | null }
+  | { outcome: 'timed-out'; executionId: string | null; timeoutMs: number; timeoutFrom: 'smoke-file' | 'run' }
 );
 
 /** A smoke temp workflow left by an earlier run, older than the maximum wait, that smoke could not remove. */
@@ -145,9 +146,18 @@ export interface Clock {
 }
 
 export interface SmokeRunOptions {
-  /** The maximum wait of one smoke test, in ms: past it, the smoke test has timed out. */
+  /**
+   * The maximum wait of a smoke test whose smoke file sets no `timeout`, in ms: past it, the smoke test has timed out.
+   * The `timeout` of a smoke file wins.
+   */
   timeoutMs: number;
   clock: Clock;
   /** A new run id, unique on the instance: it names the smoke temp workflow and its webhook. */
   runId: () => string;
+  /**
+   * When true, the first smoke test that cannot run stops the whole run: a call that stops its target (the instance is
+   * unreachable, or rejects the API key), or a smoke temp workflow that could not be created. No further smoke test
+   * runs, on any target. Publish runs this way; lift smoke does not, and the next targets still run.
+   */
+  haltOnStop?: boolean;
 }

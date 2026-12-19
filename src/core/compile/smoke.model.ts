@@ -22,6 +22,11 @@ export interface SmokeDefinition {
    * (fields not listed are ignored, nested objects too). A field set to an `expect` matcher only has to match it.
    */
   expected: Readonly<Record<string, readonly SmokeItem[]>>;
+  /**
+   * The maximum wait of this smoke test, in seconds: a positive number. Past it, the smoke test has timed out. Without
+   * it, `lift smoke` waits its `--timeout` (5 minutes by default) and `lift publish` 5 minutes.
+   */
+  timeout?: number;
 }
 
 /** The types `expect.any()` takes, by name: n8n output is JSON, so a `Date` is a text a date parses from. */
@@ -57,4 +62,6 @@ export interface LocalSmoke {
   input: SmokeItem[];
   samples: Record<string, SmokeItem[]>;
   expected: Record<string, SmokeItem[]>;
+  /** The maximum wait of this smoke test, in ms, from the `timeout` of its smoke file; undefined when it sets none. */
+  timeoutMs?: number;
 }

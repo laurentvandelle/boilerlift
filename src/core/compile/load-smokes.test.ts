@@ -46,6 +46,20 @@ describe('loadSmokes', () => {
     );
   });
 
+  test('Should keep the timeout of the smoke file in ms when it sets one', () => {
+    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { ...SMOKE, timeout: 1.5 } }]);
+
+    expect(loaded.ok && loaded.value.map(({ timeoutMs }) => timeoutMs)).toEqual([1_500]);
+  });
+
+  test.each([0, -3, 'ten', Number.POSITIVE_INFINITY])('Should report the timeout when it is %s, not a number of seconds above 0', (timeout) => {
+    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { ...SMOKE, timeout } }]);
+
+    expect(loaded).toEqual(
+      err([{ kind: 'invalid-shape', path: 'workflows/orders.workflow.smoke.ts', detail: 'missing or invalid timeout (a number of seconds above 0, when set)' }]),
+    );
+  });
+
   test('Should report the file when it cannot be imported or breaks the stable-name rule', () => {
     const loaded = loadSmokes([
       { path: 'workflows/orders.workflow.smoke.ts', error: 'SyntaxError: boom' },

@@ -1,5 +1,8 @@
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { CredentialsFile } from '#src/core/compile/credential.model';
+import { LocalSmoke } from '#src/core/compile/smoke.model';
+import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
+import { Result, err, ok } from '#src/core/common/result';
 import { loadSmokes } from '#src/core/compile/load-smokes';
 import { loadWorkflows } from '#src/core/compile/load-workflows';
 import { everyTargetReady } from '#src/core/common/every-target-ready';
@@ -9,6 +12,7 @@ import { managedIds, readLock } from '#src/core/lock/lock-file';
 import { classifyHttpError } from '#src/core/n8n/n8n-api';
 import { ApiFailure, ConnectedTarget, N8nClient, WorkflowId } from '#src/core/n8n/n8n.model';
 import {
+  Clock,
   LeftoverSweep,
   PlannedSmoke,
   ReadyPlan,
@@ -24,7 +28,7 @@ import {
   TempRemoval,
 } from '#src/core/smoke/smoke.model';
 import { buildSmokeTemp, compareOutput, hasEnded, isLeftover, pairSmokes } from '#src/core/smoke/smoke.rules';
-import { StatusReadError } from '#src/core/status/status.model';
+import { StatusError, StatusReadError } from '#src/core/status/status.model';
 import { credentialStop, describeFailure, selectWorkflows, stopsStatus } from '#src/core/status/status.rules';
 
 export { isSmokeConfirmed } from '#src/core/smoke/smoke.rules';
@@ -125,6 +129,38 @@ async function planTarget(target: ConnectedTarget, name: string | undefined, cre
   return { kind: 'ready', target, smokes: planned, untested };
 }
 
+/**
+ * Plans the smoke tests of `workflows` on `target`, for a command that already chose them (publish, its drafts waiting
+ * to be published): each one with a smoke file in `smokes` gets its `credential()` markers resolved as deploy does. Its
+ * draft holds the local file, so none differs. A marker that does not resolve, or a failed read, is the error.
+ */
+export async function planSmokeTests(
+  target: ConnectedTarget,
+  workflows: readonly LocalWorkflow[],
+  smokes: ReadonlyMap<StableName, LocalSmoke>,
+  credentials: readonly CredentialsFile[],
+): Promise<Result<PlannedSmoke[], StatusError>> {
+  const tested = workflows.filter((workflow) => smokes.has(workflow.stableName));
+  if (tested.length === 0) {
+    return ok([]);
+  }
+  const resolved = await resolveCredentials({
+    workflows: tested,
+    client: target.client,
+    target: target.name,
+    credentials: targetCredentials(credentials, target.name),
+    command: 'publish',
+  });
+  if (!resolved.ok) {
+    const stop = credentialStop(resolved.error);
+    return stop.error === undefined ? ok([]) : err(stop.error);
+  }
+  return ok(resolved.value.flatMap((workflow) => {
+    const smoke = smokes.get(workflow.stableName);
+    return smoke === undefined ? [] : [{ workflow, smoke, differs: false }];
+  }));
+}
+
 function refOf({ stableName, path, name }: SmokeWorkflow): SmokeWorkflow {
   return { stableName, path, name };
 }
@@ -138,20 +174,25 @@ function refOf({ stableName, path, name }: SmokeWorkflow): SmokeWorkflow {
  * key rejected, stops the target; the next targets still run.
  */
 export async function runSmokeTargets(plans: readonly ReadyPlan[], options: SmokeRunOptions): Promise<TargetSmokeReport[]> {
+  const sweepAgeMs = Math.max(options.timeoutMs, ...plans.flatMap(({ smokes }) => smokes.map(({ smoke }) => smoke.timeoutMs ?? 0)));
   const reports: TargetSmokeReport[] = [];
   for (const plan of plans) {
-    reports.push({ target: plan.target, report: await runTarget(plan, options) });
+    const report = await runTarget(plan, options, sweepAgeMs);
+    reports.push({ target: plan.target, report });
+    if (options.haltOnStop === true && report.error !== undefined) {
+      break;
+    }
   }
   return reports;
 }
 
-async function runTarget({ target, smokes, untested }: ReadyPlan, options: SmokeRunOptions): Promise<SmokeReport> {
+async function runTarget({ target, smokes, untested }: ReadyPlan, options: SmokeRunOptions, sweepAgeMs: number): Promise<SmokeReport> {
   const leftovers: LeftoverSweep = { removed: [], failed: [] };
   if (smokes.length === 0) {
     return { results: [], untested, leftovers };
   }
   const { client } = target;
-  const swept = await sweepLeftovers(client, options, leftovers);
+  const swept = await sweepLeftovers(client, options.clock, sweepAgeMs, leftovers);
   if (swept !== undefined) {
     return { results: [], untested, leftovers, error: swept };
   }
@@ -166,14 +207,17 @@ async function runTarget({ target, smokes, untested }: ReadyPlan, options: Smoke
   return { results, untested, leftovers };
 }
 
-/** Removes the leftovers older than the maximum wait into `sweep`. The failure of the list stops the target. */
-async function sweepLeftovers(client: N8nClient, { clock, timeoutMs }: SmokeRunOptions, sweep: LeftoverSweep): Promise<StatusReadError | undefined> {
+/**
+ * Removes the leftovers older than `maxAgeMs` into `sweep`: the longest maximum wait among the smoke tests of the run,
+ * so a smoke temp workflow of a run still going is left alone. The failure of the list stops the target.
+ */
+async function sweepLeftovers(client: N8nClient, clock: Clock, maxAgeMs: number, sweep: LeftoverSweep): Promise<StatusReadError | undefined> {
   const listed = await client.listWorkflows();
   if (!listed.ok) {
     return describeFailure(listed.error);
   }
   const now = clock.now();
-  for (const workflow of listed.value.body.filter((candidate) => isLeftover(candidate, now, timeoutMs))) {
+  for (const workflow of listed.value.body.filter((candidate) => isLeftover(candidate, now, maxAgeMs))) {
     const removal = await removeTemp(client, workflow.id);
     if (removal.status === 'failed') {
       sweep.failed.push({ id: workflow.id, name: workflow.name, call: removal.call, detail: removal.detail });
@@ -184,6 +228,9 @@ async function sweepLeftovers(client: N8nClient, { clock, timeoutMs }: SmokeRunO
   return undefined;
 }
 
+/** The maximum wait of one smoke test, in ms, and where it comes from. */
+type Wait = Pick<Extract<SmokeResult, { outcome: 'timed-out' }>, 'timeoutMs' | 'timeoutFrom'>;
+
 /** What one smoke test gives before its removal: its outcome, and the call that stops the target, if one did. */
 type Exercise = { result: SmokeOutcome; stop?: StatusReadError };
 type SmokeOutcome = DistributiveOmit<SmokeResult, keyof SmokeWorkflow | 'differs' | 'removal'>;
@@ -193,14 +240,17 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 async function runSmoke(client: N8nClient, { workflow, smoke, differs }: PlannedSmoke, options: SmokeRunOptions): Promise<{ result: SmokeResult; stop?: StatusReadError }> {
   const ref = { ...refOf(workflow), differs };
   const temp = buildSmokeTemp(workflow, smoke, options.runId());
-  const deadline = options.clock.now() + options.timeoutMs;
+  const wait: Wait = smoke.timeoutMs === undefined ? { timeoutMs: options.timeoutMs, timeoutFrom: 'run' } : { timeoutMs: smoke.timeoutMs, timeoutFrom: 'smoke-file' };
+  const deadline = options.clock.now() + wait.timeoutMs;
   const created = await client.createWorkflow(temp.body);
   if (!created.ok) {
-    const { result, stop } = callFailed(created.error, null);
-    return { result: { ...ref, ...result, removal: { status: 'not-created' } }, ...(stop === undefined ? {} : { stop }) };
+    const failed = callFailed(created.error, null);
+    // A smoke temp workflow that could not be created: the smoke test cannot run, which halts a run that asks for it.
+    const stop = failed.stop ?? (options.haltOnStop === true ? describeFailure(created.error) : undefined);
+    return { result: { ...ref, ...failed.result, removal: { status: 'not-created' } }, ...(stop === undefined ? {} : { stop }) };
   }
   const id = created.value.body.id;
-  const { result, stop } = await exercise(client, id, temp.webhookPath, smoke.expected, deadline, options);
+  const { result, stop } = await exercise(client, id, temp.webhookPath, smoke.expected, deadline, wait, options);
   const removal = await removeTemp(client, id);
   return { result: { ...ref, ...result, removal }, ...(stop === undefined ? {} : { stop }) };
 }
@@ -212,6 +262,7 @@ async function exercise(
   webhookPath: string,
   expected: PlannedSmoke['smoke']['expected'],
   deadline: number,
+  wait: Wait,
   { clock }: SmokeRunOptions,
 ): Promise<Exercise> {
   const published = await client.publishWorkflow(id);
@@ -239,7 +290,7 @@ async function exercise(
       return readOutcome(client, latest.id, expected);
     }
     if (clock.now() >= deadline) {
-      return { result: { outcome: 'timed-out', executionId: latest?.id ?? null } };
+      return { result: { outcome: 'timed-out', executionId: latest?.id ?? null, ...wait } };
     }
     await clock.sleep(POLL_MS);
   }

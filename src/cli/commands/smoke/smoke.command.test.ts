@@ -257,6 +257,17 @@ describe('smokeCommand', () => {
     ]);
   });
 
+  test('Should wait the timeout of the smoke file rather than --timeout, and say so, when the smoke file sets one', async () => {
+    const n8n = fakeN8n({ execution: { running: true } });
+
+    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, timeout: '30' } }, context(n8n, {}, { ...SMOKE, timeout: 2 }));
+
+    expect([result.exitCode, result.stdout.split('\n').slice(2, 4)]).toEqual([
+      5,
+      ['✗ orders  timed out after 2 s  workflows/orders.workflow.ts  (execution 1)', '  the execution did not end within 2 s; a longer timeout in its smoke file waits longer'],
+    ]);
+  });
+
   test('Should warn with the workflow link and keep exit 0 when the smoke temp workflow cannot be removed', async () => {
     const n8n = fakeN8n({ failures: [{ kind: 'http-error', call: 'DELETE /api/v1/workflows/w1', status: 500, message: 'boom' }] });
 
