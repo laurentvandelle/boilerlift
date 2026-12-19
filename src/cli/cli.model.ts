@@ -15,6 +15,7 @@ import {
 } from '#src/core/config/config.model';
 import { ConnectionConfig } from '#src/core/config/config.model';
 import { ConnectedTarget, N8nApi } from '#src/core/n8n/n8n.model';
+import { Bounded } from '#src/core/smoke/smoke.model';
 
 export type {
   BoilerliftConfig,
@@ -273,6 +274,8 @@ export interface CommandContext {
   now(): number;
   /** Resolves after `ms`: a `setTimeout` for the real process. A command that waits on n8n (smoke) pauses through it. */
   sleep(ms: number): Promise<void>;
+  /** Waits for `promise` for `ms` at most: a `setTimeout` race for the real process. Smoke bounds each smoke hook with it. */
+  within<T>(promise: Promise<T>, ms: number): Promise<Bounded<T>>;
   /** A new id, unique enough to name a temporary workflow on an instance: 8 hex characters of a random UUID. */
   newRunId(): string;
 }

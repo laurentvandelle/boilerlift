@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isItemList } from '#src/core/compile/load-smokes';
 import { isSmokeMatcher, matches } from '#src/core/compile/smoke-matchers';
-import { LocalSmoke, SmokeItem } from '#src/core/compile/smoke.model';
+import { LocalSmoke, SmokeItem, SmokeNodeItems } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
@@ -88,6 +89,8 @@ function nodeProblems(workflow: LocalWorkflow, smoke: LocalSmoke): string[] {
 export interface SmokeTemp {
   body: N8nWorkflowBody;
   webhookPath: string;
+  /** The name of the webhook node smoke adds: not a node of the workflow, so `after` does not see it. */
+  webhookNode: string;
 }
 
 /**
@@ -99,7 +102,7 @@ export interface SmokeTemp {
  * - the settings keep every value but the error workflow, and save the data of every execution so it can be read;
  * - the pin data of the file is not sent.
  */
-export function buildSmokeTemp(workflow: LocalWorkflow, smoke: LocalSmoke, runId: string): SmokeTemp {
+export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 'trigger' | 'samples'> & { input: readonly SmokeItem[] }, runId: string): SmokeTemp {
   const webhookPath = `lift-smoke-${runId}`;
   const removed = new Set(workflow.nodes.filter((node) => node.name !== smoke.trigger && isTriggerNode(node)).map((node) => node.name));
   const nodes: WorkflowNode[] = [];
@@ -142,6 +145,7 @@ export function buildSmokeTemp(workflow: LocalWorkflow, smoke: LocalSmoke, runId
       settings: { ...settings, saveDataSuccessExecution: 'all', saveDataErrorExecution: 'all' },
     },
     webhookPath,
+    webhookNode: webhook,
   };
 }
 
@@ -208,7 +212,7 @@ export function compareOutput(expected: Readonly<Record<string, readonly SmokeIt
       mismatches.push({ node, kind: 'not-run' });
       continue;
     }
-    const received = ran.flatMap((run) => run.items);
+    const received = ran.flatMap((run) => run.outputs.flat());
     if (received.length !== items.length) {
       mismatches.push({ node, kind: 'count', expected: items.length, received: received.length });
       continue;
@@ -235,6 +239,44 @@ function fieldMismatches(node: string, expected: Readonly<Record<string, unknown
     }
   }
   return mismatches;
+}
+
+/** The message of the hook error when `before` returns an input that is not a list of items. */
+export const INVALID_BEFORE_INPUT = 'returned invalid input (a list of items)';
+
+/** The message of the hook error of a smoke hook that ran past the maximum wait, in the wording of a timed-out execution. */
+export function hookTimedOutMessage(timeoutSeconds: number): string {
+  return `did not end within ${timeoutSeconds} s; --timeout <seconds> waits longer`;
+}
+
+/**
+ * What `before` returned, read for the run: its `input` (undefined when it returned none) and its `context`. Anything
+ * but an object returns neither. An `input` that is not a list of items is `invalid-input`: nothing runs.
+ */
+export function readSetup(returned: unknown): Result<{ input?: SmokeItem[]; context: unknown }, { kind: 'invalid-input' }> {
+  if (!isRecord(returned)) {
+    return ok({ context: undefined });
+  }
+  const { input, context } = returned;
+  if (input === undefined) {
+    return ok({ context });
+  }
+  return isItemList(input) ? ok({ input, context }) : err({ kind: 'invalid-input' });
+}
+
+/**
+ * The items each node that ran received and output, for `after`: every run of the node, flattened in order. A run's
+ * input is the output its `source` names (the upstream node, its output, its run); a trigger has no source, so its
+ * input is `[]`. An item that is not an object is left out.
+ */
+export function nodeItems(runs: Readonly<Record<string, readonly N8nNodeRun[]>>): Record<string, SmokeNodeItems> {
+  const nodes: Record<string, SmokeNodeItems> = {};
+  for (const [node, list] of Object.entries(runs)) {
+    const input = list.flatMap((run) => run.source.flatMap(({ node: from, output, run: index }) => runs[from]?.[index]?.outputs[output] ?? []));
+    const output = list.flatMap((run) => run.outputs.flat());
+    nodes[node] = { input: input.filter(isRecord), output: output.filter(isRecord) };
+  }
+  return nodes;
 }
 
 /**

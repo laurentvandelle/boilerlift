@@ -6,6 +6,7 @@ import { CommandContext } from '#src/cli/cli.model';
 import { COMMANDS } from '#src/cli/registry';
 import { isRecord } from '#src/core/common/is-record';
 import { CONFIG_FILE } from '#src/core/config/project-config';
+import { Bounded } from '#src/core/smoke/smoke.model';
 import {
   ask,
   createFile,
@@ -50,6 +51,14 @@ export function nodeContext(cwd: string): CommandContext {
     createFile: (path, text) => createFile(resolve(cwd, path), text),
     now: () => Date.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    within: <T>(promise: Promise<T>, ms: number): Promise<Bounded<T>> => {
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<Bounded<T>>((done) => {
+        timer = setTimeout(() => done({ status: 'timed-out' }), ms);
+      });
+      const settled = promise.then((value): Bounded<T> => ({ status: 'settled', value }));
+      return Promise.race([settled, timedOut]).finally(() => clearTimeout(timer));
+    },
     newRunId: () => randomUUID().slice(0, 8),
   };
 }

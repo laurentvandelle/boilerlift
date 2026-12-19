@@ -58,6 +58,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Smoke test**: one run of a local workflow on a target's instance, as a smoke temp workflow, with the input of its smoke file, checked against the expected output of the nodes it names. _Avoid_: test, check.
 - **Smoke file**: the `<stable name>.workflow.smoke.ts` file next to a workflow file that holds its one smoke test, written with `defineSmoke`.
 - **Smoke temp workflow**: the temporary workflow a smoke test builds from the local file on the instance, runs and removes. _Avoid_: smoke copy, clone, temp workflow.
+- **Smoke hook**: a `before` or `after` function in a smoke file, run by `lift smoke` on the author's machine around the run of the smoke temp workflow.
 
 ### Credentials
 

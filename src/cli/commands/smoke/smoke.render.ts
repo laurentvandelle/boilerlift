@@ -13,6 +13,7 @@ import {
   NodeMismatch,
   ReadyPlan,
   SmokeError,
+  SmokeHookError,
   SmokeReport,
   SmokeResult,
   SmokeWorkflow,
@@ -20,6 +21,7 @@ import {
   TargetSmokeReport,
   TempRemoval,
 } from '#src/core/smoke/smoke.model';
+import { hookTimedOutMessage } from '#src/core/smoke/smoke.rules';
 import { StatusError } from '#src/core/status/status.model';
 
 /** The note next to a smoke result when the n8n draft differs from the local file. */
@@ -259,16 +261,25 @@ function rowOf(result: SmokeResult, format: SmokeFormat): Row {
       symbol: SYMBOLS.failed,
       name: result.stableName,
       state: `failed  ${result.path}${execution}`,
-      followUps: [...note, ...(result.error === undefined ? [] : errorLines(result.error)), ...result.mismatches.flatMap(mismatchLines)],
+      followUps: [...note, ...(result.error === undefined ? [] : errorLines(result.error)), ...hookLines(result.hookError), ...result.mismatches.flatMap(mismatchLines)],
     };
-  case 'timed-out':
+  case 'timed-out': {
+    const timedOut = hookTimedOutMessage(format.timeoutSeconds);
+    // A hook that ran past the wait times the smoke test out itself; otherwise the execution did not end.
+    const hookTimedOut = result.hookError !== null && result.hookError.message === timedOut;
     return {
       symbol: SYMBOLS.failed,
       name: result.stableName,
       state: `timed out after ${format.timeoutSeconds} s  ${result.path}${execution}`,
-      followUps: [...note, `the execution did not end within ${format.timeoutSeconds} s; --timeout <seconds> waits longer`],
+      followUps: [...note, ...(hookTimedOut ? [] : [`the execution ${timedOut}`]), ...hookLines(result.hookError)],
     };
   }
+  }
+}
+
+/** The smoke hook that failed, on one line: `after hook: <message>`. */
+function hookLines(hookError: SmokeHookError | null): string[] {
+  return hookError === null ? [] : [`${hookError.hook} hook: ${hookError.message}`];
 }
 
 function errorLines(error: SmokeError): string[] {
@@ -277,6 +288,8 @@ function errorLines(error: SmokeError): string[] {
     return [error.node === undefined ? `execution ${error.status}: ${error.message}` : `execution ${error.status} in node ${error.node}: ${error.message}`];
   case 'call':
     return cause(error.call, error.detail);
+  case 'no-input':
+    return [error.message];
   }
 }
 
@@ -337,6 +350,7 @@ function untestedPayload(workflow: SmokeWorkflow): Record<string, unknown> {
     note: null,
     mismatches: [],
     error: null,
+    hookError: null,
     removal: null,
   };
 }
@@ -351,6 +365,7 @@ function resultPayload(result: SmokeResult, target: TargetPlace): Record<string,
     note: result.differs ? DIFFERS_NOTE : null,
     mismatches: result.outcome === 'failed' ? result.mismatches.map(mismatchPayload) : [],
     error: result.outcome === 'failed' && result.error !== undefined ? result.error : null,
+    hookError: result.hookError,
     removal: removalPayload(result.removal, target),
   };
 }

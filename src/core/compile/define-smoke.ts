@@ -3,7 +3,8 @@ import { SmokeDefinition } from '#src/core/compile/smoke.model';
 /**
  * Types the smoke test of a workflow, in its smoke file `<stable name>.workflow.smoke.ts`, and returns it unchanged.
  * `lift smoke` runs the workflow from its trigger with `input`, replaces the nodes of `samples` by their sample
- * output, and checks the output of the nodes of `expected`.
+ * output, and checks the output of the nodes of `expected`. `before` and `after` run on your machine around the run:
+ * `after` gets the `context` that `before` returns, typed from it with no annotation.
  *
  * ```ts
  * import { defineSmoke } from 'boilerlift';
@@ -15,7 +16,7 @@ import { SmokeDefinition } from '#src/core/compile/smoke.model';
  * });
  * ```
  */
-export function defineSmoke<const Smoke extends SmokeDefinition>(smoke: Smoke): Smoke {
+export function defineSmoke<Context = undefined>(smoke: SmokeDefinition<Context>): SmokeDefinition<Context> {
   return smoke;
 }
 

@@ -105,7 +105,7 @@ describe('diffExitCode', () => {
 });
 
 describe('smokeExitCode', () => {
-  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.workflow.ts', name: 'CRM', differs: false, removal: { status: 'removed' as const } };
+  const local = { stableName: fakeStableName('crm'), path: 'workflows/crm.workflow.ts', name: 'CRM', differs: false, removal: { status: 'removed' as const }, hookError: null };
   const leftovers = { removed: [], failed: [] };
 
   test.each<[string, SmokeResult, number]>([
