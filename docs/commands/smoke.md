@@ -1,6 +1,6 @@
 # `lift smoke`
 
-Runs a workflow on your n8n instance with the data of its smoke file, and checks the output of the nodes the smoke file names. Run it before `lift deploy` or `lift publish` to catch a change that breaks a workflow: an emptied option, a wrong expression.
+Runs a workflow on your n8n instance with the data of its smoke file, and checks the output of the nodes the smoke file names. Run it before `lift deploy` to catch a change that breaks a workflow: an emptied option, a wrong expression. `lift publish` runs the smoke tests of the drafts it publishes on its own.
 
 ```sh
 lift smoke                    # every workflow that has a smoke file, on the only target or the one named with -t
@@ -8,7 +8,7 @@ lift smoke orders             # one workflow, by its stable name
 lift smoke 8f2kLq0a           # one workflow, by the n8n id boilerlift.lock.json records for it
 lift smoke -t prod --yes      # the target named prod, without the question
 lift smoke --all --json --yes # every target, as JSON, for CI and release gates
-lift smoke --timeout 600      # wait up to 10 minutes for each execution
+lift smoke --timeout 600      # wait up to 10 minutes for each execution whose smoke file sets no timeout
 ```
 
 `lift help smoke` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
@@ -36,8 +36,12 @@ export default defineSmoke({
   expected: {
     Format: [{ text: 'Order 1: 30 EUR', customer: { email: 'ada@example.com' } }],
   },
+  // Optional: the maximum wait of this smoke test, in seconds.
+  timeout: 120,
 });
 ```
+
+`timeout`, when set, is a number of seconds above 0: the maximum wait of this smoke test, in `lift smoke` and in [`lift publish`](publish.md#smoke-tests). It wins over `--timeout`, which only sets the wait of the smoke tests whose smoke file sets none.
 
 An item is the `json` of an n8n item. Every key of `trigger`, `samples` and `expected` is a node name of the workflow: an unknown name, a `trigger` that is not a trigger node, or a sample on the trigger stops smoke before anything runs, with exit 1.
 
@@ -67,9 +71,9 @@ The draft and the published version of the workflow are never changed, published
 - a Respond to Webhook node does nothing: the data it receives can be checked, not the response it builds;
 - the settings drop the error workflow, so a failed smoke test sends no alert, and save the data of every execution; the pin data of the file is not sent.
 
-It is named `[lift smoke] <workflow name> <run id>`. Smoke creates it, publishes it, calls its webhook (again for a few seconds while n8n answers 404 right after the publish), then reads its execution through the public API until it ends, and never reads the webhook answer. It waits 5 minutes at most, or `--timeout <seconds>`: an execution still running then is a failed smoke test. The smoke temp workflow is then removed, passed or failed.
+It is named `[lift smoke] <workflow name> <run id>`. Smoke creates it, publishes it, calls its webhook (again for a few seconds while n8n answers 404 right after the publish), then reads its execution through the public API until it ends, and never reads the webhook answer. It waits the `timeout` of the smoke file, else `--timeout <seconds>`, else 5 minutes: an execution still running then is a failed smoke test. The smoke temp workflow is then removed, passed or failed.
 
-At the start of a run, smoke removes the `[lift smoke] ` workflows created more than the maximum wait ago: leftovers of an interrupted run. Younger ones are left, since another run may own them. A removal that fails is a warning with the workflow link; the next run removes it, and the exit code does not change.
+At the start of a run, smoke removes the `[lift smoke] ` workflows created more than the longest maximum wait of its smoke tests ago: leftovers of an interrupted run. Younger ones are left, since another run may own them. A removal that fails is a warning with the workflow link; the next run removes it, and the exit code does not change.
 
 ## The question
 
@@ -95,7 +99,7 @@ Without a name, every workflow with a smoke file runs, and the others are listed
 
 ## `--json`
 
-`--json` is the interface for CI and release gates (`lift smoke --json --yes && lift publish`). Per target: `instance`, `workflows`, `summary` (`passed`, `failed`, `timedOut`, `notSmokeTested`), `leftovers` (`removed`, the ids removed at the start, and `failed`, with the `url` of each one left), `error` (the call that stopped the target, or `null`) and `exitCode`. Each workflow carries `stableName`, `path`, `name`, `outcome` (`passed`, `failed`, `timed-out`, `not-smoke-tested`), `executionId`, `differs` and its `note`, `mismatches`, `error` and `removal`. Each mismatch carries its `node`, `kind` (`not-run`, `count`, `value`), `path` (`[0].customer.email`, or `null`), and the `expected` and `received` values (item counts for `count`; a field not received is `null`). `error` is `{ kind: 'execution', message, node, status }` or `{ kind: 'call', call, detail }`. `removal` is `{ status: 'removed' }`, `{ status: 'not-created' }`, or `{ status: 'failed', id, url, call, detail }`. With `--all`, `{ targets: [...], exitCode }`.
+`--json` is the interface for CI and release gates. `lift publish` also runs the smoke tests of the drafts it publishes first (see [Smoke tests](publish.md#smoke-tests)). Per target: `instance`, `workflows`, `summary` (`passed`, `failed`, `timedOut`, `notSmokeTested`), `leftovers` (`removed`, the ids removed at the start, and `failed`, with the `url` of each one left), `error` (the call that stopped the target, or `null`) and `exitCode`. Each workflow carries `stableName`, `path`, `name`, `outcome` (`passed`, `failed`, `timed-out`, `not-smoke-tested`), `executionId`, `differs` and its `note`, `mismatches`, `error` and `removal`. Each mismatch carries its `node`, `kind` (`not-run`, `count`, `value`), `path` (`[0].customer.email`, or `null`), and the `expected` and `received` values (item counts for `count`; a field not received is `null`). `error` is `{ kind: 'execution', message, node, status }` or `{ kind: 'call', call, detail }`. `removal` is `{ status: 'removed' }`, `{ status: 'not-created' }`, or `{ status: 'failed', id, url, call, detail }`. With `--all`, `{ targets: [...], exitCode }`.
 
 ## Exit codes
 
