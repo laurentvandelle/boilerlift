@@ -5,6 +5,7 @@ import {
   renderDeclined,
   renderHeldBackPlan,
   renderReport,
+  renderSmokeBlocked,
 } from '#src/cli/commands/publish/publish.render';
 import { defineCommand } from '#src/cli/define-command';
 import { renderConfigError, renderTargets } from '#src/cli/targets.render';
@@ -16,6 +17,7 @@ import {
   EXIT_PARTIAL_FAILURE,
   EXIT_UNREACHABLE,
   EXIT_USAGE,
+  publishSmokeExitCode,
 } from '#src/cli/exit-codes';
 import { credentialsFilePath } from '#src/core/compile/credential-lists';
 import { err, ok } from '#src/core/common/result';
@@ -23,6 +25,7 @@ import { CONFIG_FILE, checkWorkflowFolders } from '#src/core/config/project-conf
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { CREDENTIAL_LIST_SCOPE } from '#src/core/n8n/n8n-api';
 import { applyPublishTargets, isPublishConfirmed, planPublishTargets } from '#src/core/publish/publish-targets';
+import { DEFAULT_TIMEOUT_MS } from '#src/core/smoke/smoke-targets';
 
 const DESCRIPTION = `Publishes deployed drafts on the n8n instance of a target: the draft becomes the published
 version, and the workflow runs it on its triggers.
@@ -33,9 +36,18 @@ version, and the workflow runs it on its triggers.
 A node that picks a credential with credential('key') is compared with the n8n id and name of
 that key in ./${credentialsFilePath('<target>')}, as deploy sends it. A key that does not resolve
 stops publish before anything is published, as it stops deploy.
-Before publishing, publish lists the workflows of every selected target, then asks once, on
-stderr, and reads the answer from stdin, TTY or not. Enter, y or yes publishes; any other answer,
-or a closed stdin, publishes nothing. -y or -f skips the question.
+Before publishing, publish runs the smoke test of each workflow it is about to publish that has
+a smoke file (<stable name>.workflow.smoke.ts, as lift smoke runs it), on every selected target,
+one after another. The nodes run for real, except the nodes with samples: they can send messages
+or write data. A smoke test waits the timeout of its smoke file, or ${DEFAULT_TIMEOUT_MS / 60_000} minutes. If one fails or
+times out, the others still run, then nothing is published, on any target. If one cannot run
+(the instance cannot be reached, or the smoke temp workflow is not created), the smoke tests stop
+there and nothing is published. A workflow with no smoke file is published as before.
+--skip-smoke publishes without running any smoke test.
+Publish lists the workflows of every selected target, marking those it smoke tests first, then
+asks once, on stderr, and reads the answer from stdin, TTY or not. Enter, y or yes runs the smoke
+tests and publishes; any other answer, or a closed stdin, runs and publishes nothing. -y or -f
+skips the question.
 
 A name that matches no workflow file, no id in ./${LOCK_FILE}, or an archived workflow is unknown:
 nothing is published, on any target. A named workflow whose local file differs from the n8n draft
@@ -55,9 +67,12 @@ export const publishCommand: CommandDefinition = defineCommand({
         EXIT_USAGE,
         `Usage error, missing or invalid ${CONFIG_FILE} or ${LOCK_FILE}, unknown target or workflow name, missing API key or workflows folder, invalid workflow files, or the confirmation was not yes`,
       ],
-      [EXIT_UNREACHABLE, 'The n8n instance cannot be reached, or a read failed: nothing was published'],
+      [EXIT_UNREACHABLE, 'The n8n instance cannot be reached, a read failed, or a smoke test could not run: nothing was published'],
       [EXIT_API_KEY_REJECTED, 'The API key is rejected: nothing was published'],
-      [EXIT_PARTIAL_FAILURE, 'At least one workflow was not published (differs from n8n, or n8n refused it); the others were'],
+      [
+        EXIT_PARTIAL_FAILURE,
+        'A smoke test failed or timed out: nothing was published. Or at least one workflow was not published (differs from n8n, or n8n refused it); the others were',
+      ],
       [EXIT_CREDENTIALS_MISSING, 'Workflows use credentials the target does not provide: nothing was published'],
       [EXIT_CREDENTIAL_SCOPE_MISSING, `Workflows use credential(), and the API key lacks the ${CREDENTIAL_LIST_SCOPE} scope: nothing was published`],
     ],
@@ -66,17 +81,22 @@ export const publishCommand: CommandDefinition = defineCommand({
   options: {
     yes: { type: 'boolean', short: 'y', description: 'Publish without asking for confirmation' },
     force: { type: 'boolean', short: 'f', description: 'Same as --yes' },
+    'skip-smoke': { type: 'boolean', description: 'Publish without running any smoke test' },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'ask'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'now', 'sleep', 'newRunId'],
   prepare: async ({ format }, { targets: { config, selected }, isDirectory }) => {
     const folders = await checkWorkflowFolders(config, [...selected], isDirectory);
     return folders.ok ? ok(undefined) : err(renderConfigError(folders.error, format));
   },
   modes: {},
-  default: async (_prepared, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile, ask }, { positionals: names, options, target: selection }): Promise<PublishOutput> => {
+  default: async (_prepared, deps, { positionals: names, options, target: selection }): Promise<PublishOutput> => {
+    const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, now, sleep, newRunId } = deps;
     const format: PublishFormat = { named: selection.kind !== 'default' };
-    const run = await planPublishTargets({ targets: targets.selected, names }, { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) } });
+    const run = await planPublishTargets(
+      { targets: targets.selected, names, skipSmoke: options.flag('skip-smoke') },
+      { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) } },
+    );
     if (run.kind === 'held-back') {
       return { kind: 'runs', runs: run.plans.map((plan) => renderHeldBackPlan(plan, format)) };
     }
@@ -84,8 +104,16 @@ export const publishCommand: CommandDefinition = defineCommand({
     if (run.kind === 'needs-confirmation' && !yes && !isPublishConfirmed(await ask(renderConfirmation(run.ready, format)))) {
       return { kind: 'declined', names };
     }
-    const published = await applyPublishTargets(run.ready);
-    return { kind: 'runs', runs: published.map((target) => renderReport(target, format, names.length > 0)) };
+    const applied = await applyPublishTargets(run.ready, { timeoutMs: DEFAULT_TIMEOUT_MS, clock: { now, sleep }, runId: newRunId });
+    switch (applied.kind) {
+    case 'published':
+      return { kind: 'runs', runs: applied.targets.map((target) => renderReport(target, format, names.length > 0)) };
+    case 'smoke-blocked': {
+      const exitCode = publishSmokeExitCode(applied.targets);
+      const stopped = applied.targets.some(({ smoke }) => smoke.error !== undefined);
+      return { kind: 'runs', runs: applied.targets.map((target) => renderSmokeBlocked(target, stopped, exitCode, format)) };
+    }
+    }
   },
   render: (output, { format, target }) =>
     output.kind === 'declined'

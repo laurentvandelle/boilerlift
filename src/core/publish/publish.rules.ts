@@ -1,4 +1,6 @@
-import { PlannedPublish, PublishPlan, UnknownName } from '#src/core/publish/publish.model';
+import { StableName } from '#src/core/compile/workflow.model';
+import { PlannedPublish, PublishPlan, PublishSmoke, UnknownName } from '#src/core/publish/publish.model';
+import { SmokeReport } from '#src/core/smoke/smoke.model';
 import { ManagedStatus, StatusReport } from '#src/core/status/status.model';
 
 /**
@@ -49,4 +51,51 @@ function planned(status: ManagedStatus, pendingOnly: boolean): PlannedPublish[] 
   case 'archived':
     return [];
   }
+}
+
+/**
+ * The smoke test of each `to-publish` workflow of one target, by stable name: `skipped` under `--skip-smoke`, the
+ * outcome of its result in `report` when it ran (a timed-out one is `failed`), `not-run` when it was planned but a stop
+ * came first (or the run never reached the target: `report` undefined), `none` when it has no smoke file.
+ */
+export function decidePublishSmokes(
+  workflows: readonly PlannedPublish[],
+  planned: ReadonlySet<StableName>,
+  skipped: ReadonlySet<StableName>,
+  report: SmokeReport | undefined,
+): Map<StableName, PublishSmoke> {
+  const smokes = new Map<StableName, PublishSmoke>();
+  for (const { stableName, action } of workflows) {
+    if (action !== 'to-publish') {
+      continue;
+    }
+    if (skipped.has(stableName)) {
+      smokes.set(stableName, { outcome: 'skipped' });
+      continue;
+    }
+    if (!planned.has(stableName)) {
+      smokes.set(stableName, { outcome: 'none' });
+      continue;
+    }
+    const result = report?.results.find((candidate) => candidate.stableName === stableName);
+    if (result === undefined) {
+      smokes.set(stableName, { outcome: 'not-run' });
+      continue;
+    }
+    switch (result.outcome) {
+    case 'passed':
+      smokes.set(stableName, { outcome: 'passed', result });
+      break;
+    case 'failed':
+    case 'timed-out':
+      smokes.set(stableName, { outcome: 'failed', result });
+      break;
+    }
+  }
+  return smokes;
+}
+
+/** True when the smoke tests block publish: one failed or timed out, or a call stopped them on a target. */
+export function isSmokeBlocking(reports: readonly SmokeReport[]): boolean {
+  return reports.some((report) => report.error !== undefined || report.results.some(({ outcome }) => outcome !== 'passed'));
 }

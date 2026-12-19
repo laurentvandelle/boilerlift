@@ -2,23 +2,35 @@ import { CliResult, ConnectedTarget, TargetSelection } from '#src/cli/cli.model'
 import { PublishFormat, PublishTarget } from '#src/cli/commands/publish/publish.model';
 import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped } from '#src/cli/output.render';
+import { failureLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timeoutReason } from '#src/cli/smoke.render';
 import { TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
-import { EXIT_OK, EXIT_USAGE, outcomeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
+import { EXIT_OK, EXIT_USAGE, FailureExitCode, outcomeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
+import { isRecord } from '#src/core/common/is-record';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { API_KEY_HINT, workflowLink } from '#src/core/n8n/n8n-api';
 import {
+  BlockedPublish,
   PlannedPublish,
   PublishPlan,
   PublishReport,
   PublishResult,
+  PublishSmoke,
+  PublishSmokeRun,
   ReadyPublish,
   TargetPublishPlan,
   TargetPublished,
+  TargetSmokeBlocked,
   UnknownName,
 } from '#src/core/publish/publish.model';
-import { StatusError } from '#src/core/status/status.model';
+import { StatusError, StatusReadError } from '#src/core/status/status.model';
 
 const DECLINED = 'Nothing published.';
+
+/** What removes a smoke temp workflow publish could not remove. */
+const NEXT_RUN_REMOVES = 'the next lift publish or lift smoke removes it';
+
+/** The line before the question when smoke tests will run. */
+const SMOKE_WARNING = 'The smoke tests run their nodes for real, except the nodes with samples: they can send messages or write data.';
 
 const SYMBOL_OF: Record<PublishResult['action'], Row['symbol']> = {
   published: SYMBOLS.published,
@@ -55,6 +67,11 @@ export function renderHeldBackPlan(plan: TargetPublishPlan, format: PublishForma
   switch (plan.kind) {
   case 'invalid-files':
     return renderInvalidFiles(target, plan.problems, { message: 'Invalid workflow files. Nothing was published.', outcome: 'invalid workflow files, nothing published' });
+  case 'invalid-smoke-files':
+    return withErrorKind(
+      renderInvalidFiles(target, plan.problems, { message: 'Invalid smoke files. Nothing was published.', outcome: 'invalid smoke files, nothing published' }),
+      'invalid-smoke-files',
+    );
   case 'invalid-lock-file':
     return renderInvalidLockFile(target, plan.error, { message: `Invalid ${LOCK_FILE}. Nothing was published.`, outcome: `invalid ${LOCK_FILE}, nothing published`, rerun: 'publish' });
   case 'not-ready':
@@ -62,6 +79,12 @@ export function renderHeldBackPlan(plan: TargetPublishPlan, format: PublishForma
   case 'ready':
     return renderHeldBack(target);
   }
+}
+
+/** The run of a renderInvalidFiles stop with another `error.kind` in its --json payload. */
+function withErrorKind(run: TargetRun, kind: string): TargetRun {
+  const { error } = run.payload;
+  return isRecord(error) ? { ...run, payload: { ...run.payload, error: { ...error, kind } } } : run;
 }
 
 /** A plan that is not ready: names that match no deployed workflow (exit 1), or a read that failed (exit 3 or 4). */
@@ -167,25 +190,41 @@ function renderHeldBack(target: PublishTarget): TargetRun {
   };
 }
 
-/** The listing and the `[Y/n]` question, written to stderr before anything is published. */
+/**
+ * The listing and the `[Y/n]` question, written to stderr before anything is published. Each draft says whether it is
+ * smoke tested first; when one is, a line warns that the smoke tests run nodes for real.
+ */
 export function renderConfirmation(ready: readonly ReadyPublish[], format: PublishFormat): string {
   const blocks = ready
     .filter(({ workflows }) => workflows.length > 0)
-    .map(({ target: connected, workflows }) => {
-      const target = placeOf(connected);
-      return [header('lift publish', target.name, target.instance), '', ...rows(workflows.map((workflow) => planRow(workflow, target, format)))];
+    .map((plan) => {
+      const target = placeOf(plan.target);
+      const smoked = new Set(plan.smokes.map(({ workflow }) => workflow.stableName));
+      const skipped = new Set(plan.skipped);
+      const smokeOf = (workflow: PlannedPublish): PlannedSmoke => (smoked.has(workflow.stableName) ? 'planned' : skipped.has(workflow.stableName) ? 'skipped' : 'none');
+      return [header('lift publish', target.name, target.instance), '', ...rows(plan.workflows.map((workflow) => planRow(workflow, smokeOf(workflow), target, format)))];
     });
   const count = ready.reduce((total, { workflows }) => total + workflows.filter(({ action }) => action === 'to-publish').length, 0);
   const targets = ready.filter(({ workflows }) => workflows.some(({ action }) => action === 'to-publish')).length;
   const where = targets > 1 ? ` on ${targets} targets` : '';
-  return [...blocks.map((block) => block.join('\n')), `Publish ${count} ${count === 1 ? 'workflow' : 'workflows'}${where}? [Y/n] `].join('\n\n');
+  const warning = ready.some(({ smokes }) => smokes.length > 0) ? [SMOKE_WARNING] : [];
+  return [...blocks.map((block) => block.join('\n')), ...warning, `Publish ${count} ${count === 1 ? 'workflow' : 'workflows'}${where}? [Y/n] `].join('\n\n');
 }
 
-function planRow(workflow: PlannedPublish, target: PublishTarget, format: PublishFormat): Row {
+/** Whether a draft waiting to be published is smoke tested first, skipped by --skip-smoke, or has no smoke file. */
+type PlannedSmoke = 'planned' | 'skipped' | 'none';
+
+const PLANNED_SMOKE: Record<PlannedSmoke, string> = {
+  planned: 'draft not yet published, will be smoke tested, then published',
+  skipped: 'draft not yet published, will be published, smoke test skipped',
+  none: 'draft not yet published, will be published, no smoke test',
+};
+
+function planRow(workflow: PlannedPublish, smoke: PlannedSmoke, target: PublishTarget, format: PublishFormat): Row {
   const name = workflow.stableName;
   switch (workflow.action) {
   case 'to-publish':
-    return { symbol: SYMBOLS.published, name, state: 'draft not yet published, will be published' };
+    return { symbol: SYMBOLS.published, name, state: PLANNED_SMOKE[smoke] };
   case 'already-published':
     return { symbol: SYMBOLS.unchanged, name, state: 'already published' };
   case 'refused':
@@ -300,7 +339,11 @@ function resultRow(result: PublishResult, target: PublishTarget, format: Publish
     symbol: SYMBOL_OF[result.action],
     name: result.stableName,
     state: detail === '' ? label : `${label}  ${detail}`,
-    followUps: [...(result.action === 'failed' ? cause(result.error.call, result.error.detail) : []), ...(hint === undefined ? [] : [next(hint)])],
+    followUps: [
+      ...(result.action === 'failed' ? cause(result.error.call, result.error.detail) : []),
+      ...(result.smoke === null ? [] : [smokeText(result.smoke)]),
+      ...(hint === undefined ? [] : [next(hint)]),
+    ],
   };
 }
 
@@ -323,14 +366,14 @@ function nothingMessage(results: PublishResult[]): string | undefined {
  * What publish did on one target: its text, its JSON payload and its recap. `named`: the command line named workflows;
  * without names, a plan with no draft waiting reads "Nothing to publish", or how many workflows differ from n8n.
  */
-export function renderReport({ target: connected, report }: TargetPublished, format: PublishFormat, named: boolean): TargetRun {
+export function renderReport({ target: connected, report, smoke }: TargetPublished, format: PublishFormat, named: boolean): TargetRun {
   const target = placeOf(connected);
   const summary = summarize(report.results);
   const message = named ? undefined : nothingMessage(report.results);
   return {
     target: target.name,
     url: target.instance,
-    text: renderText(target, report, format, message, named),
+    text: renderText(target, report, smoke, format, message, named),
     payload: {
       instance: target.instance,
       message: message ?? null,
@@ -342,16 +385,18 @@ export function renderReport({ target: connected, report }: TargetPublished, for
         url: linkOf(result, target),
         action: result.action,
         ...(result.action === 'failed' ? { error: result.error } : {}),
+        smoke: smokePayload(result.smoke, target),
         next: nextCommand(result, target, format),
       })),
       summary,
+      leftovers: leftoversPayload(smoke.leftovers, target),
       exitCode: outcomeExitCode(report.outcome),
     },
     outcome: message ?? summaryLine(summary, named),
   };
 }
 
-function renderText(target: PublishTarget, report: PublishReport, format: PublishFormat, message: string | undefined, named: boolean): CliResult {
+function renderText(target: PublishTarget, report: PublishReport, smoke: PublishSmokeRun, format: PublishFormat, message: string | undefined, named: boolean): CliResult {
   const top = [header('lift publish', target.name, target.instance)];
   // A message of several lines (n8n lists the issues of each node) goes under the result, every line at the name column.
   const list = rows(report.results.map((result) => resultRow(result, target, format)));
@@ -359,5 +404,126 @@ function renderText(target: PublishTarget, report: PublishReport, format: Publis
   const notPublished = report.results.filter((result) => result.action === 'refused' || result.action === 'failed').map((result) => result.stableName);
   const stderr =
     notPublished.length === 0 ? '' : sections([`Not published: ${notPublished.join(', ')}.`], [next('lift publish', 'once the step under each line is done')]);
-  return { exitCode: outcomeExitCode(report.outcome), stdout: sections(top, list, [summary]), stderr };
+  return { exitCode: outcomeExitCode(report.outcome), stdout: sections(top, list, smokeWarnings(report.results.map(({ smoke: entry }) => entry), smoke, target), [summary]), stderr };
+}
+
+/** The smoke test of a draft publish was to publish, in a few words: `smoke test passed (execution 12)`. */
+function smokeText(smoke: PublishSmoke): string {
+  switch (smoke.outcome) {
+  case 'passed':
+    return `smoke test passed (execution ${smoke.result.executionId})`;
+  case 'failed': {
+    const { result } = smoke;
+    const execution = result.executionId === null ? '' : ` (execution ${result.executionId})`;
+    return result.outcome === 'timed-out' ? `smoke test failed: ${timeoutReason(result)}${execution}` : `smoke test failed${execution}`;
+  }
+  case 'not-run':
+    return 'smoke test not run';
+  case 'skipped':
+    return 'smoke test skipped';
+  case 'none':
+    return 'no smoke test';
+  }
+}
+
+/** The warnings of the smoke temp workflows left on the instance: by a smoke test of this run, or by an earlier run. */
+function smokeWarnings(smokes: ReadonlyArray<PublishSmoke | null>, run: PublishSmokeRun, target: PublishTarget): string[] {
+  return [
+    ...smokes.flatMap((smoke) => (smoke?.outcome === 'passed' || smoke?.outcome === 'failed' ? removalWarning(smoke.result, target, NEXT_RUN_REMOVES) : [])),
+    ...run.leftovers.failed.flatMap((leftover) => leftoverWarning(leftover, target, NEXT_RUN_REMOVES)),
+  ];
+}
+
+/**
+ * The smoke test of a result in --json: null when publish was not to publish it; else its `outcome`, and for one that
+ * ran, its execution id, the reason of a timeout, each mismatch, the error and the removal of its smoke temp workflow,
+ * as lift smoke --json gives them.
+ */
+function smokePayload(smoke: PublishSmoke | null, target: PublishTarget): Record<string, unknown> | null {
+  if (smoke === null) {
+    return null;
+  }
+  switch (smoke.outcome) {
+  case 'passed':
+  case 'failed': {
+    const { result } = smoke;
+    return {
+      outcome: smoke.outcome,
+      ...outcomePayload(result),
+      reason: result.outcome === 'timed-out' ? timeoutReason(result) : null,
+      removal: removalPayload(result.removal, target),
+    };
+  }
+  case 'not-run':
+  case 'skipped':
+  case 'none':
+    return { outcome: smoke.outcome, executionId: null, mismatches: [], error: null, reason: null, removal: null };
+  }
+}
+
+/** The row of one workflow of a target where the smoke tests blocked publish. */
+function blockedRow(workflow: BlockedPublish, target: PublishTarget, format: PublishFormat): Row {
+  const name = workflow.stableName;
+  const { smoke } = workflow;
+  if (smoke === null) {
+    return planRow(workflow, 'none', target, format);
+  }
+  const state = `not published  ${smokeText(smoke)}`;
+  if (smoke.outcome !== 'failed') {
+    return { symbol: SYMBOLS.skipped, name, state };
+  }
+  const { result } = smoke;
+  return { symbol: SYMBOLS.failed, name, state, followUps: result.outcome === 'failed' ? failureLines(result) : [] };
+}
+
+/**
+ * A target where nothing was published because a smoke test failed or could not run, here or on another target. Every
+ * target exits with `exitCode`, the code of the run (`publishSmokeExitCode`): 5 for a failure, the code of the stop
+ * otherwise.
+ */
+export function renderSmokeBlocked(blocked: TargetSmokeBlocked, halted: boolean, exitCode: FailureExitCode, format: PublishFormat): TargetRun {
+  const target = placeOf(blocked.target);
+  const message = halted ? 'Nothing published: a smoke test could not run.' : 'Nothing published: publish was stopped by failed smoke tests.';
+  const list = rows(blocked.workflows.map((workflow) => blockedRow(workflow, target, format)));
+  const error = blocked.smoke.error;
+  const stop = error === undefined ? undefined : smokeStop(error, target, format);
+  const failed = blocked.workflows.filter(({ smoke }) => smoke?.outcome === 'failed').map(({ stableName }) => stableName);
+  const stderr = [
+    ...(error === undefined || stop === undefined ? [] : [stopped(error.call, error.detail, stop.lines)]),
+    // A stop already says why on stderr: the failure of the smoke test it stopped is the same call.
+    ...(halted || failed.length === 0 ? [] : [[`Smoke tests failed: ${failed.join(', ')}.`], [next('lift publish', 'once each smoke test passes: lift smoke <name> runs one again')]]),
+  ];
+  return {
+    target: target.name,
+    url: target.instance,
+    text: {
+      exitCode,
+      stdout: sections([header('lift publish', target.name, target.instance)], list, smokeWarnings(blocked.workflows.map(({ smoke }) => smoke), blocked.smoke, target), [message]),
+      stderr: stderr.length === 0 ? '' : sections(...stderr),
+    },
+    payload: {
+      instance: target.instance,
+      message,
+      results: blocked.workflows.map((workflow) => ({
+        stableName: workflow.stableName,
+        path: workflow.path,
+        name: workflow.name,
+        id: workflow.id,
+        url: workflowLink(target.instance, workflow.id),
+        action: workflow.action === 'to-publish' ? 'not-published' : workflow.action,
+        smoke: smokePayload(workflow.smoke, target),
+        next: workflow.smoke?.outcome === 'failed' ? withTarget(`lift smoke ${workflow.stableName}`, target, format) : null,
+      })),
+      leftovers: leftoversPayload(blocked.smoke.leftovers, target),
+      error: stop === undefined ? null : stop.payload,
+      exitCode,
+    },
+    outcome: error === undefined ? message : `stopped: ${error.call} : ${error.detail}`,
+  };
+}
+
+/** The lines under a call that stopped the smoke tests, and its --json `error`: lift ping next. */
+function smokeStop(error: StatusReadError, target: PublishTarget, format: PublishFormat): { lines: string[]; payload: Record<string, unknown> } {
+  const ping = withTarget('lift ping', target, format);
+  return { lines: [next(ping)], payload: { kind: error.kind, call: error.call, detail: error.detail, next: ping } };
 }

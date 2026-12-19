@@ -1,8 +1,10 @@
 import { CredentialEntry, CredentialsFile } from '#src/core/compile/credential.model';
+import { SmokeFileLoader } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { LockFileError, LockReader } from '#src/core/lock/lock-file.model';
 import { ConnectedTarget, N8nClient, WorkflowId } from '#src/core/n8n/n8n.model';
-import { StatusError } from '#src/core/status/status.model';
+import { LeftoverSweep, PlannedSmoke, SmokeResult } from '#src/core/smoke/smoke.model';
+import { StatusError, StatusReadError } from '#src/core/status/status.model';
 
 /** The local fields of a workflow of the project, as publish reports it. */
 export interface PublishedWorkflow {
@@ -68,9 +70,23 @@ export interface PublishFailure {
   detail: string;
 }
 
-/** What publish did with one workflow of the plan. */
-export type PublishResult = PublishedWorkflow &
-  (
+/**
+ * The smoke test of one workflow that publish was to publish (`to-publish`), tagged by `outcome`:
+ * - `passed`: its smoke test passed.
+ * - `failed`: its smoke test failed, or timed out (`result.outcome` `timed-out`, the timeout as its reason).
+ * - `not-run`: it has a smoke file, but a smoke test before it could not run, which stopped every smoke test.
+ * - `skipped`: it has a smoke file, and `--skip-smoke` skipped it.
+ * - `none`: it has no smoke file.
+ */
+export type PublishSmoke =
+  | { outcome: 'passed'; result: Extract<SmokeResult, { outcome: 'passed' }> }
+  | { outcome: 'failed'; result: Extract<SmokeResult, { outcome: 'failed' | 'timed-out' }> }
+  | { outcome: 'not-run' }
+  | { outcome: 'skipped' }
+  | { outcome: 'none' };
+
+/** What publish did with one workflow of the plan. `smoke`: its smoke test when it was to publish, else null. */
+export type PublishResult = PublishedWorkflow & { smoke: PublishSmoke | null } & (
     | { action: 'published' }
     | { action: 'already-published' }
     | { action: 'refused' }
@@ -90,15 +106,20 @@ export interface PublishReport {
 /**
  * What publish found on one target, from reads only, tagged by `kind`:
  * - `invalid-files`: a workflow file of its folder does not load.
+ * - `invalid-smoke-files`: a smoke file does not load, has no workflow file next to it, or names a node the workflow
+ *   does not have. Never with `--skip-smoke`.
  * - `invalid-lock-file`: the lock file cannot be read.
  * - `not-ready`: a name is unknown there, or a read failed (`PublishPlan` other than `ready`).
- * - `ready`: the workflows of its plan, in stable-name order; empty when nothing is waiting.
+ * - `ready`: the workflows of its plan, in stable-name order; empty when nothing is waiting. `smokes`: the smoke tests
+ *   of its `to-publish` workflows that have a smoke file, run before anything is published; `skipped`: the `to-publish`
+ *   workflows that have one, under `--skip-smoke`.
  */
 export type TargetPublishPlan =
   | { kind: 'invalid-files'; target: ConnectedTarget; problems: LoadProblem[] }
+  | { kind: 'invalid-smoke-files'; target: ConnectedTarget; problems: LoadProblem[] }
   | { kind: 'invalid-lock-file'; target: ConnectedTarget; error: LockFileError }
   | { kind: 'not-ready'; target: ConnectedTarget; plan: Exclude<PublishPlan, { kind: 'ready' }> }
-  | { kind: 'ready'; target: ConnectedTarget; workflows: PlannedPublish[] };
+  | { kind: 'ready'; target: ConnectedTarget; workflows: PlannedPublish[]; smokes: PlannedSmoke[]; skipped: StableName[] };
 
 /** A target whose plan is ready to publish. */
 export type ReadyPublish = Extract<TargetPublishPlan, { kind: 'ready' }>;
@@ -119,6 +140,8 @@ export interface PublishTargetsInput {
   targets: readonly ConnectedTarget[];
   /** The stable names given on the command line. Empty: every workflow whose draft is waiting to be published. */
   names: string[];
+  /** `--skip-smoke`: publish without running any smoke test. */
+  skipSmoke: boolean;
 }
 
 /** The ports publish reads the project through. It never writes the lock file. */
@@ -126,11 +149,41 @@ export interface PublishPorts {
   /** Imports the credential lists of a folder. Called before `loadWorkflowFiles`: the lists give `credential()` its types. */
   loadCredentialsFiles: (dir: string) => Promise<CredentialsFile[]>;
   loadWorkflowFiles: WorkflowFileLoader;
+  loadSmokeFiles: SmokeFileLoader;
   lock: LockReader;
 }
 
-/** What publish did on one target. */
+/**
+ * What the smoke tests of one target left beside the outcome of each workflow: the leftovers of earlier runs swept at
+ * the start, and the call that stopped them (`error`): the instance is unreachable, rejects the API key, or did not
+ * create a smoke temp workflow.
+ */
+export interface PublishSmokeRun {
+  leftovers: LeftoverSweep;
+  error?: StatusReadError;
+}
+
+/** What publish did on one target: what it published, and what its smoke tests left. */
 export interface TargetPublished {
   target: ConnectedTarget;
   report: PublishReport;
+  smoke: PublishSmokeRun;
 }
+
+/** One workflow of the plan of a target where nothing was published, with its smoke test when it was to publish. */
+export type BlockedPublish = PlannedPublish & { smoke: PublishSmoke | null };
+
+/** A target where nothing was published because a smoke test failed or could not run, on it or on another target. */
+export interface TargetSmokeBlocked {
+  target: ConnectedTarget;
+  workflows: BlockedPublish[];
+  smoke: PublishSmokeRun;
+}
+
+/**
+ * What publish did once confirmed, tagged by `kind`:
+ * - `published`: every smoke test passed (or none ran): the drafts were published on each target.
+ * - `smoke-blocked`: a smoke test failed, or one could not run (then a target's `smoke.error`): nothing was published,
+ *   on any target.
+ */
+export type PublishApplied = { kind: 'published'; targets: TargetPublished[] } | { kind: 'smoke-blocked'; targets: TargetSmokeBlocked[] };
