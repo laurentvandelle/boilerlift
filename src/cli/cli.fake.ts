@@ -19,11 +19,12 @@ export { fakeClock } from '#src/core/smoke/smoke.fake';
  * (`fakeClock`); its run ids are `run1`, `run2`…
  */
 export function fakeContext(overrides: Partial<CommandContext> = {}): CommandContext {
-  const { now, sleep } = fakeClock();
+  const { now, sleep, within } = fakeClock();
   let runs = 0;
   return {
     now,
     sleep,
+    within,
     newRunId: () => `run${(runs += 1)}`,
     loadSmokeFiles: () => Promise.resolve([]),
     version: '0.0.0',

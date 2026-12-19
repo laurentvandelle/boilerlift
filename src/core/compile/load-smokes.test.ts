@@ -68,4 +68,36 @@ describe('loadSmokes', () => {
 
     expect(!loaded.ok && loaded.error.map(({ kind }) => kind)).toEqual(['unreadable', 'invalid-name']);
   });
+
+  test('Should keep the before and after hooks, and allow no input, when the smoke file sets before', async () => {
+    const loaded = loadSmokes([
+      { path: 'workflows/orders.workflow.smoke.ts', content: { trigger: 'Start', expected: {}, before: (): unknown => ({ input: [{ id: 7 }] }), after: (): string => 'done' } },
+    ]);
+
+    const [smoke] = loaded.ok ? loaded.value : [];
+    expect([smoke?.input, await smoke?.before?.(), await smoke?.after?.({ outcome: 'passed', executionId: '1', nodes: {}, context: undefined })]).toEqual([undefined, { input: [{ id: 7 }] }, 'done']);
+  });
+
+  test('Should report the hooks that are not functions, and a missing input, when the smoke file sets them wrong', () => {
+    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { trigger: 'Start', expected: {}, after: 'cleanup' } }]);
+
+    expect(!loaded.ok && loaded.error[0]?.detail).toBe('missing or invalid input (a list of items), after (a function, when set)');
+  });
+
+  test('Should reject the call of before when the hook throws at once', async () => {
+    const loaded = loadSmokes([
+      {
+        path: 'workflows/orders.workflow.smoke.ts',
+        content: {
+          ...SMOKE,
+          before: (): never => {
+            throw new Error('boom');
+          },
+        },
+      },
+    ]);
+
+    const [smoke] = loaded.ok ? loaded.value : [];
+    await expect(smoke?.before?.()).rejects.toThrow('boom');
+  });
 });

@@ -49,6 +49,10 @@ removes it, passed or failed. At the start, it removes the smoke temp workflows 
 that are older than the longest of those waits.
 Nothing is deployed: the draft and the published version are never changed, published or run.
 When the draft differs from the local file, the result says "${DIFFERS_NOTE}".
+A smoke file can also set before and after, smoke hooks that run on this machine around the
+run, each within the wait of its smoke test: before prepares test data and may return the
+input; after checks the real effects and cleans up. A hook that fails fails the smoke test,
+with its hookError.
 
 The other nodes run for real: they can send messages, write data or call sub-workflows. Smoke
 lists what will run and asks on stderr: y or yes runs; Enter, any other answer, a closed stdin,
@@ -82,7 +86,7 @@ export const smokeCommand: CommandDefinition = defineCommand({
     timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test whose smoke file sets no timeout (default ${DEFAULT_TIMEOUT_SECONDS})` },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'newRunId'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'within', 'newRunId'],
   prepare: async ({ format, positionals, options }, { targets: { config, selected }, isDirectory }) => {
     if (positionals.length > 1) {
       return err(renderTooManyNames(positionals, format));
@@ -130,7 +134,7 @@ function rerunOf(name: string | undefined, target: TargetSelection): string {
 
 /** Plans every target, asks, then runs the smoke tests, by the options and whether a person can answer. */
 async function run(deps: SmokeDeps, { name, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
-  const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, newRunId } = deps;
+  const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, within, newRunId } = deps;
   const format: SmokeFormat = { named };
   const plan = await planSmokeTargets(
     { targets: targets.selected, ...(name === undefined ? {} : { name }) },
@@ -152,6 +156,6 @@ async function run(deps: SmokeDeps, { name, timeoutMs, yes, json, named }: Smoke
       return { kind: 'not-confirmed', result: renderDeclined({ json }) };
     }
   }
-  const reports = await runSmokeTargets(plan.plans, { timeoutMs, clock: { now, sleep }, runId: newRunId });
+  const reports = await runSmokeTargets(plan.plans, { timeoutMs, clock: { now, sleep, within }, runId: newRunId });
   return { kind: 'runs', runs: reports.map((report) => renderTargetReport(report, format)) };
 }

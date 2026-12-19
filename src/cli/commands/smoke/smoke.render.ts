@@ -2,7 +2,7 @@ import { CliResult, ConnectedTarget } from '#src/cli/cli.model';
 import { SmokeFormat } from '#src/cli/commands/smoke/smoke.model';
 import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, header, next, rows, sections, stopped } from '#src/cli/output.render';
-import { failureLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timeoutReason } from '#src/cli/smoke.render';
+import { failureLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timedOutLines, timeoutReason } from '#src/cli/smoke.render';
 import { TargetPlace, TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE, smokeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
 import { isRecord } from '#src/core/common/is-record';
@@ -256,15 +256,13 @@ function rowOf(result: SmokeResult): Row {
       state: `failed  ${result.path}${execution}`,
       followUps: [...note, ...failureLines(result)],
     };
-  case 'timed-out': {
-    const longer = result.timeoutFrom === 'smoke-file' ? 'a longer timeout in its smoke file waits longer' : '--timeout <seconds> waits longer';
+  case 'timed-out':
     return {
       symbol: SYMBOLS.failed,
       name: result.stableName,
       state: `${timeoutReason(result)}  ${result.path}${execution}`,
-      followUps: [...note, `the execution did not end within ${result.timeoutMs / 1_000} s; ${longer}`],
+      followUps: [...note, ...timedOutLines(result)],
     };
-  }
   }
 }
 
@@ -281,6 +279,7 @@ function untestedPayload(workflow: SmokeWorkflow): Record<string, unknown> {
     note: null,
     mismatches: [],
     error: null,
+    hookError: null,
     removal: null,
   };
 }
@@ -295,6 +294,7 @@ function resultPayload(result: SmokeResult, target: TargetPlace): Record<string,
     note: result.differs ? DIFFERS_NOTE : null,
     mismatches: outcomePayload(result).mismatches,
     error: outcomePayload(result).error,
+    hookError: result.hookError,
     removal: removalPayload(result.removal, target),
   };
 }

@@ -79,7 +79,7 @@ function planned(stableName: string, action: PlannedPublish['action']): PlannedP
 
 /** The result of the smoke test of `stableName`. */
 function ran(stableName: string, outcome: SmokeResult['outcome']): SmokeResult {
-  const workflow = { stableName: fakeStableName(stableName), path: `workflows/${stableName}.workflow.ts`, name: stableName, differs: false, removal: { status: 'removed' as const } };
+  const workflow = { stableName: fakeStableName(stableName), path: `workflows/${stableName}.workflow.ts`, name: stableName, differs: false, removal: { status: 'removed' as const }, hookError: null };
   switch (outcome) {
   case 'passed':
     return { ...workflow, outcome, executionId: '1' };

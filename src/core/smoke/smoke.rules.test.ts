@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { LocalSmoke } from '#src/core/compile/smoke.model';
+import { LocalSmoke, SmokeItem } from '#src/core/compile/smoke.model';
 import { fakeLocalWorkflow, fakeNode, fakeStableName } from '#src/core/compile/workflow.fake';
 import { isRecord } from '#src/core/common/is-record';
-import { err } from '#src/core/common/result';
+import { err, ok } from '#src/core/common/result';
 import { fakeWorkflowId } from '#src/core/n8n/n8n.fake';
 import { expect as smokeExpect } from '#src/core/compile/smoke-matchers';
-import { buildSmokeTemp, compareOutput, isLeftover, isSmokeConfirmed, isTriggerNode, pairSmokes, smokeTempName } from '#src/core/smoke/smoke.rules';
+import { buildSmokeTemp, compareOutput, isLeftover, isSmokeConfirmed, isTriggerNode, nodeItems, pairSmokes, readSetup, smokeTempName } from '#src/core/smoke/smoke.rules';
 
 const ORDERS = fakeLocalWorkflow('orders', {
   name: 'Orders',
@@ -26,7 +26,7 @@ const ORDERS = fakeLocalWorkflow('orders', {
   pinData: { 'Get orders': [{ json: { id: 9 } }] },
 });
 
-function smokeOf(overrides: Partial<LocalSmoke> = {}): LocalSmoke {
+function smokeOf(overrides: Partial<LocalSmoke> = {}): LocalSmoke & { input: SmokeItem[] } {
   return {
     stableName: fakeStableName('orders'),
     path: 'workflows/orders.workflow.smoke.ts',
@@ -148,26 +148,26 @@ describe('buildSmokeTemp', () => {
 
 describe('compareOutput', () => {
   test('Should find no mismatch when a matcher field matches what the node output', () => {
-    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.stringMatching(/^[0-9a-f-]{36}$/) }] }, { Hello: [{ items: [{ id: '5f0c2a1e-9d3b-4c6a-8e7f-1a2b3c4d5e6f' }] }] });
+    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.stringMatching(/^[0-9a-f-]{36}$/) }] }, { Hello: [{ outputs: [[{ id: '5f0c2a1e-9d3b-4c6a-8e7f-1a2b3c4d5e6f' }]], source: [] }] });
 
     expect(mismatches).toEqual([]);
   });
 
   test('Should report a matcher field when the node did not output it', () => {
-    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.anything() }] }, { Hello: [{ items: [{ message: 'Hello' }] }] });
+    const mismatches = compareOutput({ Hello: [{ id: smokeExpect.anything() }] }, { Hello: [{ outputs: [[{ message: 'Hello' }]], source: [] }] });
 
     expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].id', expected: smokeExpect.anything(), received: undefined }]);
   });
 
   test('Should report a matcher field when the value has another type', () => {
-    const mismatches = compareOutput({ Hello: [{ count: smokeExpect.any(Number) }] }, { Hello: [{ items: [{ count: '3' }] }] });
+    const mismatches = compareOutput({ Hello: [{ count: smokeExpect.any(Number) }] }, { Hello: [{ outputs: [[{ count: '3' }]], source: [] }] });
 
     expect(mismatches).toEqual([{ node: 'Hello', kind: 'value', path: '[0].count', expected: smokeExpect.any(Number), received: '3' }]);
   });
 
   test('Should find no mismatch when every listed field is equal, whatever the other fields', () => {
     const mismatches = compareOutput({ Format: [{ text: 'Order 1', customer: { email: 'a@b.c' } }] }, {
-      Format: [{ items: [{ text: 'Order 1', at: '2026-12-17', customer: { email: 'a@b.c', id: 4 } }] }],
+      Format: [{ outputs: [[{ text: 'Order 1', at: '2026-12-17', customer: { email: 'a@b.c', id: 4 } }]], source: [] }],
     });
 
     expect(mismatches).toEqual([]);
@@ -180,14 +180,14 @@ describe('compareOutput', () => {
   });
 
   test('Should report the item counts when the node output another number of items over its runs', () => {
-    const mismatches = compareOutput({ Format: [{}] }, { Format: [{ items: [{}] }, { items: [{}] }] });
+    const mismatches = compareOutput({ Format: [{}] }, { Format: [{ outputs: [[{}]], source: [] }, { outputs: [[{}]], source: [] }] });
 
     expect(mismatches).toEqual([{ node: 'Format', kind: 'count', expected: 1, received: 2 }]);
   });
 
   test('Should report each listed field at its path, a missing one received as undefined, when it differs', () => {
     const mismatches = compareOutput({ Format: [{ text: 'Order 1', customer: { email: 'a@b.c' }, 'first name': 'Ada' }] }, {
-      Format: [{ items: [{ text: '', customer: {} }] }],
+      Format: [{ outputs: [[{ text: '', customer: {} }]], source: [] }],
     });
 
     expect(mismatches).toEqual([
@@ -198,7 +198,7 @@ describe('compareOutput', () => {
   });
 
   test('Should compare a list as a whole when the smoke file lists one', () => {
-    const mismatches = compareOutput({ Format: [{ tags: ['a', 'b'] }] }, { Format: [{ items: [{ tags: ['a', 'b', 'c'] }] }] });
+    const mismatches = compareOutput({ Format: [{ tags: ['a', 'b'] }] }, { Format: [{ outputs: [[{ tags: ['a', 'b', 'c'] }]], source: [] }] });
 
     expect(mismatches).toEqual([{ node: 'Format', kind: 'value', path: '[0].tags', expected: ['a', 'b'], received: ['a', 'b', 'c'] }]);
   });
@@ -232,5 +232,50 @@ describe('isSmokeConfirmed', () => {
     const answers = ['y', ' YES ', '', 'n', 'sure', undefined].map(isSmokeConfirmed);
 
     expect(answers).toEqual([true, true, false, false, false, false]);
+  });
+});
+
+describe('nodeItems', () => {
+  test('Should give each node the output of the run its source names as input, and every output flattened, when it read an execution', () => {
+    const nodes = nodeItems({
+      Start: [{ outputs: [[{ go: true }]], source: [] }],
+      'Is big': [{ outputs: [[{ total: 50 }], [{ total: 5 }]], source: [{ node: 'Start', output: 0, run: 0 }] }],
+      Small: [{ outputs: [[{ total: 5, small: true }]], source: [{ node: 'Is big', output: 1, run: 0 }] }],
+    });
+
+    expect(nodes).toEqual({
+      Start: { input: [], output: [{ go: true }] },
+      'Is big': { input: [{ go: true }], output: [{ total: 50 }, { total: 5 }] },
+      Small: { input: [{ total: 5 }], output: [{ total: 5, small: true }] },
+    });
+  });
+
+  test('Should read the input of each run from the run its source names when a node ran twice', () => {
+    const nodes = nodeItems({
+      Loop: [
+        { outputs: [[{ n: 1 }]], source: [] },
+        { outputs: [[{ n: 2 }]], source: [] },
+      ],
+      Log: [
+        { outputs: [[{ n: 1 }]], source: [{ node: 'Loop', output: 0, run: 0 }] },
+        { outputs: [[{ n: 2 }]], source: [{ node: 'Loop', output: 0, run: 1 }] },
+      ],
+    });
+
+    expect(nodes['Log']?.input).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+});
+
+describe('readSetup', () => {
+  test('Should give the input and the context when before returns both', () => {
+    expect(readSetup({ input: [{ id: 1 }], context: { orderId: 'o-1' } })).toEqual(ok({ input: [{ id: 1 }], context: { orderId: 'o-1' } }));
+  });
+
+  test('Should give no input and no context when before returns nothing', () => {
+    expect(readSetup(undefined)).toEqual(ok({ context: undefined }));
+  });
+
+  test('Should refuse the input when before returns one that is not a list of items', () => {
+    expect(readSetup({ input: [1, 2] })).toEqual(err({ kind: 'invalid-input' }));
   });
 });

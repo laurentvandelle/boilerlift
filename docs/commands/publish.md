@@ -28,7 +28,7 @@ Before it publishes anything, `publish` runs the smoke test of every workflow it
 - A smoke temp workflow that cannot be removed after its smoke test passed does not stop publish: a warning names it with its link, and the next `lift publish` or `lift smoke` removes it.
 - A workflow `publish` does not publish (already published, differs from n8n) is never smoke tested.
 
-A smoke test waits the `timeout` of its smoke file, or 5 minutes. `publish` has no `--timeout`.
+A smoke test waits the `timeout` of its smoke file, or 5 minutes. `publish` has no `--timeout`. The `before` and `after` smoke hooks of a smoke file run as in [`lift smoke`](smoke.md), each within that wait; a hook that fails fails the smoke test, with its `hookError`.
 
 `--skip-smoke` publishes without running any smoke test; each workflow with a smoke file shows `smoke test skipped`. A smoke file that does not load then does not stop publish either; without `--skip-smoke` it stops publish before anything runs, with exit 1.
 
@@ -104,7 +104,7 @@ Without names, the last line counts only `published` and `failed`: workflows alr
 
 Each result carries its `action` (`published`, `already-published`, `refused`, `differs` (without names) or `failed`, with its `error`), `smoke` and `next`, the command to run, or `null`. For a workflow that n8n refused to publish, `next` is `lift deploy`, as for one that differs from n8n. The types live in [`src/core/publish/publish.model.ts`](../../src/core/publish/publish.model.ts).
 
-`smoke` is `null` for a workflow `publish` was not to publish. Otherwise it carries `outcome` (`passed`, `failed`, `not-run` when a smoke test that could not run stopped the others first, `skipped` under `--skip-smoke`, or `none` without a smoke file), `executionId`, `reason` (`timed out after 300 s` for a timeout, else `null`), and `mismatches`, `error` and `removal` as [`lift smoke --json`](smoke.md#--json) gives them. Each target also carries `leftovers`, as `lift smoke --json`.
+`smoke` is `null` for a workflow `publish` was not to publish. Otherwise it carries `outcome` (`passed`, `failed`, `not-run` when a smoke test that could not run stopped the others first, `skipped` under `--skip-smoke`, or `none` without a smoke file), `executionId`, `reason` (`timed out after 300 s` for a timeout, else `null`), and `mismatches`, `error`, `hookError` and `removal` as [`lift smoke --json`](smoke.md#--json) gives them. Each target also carries `leftovers`, as `lift smoke --json`.
 
 When the smoke tests stop publish, each workflow publish was to publish has the `action` `not-published`, with its own `smoke`; `next` is `lift smoke <name>` for a failed one. `message` says why nothing was published, `error` is the call that stopped the smoke tests (or `null`), and `exitCode` is 5, or the code of that call.
 

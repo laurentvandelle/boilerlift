@@ -13,6 +13,7 @@ import {
   N8nExecution,
   N8nExecutionSummary,
   N8nListedWorkflow,
+  N8nRunSource,
   N8nTag,
   N8nWorkflow,
   N8nWorkflowBody,
@@ -448,22 +449,24 @@ function runWorkflow(id: string, workflow: N8nWorkflow, start: string, options: 
   }
   const nodes = new Map(workflow.nodes.filter(isRecord).map((node) => [String(node.name), node]));
   const runs: N8nExecution['runs'] = {};
-  const queue: { node: string; input: unknown[] }[] = [{ node: start, input: [{ headers: {}, params: {}, query: {}, body: {} }] }];
+  // Every node puts all its items on its first output, so each edge reads output 0 of the run that fed it.
+  const queue: { node: string; input: unknown[]; source: N8nRunSource[] }[] = [{ node: start, input: [{ headers: {}, params: {}, query: {}, body: {} }], source: [] }];
   for (let step = queue.shift(); step !== undefined; step = queue.shift()) {
-    const { node, input } = step;
+    const { node, input, source } = step;
     const failure = options.errors?.[node];
     if (failure !== undefined) {
-      runs[node] = [...(runs[node] ?? []), { items: [], error: failure }];
+      runs[node] = [...(runs[node] ?? []), { outputs: [], source, error: failure }];
       return { ...base, status: 'error', runs, error: { message: failure, node } };
     }
     const output = options.outputs?.[node] ?? literalItems(nodes.get(node)) ?? input;
-    runs[node] = [...(runs[node] ?? []), { items: structuredClone(output) }];
+    runs[node] = [...(runs[node] ?? []), { outputs: [structuredClone(output)], source }];
+    const from: N8nRunSource = { node, output: 0, run: (runs[node]?.length ?? 1) - 1 };
     const outputs = workflow.connections[node];
     const main: unknown = isRecord(outputs) ? outputs.main : undefined;
     for (const list of Array.isArray(main) ? main : []) {
       for (const edge of Array.isArray(list) ? list : []) {
         if (isRecord(edge) && typeof edge.node === 'string') {
-          queue.push({ node: edge.node, input: output });
+          queue.push({ node: edge.node, input: output, source: [from] });
         }
       }
     }
@@ -489,7 +492,11 @@ function executionBody({ id, workflowId, status, runs, error }: N8nExecution): R
   const runData = Object.fromEntries(
     Object.entries(runs).map(([node, list]) => [
       node,
-      list.map((run) => ({ data: { main: [run.items.map((json) => ({ json }))] }, ...(run.error === undefined ? {} : { error: { message: run.error } }) })),
+      list.map((run) => ({
+        data: { main: run.outputs.map((items) => items.map((json) => ({ json }))) },
+        source: run.source.map(({ node: previousNode, output, run: index }) => ({ previousNode, previousNodeOutput: output, previousNodeRun: index })),
+        ...(run.error === undefined ? {} : { error: { message: run.error } }),
+      })),
     ]),
   );
   const failure = error === undefined ? {} : { error: { message: error.message, ...(error.node === undefined ? {} : { node: { name: error.node } }) } };

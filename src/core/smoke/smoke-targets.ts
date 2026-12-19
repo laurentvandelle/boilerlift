@@ -10,7 +10,7 @@ import { resolveCredentials } from '#src/core/deliver/resolve-credentials';
 import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
 import { managedIds, readLock } from '#src/core/lock/lock-file';
 import { classifyHttpError } from '#src/core/n8n/n8n-api';
-import { ApiFailure, ConnectedTarget, N8nClient, WorkflowId } from '#src/core/n8n/n8n.model';
+import { ApiFailure, ConnectedTarget, N8nClient, N8nExecution, WorkflowId } from '#src/core/n8n/n8n.model';
 import {
   Clock,
   LeftoverSweep,
@@ -18,6 +18,7 @@ import {
   ReadyPlan,
   SmokePlan,
   SmokePorts,
+  SmokeHookError,
   SmokeReport,
   SmokeResult,
   SmokeRunOptions,
@@ -27,7 +28,7 @@ import {
   TargetSmokeReport,
   TempRemoval,
 } from '#src/core/smoke/smoke.model';
-import { buildSmokeTemp, compareOutput, hasEnded, isLeftover, pairSmokes } from '#src/core/smoke/smoke.rules';
+import { INVALID_BEFORE_INPUT, buildSmokeTemp, hookTimedOutMessage, compareOutput, hasEnded, isLeftover, nodeItems, pairSmokes, readSetup } from '#src/core/smoke/smoke.rules';
 import { StatusError, StatusReadError } from '#src/core/status/status.model';
 import { credentialStop, describeFailure, selectWorkflows, stopsStatus } from '#src/core/status/status.rules';
 
@@ -228,31 +229,124 @@ async function sweepLeftovers(client: N8nClient, clock: Clock, maxAgeMs: number,
   return undefined;
 }
 
-/** The maximum wait of one smoke test, in ms, and where it comes from. */
+/** The maximum wait of one smoke test, in ms, and where it comes from: its hooks and its execution each get it whole. */
 type Wait = Pick<Extract<SmokeResult, { outcome: 'timed-out' }>, 'timeoutMs' | 'timeoutFrom'>;
 
-/** What one smoke test gives before its removal: its outcome, and the call that stops the target, if one did. */
-type Exercise = { result: SmokeOutcome; stop?: StatusReadError };
-type SmokeOutcome = DistributiveOmit<SmokeResult, keyof SmokeWorkflow | 'differs' | 'removal'>;
+/** What one smoke test gives before its removal: its outcome, the call that stops the target, and the runs it read. */
+type Exercise = { result: RunOutcome; stop?: StatusReadError; runs?: N8nExecution['runs'] };
+type RunOutcome = DistributiveOmit<SmokeResult, keyof SmokeWorkflow | 'differs' | 'removal' | 'hookError'>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-/** One smoke test, from the creation of its smoke temp workflow to its removal. */
+/** How a smoke hook ended: its value, a throw, or a wait past the maximum wait. */
+type HookRun = { kind: 'done'; value: unknown } | { kind: 'threw'; hookError: SmokeHookError } | { kind: 'timed-out'; hookError: SmokeHookError };
+
+/**
+ * One smoke test: its `before` hook, then the smoke temp workflow from its creation to its removal, then its `after`
+ * hook. A `before` that fails stops the smoke test there: nothing is created and `after` does not run.
+ */
 async function runSmoke(client: N8nClient, { workflow, smoke, differs }: PlannedSmoke, options: SmokeRunOptions): Promise<{ result: SmokeResult; stop?: StatusReadError }> {
   const ref = { ...refOf(workflow), differs };
-  const temp = buildSmokeTemp(workflow, smoke, options.runId());
+  const notCreated: TempRemoval = { status: 'not-created' };
   const wait: Wait = smoke.timeoutMs === undefined ? { timeoutMs: options.timeoutMs, timeoutFrom: 'run' } : { timeoutMs: smoke.timeoutMs, timeoutFrom: 'smoke-file' };
+  let input = smoke.input;
+  let context: unknown = undefined;
+  if (smoke.before !== undefined) {
+    const before = await runHook('before', smoke.before, wait, options.clock);
+    switch (before.kind) {
+    case 'threw':
+      return { result: { ...ref, outcome: 'failed', executionId: null, mismatches: [], removal: notCreated, hookError: before.hookError } };
+    case 'timed-out':
+      return { result: { ...ref, outcome: 'timed-out', executionId: null, ...wait, removal: notCreated, hookError: before.hookError } };
+    case 'done':
+      break;
+    }
+    const setup = readSetup(before.value);
+    if (!setup.ok) {
+      const hookError: SmokeHookError = { hook: 'before', message: INVALID_BEFORE_INPUT };
+      return { result: { ...ref, outcome: 'failed', executionId: null, mismatches: [], removal: notCreated, hookError } };
+    }
+    input = setup.value.input ?? input;
+    context = setup.value.context;
+  }
+  const { result, removal, stop, runs } =
+    input === undefined
+      ? { result: noInput(), removal: notCreated, runs: undefined, stop: undefined }
+      : await exerciseTemp(client, workflow, { ...smoke, input }, wait, options);
+  const after = smoke.after;
+  const { outcome, hookError } =
+    after === undefined
+      ? { outcome: result, hookError: null }
+      : await afterRun(() => after({ outcome: result.outcome, executionId: result.executionId, nodes: nodeItems(runs ?? {}), context }), result, wait, options.clock);
+  return { result: { ...ref, ...outcome, removal, hookError }, ...(stop === undefined ? {} : { stop }) };
+}
+
+/** No input to run with: the smoke file sets none, and `before` returned none. */
+function noInput(): RunOutcome {
+  return {
+    outcome: 'failed',
+    executionId: null,
+    mismatches: [],
+    error: { kind: 'no-input', message: 'no input to run with: before returned no input, and the smoke file sets none' },
+  };
+}
+
+/** The smoke temp workflow of one smoke test, from its creation to its removal, with the runs of its execution. */
+async function exerciseTemp(
+  client: N8nClient,
+  workflow: LocalWorkflow,
+  smoke: Parameters<typeof buildSmokeTemp>[1] & Pick<PlannedSmoke['smoke'], 'expected'>,
+  wait: Wait,
+  options: SmokeRunOptions,
+): Promise<Exercise & { removal: TempRemoval }> {
+  const temp = buildSmokeTemp(workflow, smoke, options.runId());
   const deadline = options.clock.now() + wait.timeoutMs;
   const created = await client.createWorkflow(temp.body);
   if (!created.ok) {
     const failed = callFailed(created.error, null);
     // A smoke temp workflow that could not be created: the smoke test cannot run, which halts a run that asks for it.
     const stop = failed.stop ?? (options.haltOnStop === true ? describeFailure(created.error) : undefined);
-    return { result: { ...ref, ...failed.result, removal: { status: 'not-created' } }, ...(stop === undefined ? {} : { stop }) };
+    return { result: failed.result, removal: { status: 'not-created' }, ...(stop === undefined ? {} : { stop }) };
   }
   const id = created.value.body.id;
-  const { result, stop } = await exercise(client, id, temp.webhookPath, smoke.expected, deadline, wait, options);
+  const { result, stop, runs } = await exercise(client, id, temp.webhookPath, smoke.expected, deadline, wait, options);
   const removal = await removeTemp(client, id);
-  return { result: { ...ref, ...result, removal }, ...(stop === undefined ? {} : { stop }) };
+  const { [temp.webhookNode]: _webhook, ...nodeRuns } = runs ?? {};
+  return { result, removal, ...(stop === undefined ? {} : { stop }), ...(runs === undefined ? {} : { runs: nodeRuns }) };
+}
+
+/**
+ * Runs a smoke hook, bounded by the maximum wait of its smoke test: each hook gets the whole of it, apart from the
+ * deadline of the execution.
+ */
+async function runHook(hook: SmokeHookError['hook'], call: () => Promise<unknown>, { timeoutMs, timeoutFrom }: Wait, clock: Clock): Promise<HookRun> {
+  // A hook is code the author of the smoke file wrote: its throw is caught here, at the boundary, and becomes the
+  // hookError of the result. Elsewhere in core an expected failure is returned and a throw is a bug (ADR 0006), but
+  // smoke cannot make code it does not own return a Result.
+  try {
+    const bounded = await clock.within(call(), timeoutMs);
+    if (bounded.status === 'settled') {
+      return { kind: 'done', value: bounded.value };
+    }
+    return { kind: 'timed-out', hookError: { hook, message: hookTimedOutMessage(timeoutMs / 1_000, timeoutFrom) } };
+  } catch (error) {
+    return { kind: 'threw', hookError: { hook, message: error instanceof Error ? error.message : String(error) } };
+  }
+}
+
+/**
+ * Runs the `after` hook once the run is over, and what its failure does to the outcome: a passed smoke test fails when
+ * the hook throws, and times out when it runs past the wait; a failed or timed-out one keeps its outcome.
+ */
+async function afterRun(call: () => Promise<unknown>, result: RunOutcome, wait: Wait, clock: Clock): Promise<{ outcome: RunOutcome; hookError: SmokeHookError | null }> {
+  const after = await runHook('after', call, wait, clock);
+  switch (after.kind) {
+  case 'done':
+    return { outcome: result, hookError: null };
+  case 'threw':
+    return { outcome: result.outcome === 'passed' ? { outcome: 'failed', executionId: result.executionId, mismatches: [] } : result, hookError: after.hookError };
+  case 'timed-out':
+    return { outcome: result.outcome === 'passed' ? { outcome: 'timed-out', executionId: result.executionId, ...wait } : result, hookError: after.hookError };
+  }
 }
 
 /** Publishes the smoke temp workflow, calls its webhook, waits for its execution to end, then compares its output. */
@@ -312,16 +406,17 @@ async function readOutcome(client: N8nClient, executionId: string, expected: Pla
         mismatches: [],
         error: { kind: 'execution', message, status: execution.status, ...(node === undefined ? {} : { node }) },
       },
+      runs: execution.runs,
     };
   }
   const mismatches = compareOutput(expected, execution.runs);
-  return { result: mismatches.length === 0 ? { outcome: 'passed', executionId } : { outcome: 'failed', executionId, mismatches } };
+  return { result: mismatches.length === 0 ? { outcome: 'passed', executionId } : { outcome: 'failed', executionId, mismatches }, runs: execution.runs };
 }
 
 /** A failed call: the smoke test failed with it; an unreachable instance or a rejected API key also stops the target. */
 function callFailed(failure: ApiFailure, executionId: string | null): Exercise {
   const read = describeFailure(failure);
-  const result: SmokeOutcome = { outcome: 'failed', executionId, mismatches: [], error: { kind: 'call', call: read.call, detail: read.detail } };
+  const result: RunOutcome = { outcome: 'failed', executionId, mismatches: [], error: { kind: 'call', call: read.call, detail: read.detail } };
   return read.kind === 'read-failed' ? { result } : { result, stop: read };
 }
 

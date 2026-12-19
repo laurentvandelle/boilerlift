@@ -122,7 +122,7 @@ describe('smokeCommand', () => {
 
     await smokeCommand.run(YES, context(n8n));
 
-    expect([n8n.created[0]?.nodes.some((node) => JSON.stringify(node).includes('gmail')), n8n.executions[0]?.runs['Format']]).toEqual([false, [{ items: [{ subject: 'Order 1' }] }]]);
+    expect([n8n.created[0]?.nodes.some((node) => JSON.stringify(node).includes('gmail')), n8n.executions[0]?.runs['Format']]).toEqual([false, [{ outputs: [[{ subject: 'Order 1' }]], source: [{ node: 'Get mail', output: 0, run: 0 }] }]]);
   });
 
   test('Should run from the local file and deploy nothing when the workflow was never deployed', async () => {
@@ -284,6 +284,51 @@ describe('smokeCommand', () => {
     ]);
   });
 
+  test('Should show the after hook error next to the run error and exit 5 when after throws after a failed run', async () => {
+    const n8n = fakeN8n({ execution: { errors: { Format: 'Bad request' } } });
+    const smoke = { ...SMOKE, after: (): Promise<void> => Promise.reject(new Error('cleanup failed')) };
+
+    const result = await smokeCommand.run(YES, context(n8n, {}, smoke));
+
+    expect(result).toEqual({
+      exitCode: 5,
+      stdout: [
+        'lift smoke · dev (https://n8n.example.com)',
+        '',
+        '✗ orders  failed  workflows/orders.workflow.ts  (execution 1)',
+        '  execution error in node Format: Bad request',
+        '  after hook: cleanup failed',
+        '',
+        '0 passed, 1 failed, 0 timed out, 0 not smoke tested',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('Should give the hook error as JSON, keep error null and exit 5 when before throws', async () => {
+    const n8n = fakeN8n();
+    const smoke = { ...SMOKE, before: (): never => { throw new Error('no test customer'); } };
+
+    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, json: true } }, context(n8n, {}, smoke));
+
+    const payload: unknown = JSON.parse(result.stdout);
+    expect([result.exitCode, payload]).toEqual([
+      5,
+      expect.objectContaining({
+        workflows: [
+          expect.objectContaining({
+            outcome: 'failed',
+            executionId: null,
+            error: null,
+            hookError: { hook: 'before', message: 'no test customer' },
+            removal: { status: 'not-created' },
+          }),
+        ],
+      }),
+    ]);
+  });
+
   test('Should exit 1 when more than one name is given', async () => {
     const result = await smokeCommand.run({ positionals: ['orders', 'report'], values: { yes: true } }, context(fakeN8n()));
 
@@ -317,7 +362,7 @@ describe('lift smoke, whole output through runCli', () => {
 
     const result = await runCli(['smoke', '--all', '--json', '--yes'], ctx);
 
-    const workflow = { stableName: 'orders', path: 'workflows/orders.workflow.ts', name: 'Orders', executionId: '1', differs: false, note: null };
+    const workflow = { stableName: 'orders', path: 'workflows/orders.workflow.ts', name: 'Orders', executionId: '1', differs: false, note: null, hookError: null };
     const leftovers = { removed: [], failed: [] };
     expect([result.exitCode, JSON.parse(result.stdout), result.stderr]).toEqual([
       5,

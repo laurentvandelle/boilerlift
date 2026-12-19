@@ -2,7 +2,7 @@ import { CliResult, ConnectedTarget, TargetSelection } from '#src/cli/cli.model'
 import { PublishFormat, PublishTarget } from '#src/cli/commands/publish/publish.model';
 import { ErrorFormat, expectedError } from '#src/cli/errors.render';
 import { Row, SYMBOLS, cause, header, next, rows, sections, stopped } from '#src/cli/output.render';
-import { failureLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timeoutReason } from '#src/cli/smoke.render';
+import { failureLines, hookLines, leftoverWarning, leftoversPayload, outcomePayload, removalPayload, removalWarning, timeoutReason } from '#src/cli/smoke.render';
 import { TargetRun, credentialStop, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { EXIT_OK, EXIT_USAGE, FailureExitCode, outcomeExitCode, statusErrorExitCode } from '#src/cli/exit-codes';
 import { isRecord } from '#src/core/common/is-record';
@@ -457,7 +457,7 @@ function smokePayload(smoke: PublishSmoke | null, target: PublishTarget): Record
   case 'not-run':
   case 'skipped':
   case 'none':
-    return { outcome: smoke.outcome, executionId: null, mismatches: [], error: null, reason: null, removal: null };
+    return { outcome: smoke.outcome, executionId: null, mismatches: [], error: null, hookError: null, reason: null, removal: null };
   }
 }
 
@@ -473,7 +473,7 @@ function blockedRow(workflow: BlockedPublish, target: PublishTarget, format: Pub
     return { symbol: SYMBOLS.skipped, name, state };
   }
   const { result } = smoke;
-  return { symbol: SYMBOLS.failed, name, state, followUps: result.outcome === 'failed' ? failureLines(result) : [] };
+  return { symbol: SYMBOLS.failed, name, state, followUps: result.outcome === 'failed' ? failureLines(result) : hookLines(result.hookError) };
 }
 
 /**

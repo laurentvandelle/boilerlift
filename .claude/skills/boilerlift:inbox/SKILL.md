@@ -1,7 +1,6 @@
 ---
 name: "boilerlift:inbox"
-description: "Captures a raw boilerlift idea in seconds as a GitHub issue in laurentvandelle/boilerlift, which lands untriaged (no Card type) in the Backlog column of project 3: an English title and the idea cleaned up as English bullet points, nothing else. Run with /boilerlift:inbox [idea]. To turn an idea into a ready product card, use /boilerlift:create-product-card."
-disable-model-invocation: true
+description: "Captures a raw boilerlift idea in seconds as a GitHub issue in laurentvandelle/boilerlift, which lands untriaged (no Card type) in the Backlog column of project 3: an English title and the idea cleaned up as English bullet points, nothing else. Use when the user invokes /boilerlift:inbox [idea], or asks in plain words to capture, note, jot down or log a boilerlift idea for later, or to add it to the inbox or backlog. To turn an idea into a ready product card, use /boilerlift:create-product-card."
 model: haiku
 effort: low
 argument-hint: "[idea]"
@@ -10,7 +9,7 @@ allowed-tools: "Bash(${CLAUDE_SKILL_DIR}/scripts/inbox.py *)"
 
 # Capture an idea
 
-Speed is the whole point: one script call, one line of output. The user typed the command, so that is the approval: create the issue without asking. Refining, typing and splitting the idea into cards happen later in `/boilerlift:create-product-card`, so do none of that here: clean up the wording and structure it as bullets, nothing more.
+Speed is the whole point: one script call, one line of output. The user's request, typed as the command or asked in plain words, is the approval: create the issue without asking. Refining, typing and splitting the idea into cards happen later in `/boilerlift:create-product-card`, so do none of that here: clean up the wording and structure it as bullets, nothing more.
 
 The idea: $ARGUMENTS
 

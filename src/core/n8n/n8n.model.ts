@@ -108,10 +108,21 @@ export interface N8nExecutionSummary {
   status: N8nExecutionStatus;
 }
 
-/** One run of one node in an execution: the `json` of every item it output, every output in order, or its error. */
+/**
+ * One run of one node in an execution: the `json` of the items of each of its outputs, in order, where its input came
+ * from (`source`; `[]` for a trigger), and its error.
+ */
 export interface N8nNodeRun {
-  items: unknown[];
+  outputs: unknown[][];
+  source: N8nRunSource[];
   error?: string;
+}
+
+/** Where one input of a node run came from: the upstream node, which of its outputs, and which of its runs. */
+export interface N8nRunSource {
+  node: string;
+  output: number;
+  run: number;
 }
 
 /**

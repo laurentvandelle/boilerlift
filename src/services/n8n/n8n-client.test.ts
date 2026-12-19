@@ -548,7 +548,7 @@ describe('createN8nClient public API calls', () => {
     expect(result.ok && result.value.body[0]?.status).toBe('success');
   });
 
-  test('Should read the json of each item of each output, and the error, when it reads an execution with its data', async () => {
+  test('Should read the json of each item of each output, where its input came from, and the error, when it reads an execution with its data', async () => {
     const execution = {
       id: 42,
       workflowId: 'abc',
@@ -556,8 +556,9 @@ describe('createN8nClient public API calls', () => {
       data: {
         resultData: {
           runData: {
-            Split: [{ data: { main: [[{ json: { a: 1 } }], [{ json: { a: 2 } }]] } }],
-            Send: [{ data: { main: [] }, error: { message: 'Bad request' } }],
+            Start: [{ data: { main: [[{ json: { go: true } }]] }, source: [] }],
+            Split: [{ data: { main: [[{ json: { a: 1 } }], [{ json: { a: 2 } }]] }, source: [{ previousNode: 'Start' }] }],
+            Send: [{ data: { main: [] }, source: [{ previousNode: 'Split', previousNodeOutput: 1, previousNodeRun: 0 }], error: { message: 'Bad request' } }],
           },
           error: { message: 'Bad request', node: { name: 'Send' } },
         },
@@ -572,7 +573,11 @@ describe('createN8nClient public API calls', () => {
       id: '42',
       workflowId: 'abc',
       status: 'error',
-      runs: { Split: [{ items: [{ a: 1 }, { a: 2 }] }], Send: [{ items: [], error: 'Bad request' }] },
+      runs: {
+        Start: [{ outputs: [[{ go: true }]], source: [] }],
+        Split: [{ outputs: [[{ a: 1 }], [{ a: 2 }]], source: [{ node: 'Start', output: 0, run: 0 }] }],
+        Send: [{ outputs: [], source: [{ node: 'Split', output: 1, run: 0 }], error: 'Bad request' }],
+      },
       error: { message: 'Bad request', node: 'Send' },
     });
     expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/executions/42?includeData=true');

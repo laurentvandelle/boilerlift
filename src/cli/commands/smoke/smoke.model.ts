@@ -30,6 +30,7 @@ export type SmokeDeps = Deps<
   | 'isInteractive'
   | 'now'
   | 'sleep'
+  | 'within'
   | 'newRunId'
 >;
 

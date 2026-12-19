@@ -61,6 +61,52 @@ expected: { Hello: [{ message: expect.stringContaining('Hello'), id: expect.stri
 
 A field that does not match shows the matcher as expected: `expected expect.any(Number)`.
 
+## Smoke hooks
+
+A smoke file can set two smoke hooks, `before` and `after`: functions that `lift smoke` runs on your machine around the run of the smoke temp workflow. `before` prepares test data and may return the trigger input and a context; `after` checks the real effects of the run and cleans up, whatever the outcome.
+
+> [!WARNING]
+> Smoke hooks run your local code, with real side effects: they write to the databases and call the APIs you point them at, with the credentials on your machine.
+
+```ts
+import { defineSmoke, expect } from 'boilerlift';
+
+export default defineSmoke({
+  trigger: 'New order',
+  // Runs before the smoke temp workflow is created.
+  before: async () => {
+    const order = await createTestOrder();
+    return { input: [{ orderId: order.id }], context: { orderId: order.id } };
+  },
+  expected: { Format: [{ text: expect.stringContaining('Order') }] },
+  // Runs once the run is over: context is typed from what before returns.
+  after: async ({ outcome, executionId, nodes, context }) => {
+    const invoice = await findInvoice(context.orderId);
+    if (outcome === 'passed' && invoice === undefined) {
+      throw new Error(`no invoice for order ${context.orderId}`);
+    }
+    await deleteTestOrder(context.orderId);
+  },
+});
+```
+
+- `before()` runs before the smoke temp workflow is built and created. It may return `{ input, context }`: its `input` replaces the static `input`, which you may then leave out, and is checked as a list of items too; its `context` goes to `after`, typed from what `before` returns, with no annotation.
+- `after({ outcome, executionId, nodes, context })` runs once `before` succeeded, or when there is no `before`, whatever the outcome. `outcome` is `passed`, `failed` or `timed-out`. `nodes` maps each node that ran to the items it received and output, `{ input, output }`, every run flattened; a trigger's `input` is `[]`. With no execution (the smoke temp workflow could not be created, or the webhook never answered), `executionId` is `null` and `nodes` is `{}`.
+- Each hook may take the whole wait of its smoke test (the `timeout` of the smoke file, else `--timeout`), apart from the wait of the execution.
+
+A failed hook is a `hookError` on the result, next to any error of the run, and exits 5:
+
+| Hook | What happens | Outcome |
+| --- | --- | --- |
+| `before` throws | nothing runs on n8n, `after` does not run | `failed` |
+| `before` runs past the wait | nothing runs on n8n, `after` does not run | `timed-out` |
+| `before` returns an `input` that is not a list of items | nothing runs on n8n, `after` does not run; the message is `returned invalid input (a list of items)` | `failed` |
+| neither `before` nor the smoke file gives an input | nothing runs on n8n, `after` runs; the error names the missing input | `failed` |
+| `after` throws | a passed smoke test fails; a failed or timed-out one keeps its outcome and its error | `failed`, or unchanged |
+| `after` runs past the wait | a passed smoke test times out; a failed or timed-out one keeps its outcome | `timed-out`, or unchanged |
+
+The draft and the published version are still never changed or run, and the smoke temp workflow is still removed.
+
 ## The smoke temp workflow
 
 The draft and the published version of the workflow are never changed, published or run. Each smoke test builds a smoke temp workflow from the local file, so a workflow never deployed, archived, or whose draft differs runs too, and nothing is deployed:
@@ -95,15 +141,15 @@ lift smoke · dev (https://n8n.example.com)
 1 passed, 1 failed, 0 timed out, 1 not smoke tested
 ```
 
-Without a name, every workflow with a smoke file runs, and the others are listed as not smoke tested, which is not a failure. With a name, that workflow runs; a name with no smoke file exits 1. A failed smoke test shows each node that did not run, gave another number of items, or a field with another value, or the error of the execution (`execution error in node Send: …`), or the call to n8n that failed. When the local file differs from its draft (`lift status` says `differs`), the result carries `draft differs from the local file: lift deploy before lift publish`; it is not a failure.
+Without a name, every workflow with a smoke file runs, and the others are listed as not smoke tested, which is not a failure. With a name, that workflow runs; a name with no smoke file exits 1. A failed smoke test shows each node that did not run, gave another number of items, or a field with another value, or the error of the execution (`execution error in node Send: …`), or the call to n8n that failed. A failed smoke hook adds its own line, next to any error of the run: `after hook: no invoice for order 42`. When the local file differs from its draft (`lift status` says `differs`), the result carries `draft differs from the local file: lift deploy before lift publish`; it is not a failure.
 
 ## `--json`
 
-`--json` is the interface for CI and release gates. `lift publish` also runs the smoke tests of the drafts it publishes first (see [Smoke tests](publish.md#smoke-tests)). Per target: `instance`, `workflows`, `summary` (`passed`, `failed`, `timedOut`, `notSmokeTested`), `leftovers` (`removed`, the ids removed at the start, and `failed`, with the `url` of each one left), `error` (the call that stopped the target, or `null`) and `exitCode`. Each workflow carries `stableName`, `path`, `name`, `outcome` (`passed`, `failed`, `timed-out`, `not-smoke-tested`), `executionId`, `differs` and its `note`, `mismatches`, `error` and `removal`. Each mismatch carries its `node`, `kind` (`not-run`, `count`, `value`), `path` (`[0].customer.email`, or `null`), and the `expected` and `received` values (item counts for `count`; a field not received is `null`). `error` is `{ kind: 'execution', message, node, status }` or `{ kind: 'call', call, detail }`. `removal` is `{ status: 'removed' }`, `{ status: 'not-created' }`, or `{ status: 'failed', id, url, call, detail }`. With `--all`, `{ targets: [...], exitCode }`.
+`--json` is the interface for CI and release gates. `lift publish` also runs the smoke tests of the drafts it publishes first (see [Smoke tests](publish.md#smoke-tests)). Per target: `instance`, `workflows`, `summary` (`passed`, `failed`, `timedOut`, `notSmokeTested`), `leftovers` (`removed`, the ids removed at the start, and `failed`, with the `url` of each one left), `error` (the call that stopped the target, or `null`) and `exitCode`. Each workflow carries `stableName`, `path`, `name`, `outcome` (`passed`, `failed`, `timed-out`, `not-smoke-tested`), `executionId`, `differs` and its `note`, `mismatches`, `error`, `hookError` and `removal`. Each mismatch carries its `node`, `kind` (`not-run`, `count`, `value`), `path` (`[0].customer.email`, or `null`), and the `expected` and `received` values (item counts for `count`; a field not received is `null`). `error` is `{ kind: 'execution', message, node, status }`, `{ kind: 'call', call, detail }` or `{ kind: 'no-input', message }`. `hookError` is the smoke hook that failed, `{ hook: 'before' | 'after', message }`, or `null`; it never replaces `error`. `removal` is `{ status: 'removed' }`, `{ status: 'not-created' }`, or `{ status: 'failed', id, url, call, detail }`. With `--all`, `{ targets: [...], exitCode }`.
 
 ## Exit codes
 
-0 when every smoke test passed, or none was to run; 5 when at least one failed or timed out. 1 on a usage error, an invalid `--timeout`, an unknown workflow, a name with no smoke file, an invalid `boilerlift.config.ts`, `boilerlift.lock.json`, workflow file or smoke file, or no yes; nothing ran then. 3 when the instance cannot be reached or a read fails, 4 when the API key is rejected (on both it tells you to run `lift ping`); 8 and 9 for credentials, as `lift deploy`.
+0 when every smoke test passed, or none was to run; 5 when at least one failed or timed out, a smoke hook failure included. 1 on a usage error, an invalid `--timeout`, an unknown workflow, a name with no smoke file, an invalid `boilerlift.config.ts`, `boilerlift.lock.json`, workflow file or smoke file, or no yes; nothing ran then. 3 when the instance cannot be reached or a read fails, 4 when the API key is rejected (on both it tells you to run `lift ping`); 8 and 9 for credentials, as `lift deploy`.
 
 ## Calls
 

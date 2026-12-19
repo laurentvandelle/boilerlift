@@ -2,7 +2,8 @@ import { cause, warning } from '#src/cli/output.render';
 import { TargetPlace } from '#src/cli/targets.render';
 import { isSmokeMatcher, matcherText } from '#src/core/compile/smoke-matchers';
 import { workflowLink } from '#src/core/n8n/n8n-api';
-import { LeftoverSweep, NodeMismatch, SmokeError, SmokeResult, TempRemoval } from '#src/core/smoke/smoke.model';
+import { LeftoverSweep, NodeMismatch, SmokeError, SmokeHookError, SmokeResult, TempRemoval } from '#src/core/smoke/smoke.model';
+import { hookTimedOutMessage } from '#src/core/smoke/smoke.rules';
 
 // The smoke rendering lift smoke and lift publish share: what failed in a smoke test, its --json fields, and the
 // warnings of a smoke temp workflow left on the instance. A command never imports another, so it lives here.
@@ -15,9 +16,24 @@ export function timeoutReason(result: Extract<SmokeResult, { outcome: 'timed-out
   return `timed out after ${result.timeoutMs / 1_000} s`;
 }
 
-/** The lines under a smoke test that failed: the error of its execution or call, then each mismatch. */
+/** The lines under a smoke test that failed: the error of its execution or call, the hook that failed, then each mismatch. */
 export function failureLines(result: Extract<SmokeResult, { outcome: 'failed' }>): string[] {
-  return [...(result.error === undefined ? [] : errorLines(result.error)), ...result.mismatches.flatMap(mismatchLines)];
+  return [...(result.error === undefined ? [] : errorLines(result.error)), ...hookLines(result.hookError), ...result.mismatches.flatMap(mismatchLines)];
+}
+
+/**
+ * The lines under a smoke test that timed out, as lift smoke writes them: the execution that did not end, unless a
+ * hook ran past the wait itself, then the hook that failed.
+ */
+export function timedOutLines(result: Extract<SmokeResult, { outcome: 'timed-out' }>): string[] {
+  const timedOut = hookTimedOutMessage(result.timeoutMs / 1_000, result.timeoutFrom);
+  const hookTimedOut = result.hookError !== null && result.hookError.message === timedOut;
+  return [...(hookTimedOut ? [] : [`the execution ${timedOut}`]), ...hookLines(result.hookError)];
+}
+
+/** The smoke hook that failed, on one line: `after hook: <message>`. */
+export function hookLines(hookError: SmokeHookError | null): string[] {
+  return hookError === null ? [] : [`${hookError.hook} hook: ${hookError.message}`];
 }
 
 function errorLines(error: SmokeError): string[] {
@@ -26,6 +42,8 @@ function errorLines(error: SmokeError): string[] {
     return [error.node === undefined ? `execution ${error.status}: ${error.message}` : `execution ${error.status} in node ${error.node}: ${error.message}`];
   case 'call':
     return cause(error.call, error.detail);
+  case 'no-input':
+    return [error.message];
   }
 }
 
@@ -64,12 +82,18 @@ function mismatchPayload(mismatch: NodeMismatch): Record<string, unknown> {
   }
 }
 
-/** What a smoke test gives in --json: its execution id, each mismatch, and the error of a failed one. */
-export function outcomePayload(result: SmokeResult): { executionId: string | null; mismatches: Record<string, unknown>[]; error: SmokeError | null } {
+/** What a smoke test gives in --json: its execution id, each mismatch, the error of a failed one, and the hook that failed. */
+export function outcomePayload(result: SmokeResult): {
+  executionId: string | null;
+  mismatches: Record<string, unknown>[];
+  error: SmokeError | null;
+  hookError: SmokeHookError | null;
+} {
   return {
     executionId: result.executionId,
     mismatches: result.outcome === 'failed' ? result.mismatches.map(mismatchPayload) : [],
     error: result.outcome === 'failed' && result.error !== undefined ? result.error : null,
+    hookError: result.hookError,
   };
 }
 

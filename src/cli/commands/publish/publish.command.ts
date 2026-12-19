@@ -84,14 +84,14 @@ export const publishCommand: CommandDefinition = defineCommand({
     'skip-smoke': { type: 'boolean', description: 'Publish without running any smoke test' },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'now', 'sleep', 'newRunId'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'now', 'sleep', 'within', 'newRunId'],
   prepare: async ({ format }, { targets: { config, selected }, isDirectory }) => {
     const folders = await checkWorkflowFolders(config, [...selected], isDirectory);
     return folders.ok ? ok(undefined) : err(renderConfigError(folders.error, format));
   },
   modes: {},
   default: async (_prepared, deps, { positionals: names, options, target: selection }): Promise<PublishOutput> => {
-    const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, now, sleep, newRunId } = deps;
+    const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, now, sleep, within, newRunId } = deps;
     const format: PublishFormat = { named: selection.kind !== 'default' };
     const run = await planPublishTargets(
       { targets: targets.selected, names, skipSmoke: options.flag('skip-smoke') },
@@ -104,7 +104,7 @@ export const publishCommand: CommandDefinition = defineCommand({
     if (run.kind === 'needs-confirmation' && !yes && !isPublishConfirmed(await ask(renderConfirmation(run.ready, format)))) {
       return { kind: 'declined', names };
     }
-    const applied = await applyPublishTargets(run.ready, { timeoutMs: DEFAULT_TIMEOUT_MS, clock: { now, sleep }, runId: newRunId });
+    const applied = await applyPublishTargets(run.ready, { timeoutMs: DEFAULT_TIMEOUT_MS, clock: { now, sleep, within }, runId: newRunId });
     switch (applied.kind) {
     case 'published':
       return { kind: 'runs', runs: applied.targets.map((target) => renderReport(target, format, names.length > 0)) };

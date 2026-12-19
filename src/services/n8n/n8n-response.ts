@@ -8,6 +8,7 @@ import {
   N8nExecutionSummary,
   N8nListedWorkflow,
   N8nNodeRun,
+  N8nRunSource,
   N8nTag,
   N8nWorkflow,
   N8nWorkflowSummary,
@@ -127,24 +128,34 @@ function parseExecution(value: unknown): N8nExecution | undefined {
   return { ...summary, runs, ...(error === undefined ? {} : { error }) };
 }
 
-/** One run of a node: the `json` of each item of each `main` output, in order, and the message of its error. */
+/**
+ * One run of a node: the `json` of each item of each `main` output, in order, where its input came from (`source`,
+ * `previousNode` with its output and run, both 0 when n8n leaves them out), and the message of its error.
+ */
 function parseNodeRun(value: unknown): N8nNodeRun | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const outputs: unknown = isRecord(value.data) ? value.data.main : undefined;
-  const items: unknown[] = [];
-  if (Array.isArray(outputs)) {
-    const lists: unknown[] = outputs;
-    for (const list of lists) {
-      if (Array.isArray(list)) {
-        const entries: unknown[] = list;
-        items.push(...entries.map((item) => (isRecord(item) && 'json' in item ? item.json : item)));
-      }
+  const main: unknown = isRecord(value.data) ? value.data.main : undefined;
+  const lists: unknown[] = Array.isArray(main) ? main : [];
+  const outputs = lists.map((list) => {
+    const entries: unknown[] = Array.isArray(list) ? list : [];
+    return entries.map((item) => (isRecord(item) && 'json' in item ? item.json : item));
+  });
+  const sources: unknown[] = Array.isArray(value.source) ? value.source : [];
+  const source: N8nRunSource[] = [];
+  for (const entry of sources) {
+    if (isRecord(entry) && typeof entry.previousNode === 'string') {
+      source.push({ node: entry.previousNode, output: indexOf(entry.previousNodeOutput), run: indexOf(entry.previousNodeRun) });
     }
   }
   const error = parseExecutionError(value.error);
-  return { items, ...(error === undefined ? {} : { error: error.message }) };
+  return { outputs, source, ...(error === undefined ? {} : { error: error.message }) };
+}
+
+/** An output or run index of a `source`: 0 when n8n leaves it out. */
+function indexOf(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
 /** The `message` of an n8n error, and the name of its `node` when it names one. */

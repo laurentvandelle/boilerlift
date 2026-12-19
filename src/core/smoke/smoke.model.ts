@@ -68,10 +68,23 @@ export type NodeMismatch =
   | { node: string; kind: 'count'; expected: number; received: number }
   | { node: string; kind: 'value'; path: string; expected: unknown; received: unknown };
 
-/** Why a smoke test failed without a mismatch: the execution ended with an error, or a call to the instance failed. */
+/**
+ * Why a smoke test failed without a mismatch: the execution ended with an error, a call to the instance failed, or
+ * there was no input to run with (the smoke file sets none, and `before` returned none).
+ */
 export type SmokeError =
   | { kind: 'execution'; message: string; node?: string; status: string }
-  | { kind: 'call'; call: string; detail: string };
+  | { kind: 'call'; call: string; detail: string }
+  | { kind: 'no-input'; message: string };
+
+/**
+ * A smoke hook that failed: it threw, it ran past the maximum wait, or `before` returned an input that is not a list
+ * of items. Apart from `error`, which keeps the error of the run.
+ */
+export interface SmokeHookError {
+  hook: 'before' | 'after';
+  message: string;
+}
 
 /**
  * What became of the smoke temp workflow after its smoke test: removed, never created, or still on the instance
@@ -80,13 +93,14 @@ export type SmokeError =
 export type TempRemoval = { status: 'removed' } | { status: 'not-created' } | { status: 'failed'; id: WorkflowId; call: string; detail: string };
 
 /**
- * The result of one smoke test, tagged by `outcome`. `executionId` is null when no execution was found.
- * - `passed`: every node of `expected` output what the smoke file expects.
- * - `failed`: a node did not (`mismatches`), or the execution or a call failed (`error`).
- * - `timed-out`: the execution did not end within the maximum wait, `timeoutMs`: the `timeout` of the smoke file
- *   (`smoke-file`), or the default of the run (`run`).
+ * The result of one smoke test, tagged by `outcome`. `executionId` is null when no execution was found. `hookError` is
+ * the smoke hook that failed, or null.
+ * - `passed`: every node of `expected` output what the smoke file expects, and no hook failed.
+ * - `failed`: a node did not (`mismatches`), the execution or a call failed (`error`), or a hook threw.
+ * - `timed-out`: the execution, or a hook, did not end within the maximum wait, `timeoutMs`: the `timeout` of the
+ *   smoke file (`smoke-file`), or the default of the run (`run`).
  */
-export type SmokeResult = SmokeWorkflow & { differs: boolean; removal: TempRemoval } & (
+export type SmokeResult = SmokeWorkflow & { differs: boolean; removal: TempRemoval; hookError: SmokeHookError | null } & (
   | { outcome: 'passed'; executionId: string }
   | { outcome: 'failed'; executionId: string | null; mismatches: NodeMismatch[]; error?: SmokeError }
   | { outcome: 'timed-out'; executionId: string | null; timeoutMs: number; timeoutFrom: 'smoke-file' | 'run' }
@@ -139,11 +153,16 @@ export interface SmokePorts {
   lock: LockReader;
 }
 
-/** Time, as smoke reads and waits for it: ms since the epoch, and a pause of `ms`. */
+/** Time, as smoke reads and waits for it: ms since the epoch, a pause of `ms`, and a wait bounded to `ms`. */
 export interface Clock {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /** Waits for `promise` for `ms` at most: its value, or `timed-out` past `ms`. A rejection is passed on. */
+  within: <T>(promise: Promise<T>, ms: number) => Promise<Bounded<T>>;
 }
+
+/** What a wait bounded by `Clock.within` gives: the value of the promise, or `timed-out`. */
+export type Bounded<T> = { status: 'settled'; value: T } | { status: 'timed-out' };
 
 export interface SmokeRunOptions {
   /**
