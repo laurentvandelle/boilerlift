@@ -42,6 +42,8 @@ interface OptionBase {
   /** What the help shows as the value of a string option, `--target <name>`. Defaults to the option name. */
   valueName?: string;
   description: string;
+  /** Refused when given more than once: dispatch stops with a usage error. Without it, the last value wins. */
+  single?: true;
 }
 
 /**
@@ -130,6 +132,11 @@ export type Deps<Needs extends NeedName> = Pick<NeedSources, Needs>;
 export interface CommandHelp {
   /** Written after the usage line, as in `lift help [command]`. */
   positionals?: string;
+  /**
+   * The usage error reason when a positional is given to a command that takes none (`allowPositionals: false`), in
+   * place of the parse error, as in a command that dropped its positional and names what replaces it.
+   */
+  noPositionals?: string;
   /** What the command does, in prose. */
   description?: string;
   /** Every exit code the command returns, with what it means. */
