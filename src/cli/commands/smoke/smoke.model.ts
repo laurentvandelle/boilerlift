@@ -1,9 +1,9 @@
 import { CliResult, Deps } from '#src/cli/cli.model';
 import { TargetRun } from '#src/cli/targets.render';
 
-/** What the command line asks: the one workflow to smoke test (every one when undefined), and the maximum wait. */
+/** What the command line asks: the n8n id of the one workflow to smoke test (`--id`, every one when undefined), and the maximum wait. */
 export interface SmokePrepared {
-  name?: string;
+  id?: string;
   timeoutMs: number;
 }
 

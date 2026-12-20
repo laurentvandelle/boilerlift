@@ -64,8 +64,8 @@ function targetOptionOf(arg: string): CommandOption | undefined {
 }
 
 /**
- * Parses the options of `command`, then runs it. Only a parse error, `--target` with `--all`, or two mode options at
- * once is a usage error. An error the command throws is a bug or a broken environment: it reaches bin.ts, which
+ * Parses the options of `command`, then runs it. Only a parse error (a `single` option given twice included),
+ * `--target` with `--all`, or two mode options at once is a usage error. An error the command throws is a bug or a broken environment: it reaches bin.ts, which
  * reports it with crashResult.
  */
 async function runCommand(command: CommandDefinition, args: string[], ctx: CommandContext): Promise<CliResult> {
@@ -86,27 +86,35 @@ async function runCommand(command: CommandDefinition, args: string[], ctx: Comma
   return command.run(input.value, ctx);
 }
 
-/** The positionals and option values of `args`, or the parse error message. */
+/**
+ * The positionals and option values of `args`, or the usage error reason: the parse error message, the reason of a
+ * command that takes no positional (`help.noPositionals`), or an option marked `single` given more than once.
+ */
 function parseInput(command: CommandDefinition, args: string[]): Result<CommandInput, string> {
+  const declared = commandOptions(command);
   const options = Object.fromEntries(
-    Object.entries(commandOptions(command)).map(([name, { type, short }]) => [
+    Object.entries(declared).map(([name, { type, short }]) => [
       name,
       short === undefined ? { type } : { type, short },
     ]),
   );
   try {
-    const { values, positionals } = parseArgs({ args, strict: true, allowPositionals: command.allowPositionals, options });
-    return ok({ positionals, values });
+    const { values, positionals, tokens } = parseArgs({ args, strict: true, allowPositionals: command.allowPositionals, options, tokens: true });
+    const repeated = Object.entries(declared).find(
+      ([name, { single }]) => single === true && tokens.filter((token) => token.kind === 'option' && token.name === name).length > 1,
+    );
+    return repeated === undefined ? ok({ positionals, values }) : err(`--${repeated[0]} given more than once.`);
   } catch (error) {
     if (isParseError(error)) {
-      return err(error.message);
+      const refused = command.help.noPositionals;
+      return err(refused !== undefined && error.code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL' ? refused : error.message);
     }
     throw error;
   }
 }
 
 /** `parseArgs` throws a TypeError whose `code` starts with `ERR_PARSE_ARGS_` for arguments that do not match. */
-function isParseError(error: unknown): error is Error {
+function isParseError(error: unknown): error is Error & { code: string } {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('ERR_PARSE_ARGS_');
 }
 

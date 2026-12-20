@@ -6,7 +6,7 @@ import { fakeManaged } from '#src/core/lock/lock-file.fake';
 import { fakeN8nWorkflow, fakeWorkflowId, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
 import { ApiAnswer, ApiFailure, N8nListedWorkflow, N8nWorkflow } from '#src/core/n8n/n8n.model';
 import { ManagedRead, StatusFilter, StatusReads } from '#src/core/status/status.model';
-import { decideStatus, selectWorkflows } from '#src/core/status/status.rules';
+import { decideStatus, selectWorkflowById, selectWorkflows } from '#src/core/status/status.rules';
 
 const ALL: StatusFilter = { managed: true, unmanaged: true, archived: false };
 const CRM = fakeLocalWorkflow('crm-import', { name: 'CRM import' });
@@ -177,5 +177,25 @@ describe('selectWorkflows', () => {
     const selected = selectWorkflows([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'nope');
 
     expect(selected).toEqual(err(['crm', 'report']));
+  });
+});
+
+describe('selectWorkflowById', () => {
+  test('Should give the workflow the lock file records under that id when that id is given', () => {
+    const selected = selectWorkflowById([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'crm1');
+
+    expect(selected).toEqual(ok([SELECT_CRM]));
+  });
+
+  test('Should match nothing when a stable name is given', () => {
+    const selected = selectWorkflowById([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'crm');
+
+    expect(selected.ok).toBe(false);
+  });
+
+  test('Should list every workflow of the target with its recorded id, none when not deployed, when the id matches none', () => {
+    const selected = selectWorkflowById([SELECT_REPORT, SELECT_CRM], fakeManaged({ crm: 'crm1' }), 'nope');
+
+    expect(selected).toEqual(err([{ stableName: 'crm', id: 'crm1' }, { stableName: 'report' }]));
   });
 });

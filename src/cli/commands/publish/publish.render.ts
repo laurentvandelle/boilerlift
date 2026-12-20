@@ -491,7 +491,7 @@ export function renderSmokeBlocked(blocked: TargetSmokeBlocked, halted: boolean,
   const stderr = [
     ...(error === undefined || stop === undefined ? [] : [stopped(error.call, error.detail, stop.lines)]),
     // A stop already says why on stderr: the failure of the smoke test it stopped is the same call.
-    ...(halted || failed.length === 0 ? [] : [[`Smoke tests failed: ${failed.join(', ')}.`], [next('lift publish', 'once each smoke test passes: lift smoke <name> runs one again')]]),
+    ...(halted || failed.length === 0 ? [] : [[`Smoke tests failed: ${failed.join(', ')}.`], [next('lift publish', 'once each smoke test passes: lift smoke --id <id> runs one again')]]),
   ];
   return {
     target: target.name,
@@ -512,7 +512,7 @@ export function renderSmokeBlocked(blocked: TargetSmokeBlocked, halted: boolean,
         url: workflowLink(target.instance, workflow.id),
         action: workflow.action === 'to-publish' ? 'not-published' : workflow.action,
         smoke: smokePayload(workflow.smoke, target),
-        next: workflow.smoke?.outcome === 'failed' ? withTarget(`lift smoke ${workflow.stableName}`, target, format) : null,
+        next: workflow.smoke?.outcome === 'failed' ? withTarget(`lift smoke --id ${workflow.id}`, target, format) : null,
       })),
       leftovers: leftoversPayload(blocked.smoke.leftovers, target),
       error: stop === undefined ? null : stop.payload,

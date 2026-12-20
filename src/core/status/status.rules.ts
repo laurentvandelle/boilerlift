@@ -7,6 +7,7 @@ import { ApiFailure, N8nWorkflow, WorkflowId } from '#src/core/n8n/n8n.model';
 import {
   ManagedRead,
   ManagedStatus,
+  RecordedWorkflow,
   RemovedStatus,
   StatusError,
   StatusInput,
@@ -23,7 +24,7 @@ export function readOrder(workflows: LocalWorkflow[]): LocalWorkflow[] {
 }
 
 /**
- * The workflows a command over one or every workflow reads (diff, smoke): every one of the target with no name, else the one whose stable name is `name`, or
+ * The workflows a command over one or every workflow reads (diff): every one of the target with no name, else the one whose stable name is `name`, or
  * whose id in the lock file is `name`. A name that matches neither is an error carrying the stable names of the
  * target, sorted.
  */
@@ -38,6 +39,29 @@ export function selectWorkflows(
   }
   const chosen = ordered.find((workflow) => workflow.stableName === name || managed.get(workflow.stableName) === name);
   return chosen === undefined ? err(ordered.map(({ stableName }) => stableName)) : ok([chosen]);
+}
+
+/**
+ * The workflow a command picks by its n8n id (smoke `--id`): the one whose id in the lock file, for the target, is `id`.
+ * A stable name is never matched. An id that matches none is an error carrying every workflow of the target, by stable
+ * name, with the id the lock file records for it (none when it is not deployed there).
+ */
+export function selectWorkflowById(
+  workflows: LocalWorkflow[],
+  managed: ReadonlyMap<StableName, WorkflowId>,
+  id: string,
+): Result<LocalWorkflow[], RecordedWorkflow[]> {
+  const ordered = readOrder(workflows);
+  const chosen = ordered.find((workflow) => managed.get(workflow.stableName) === id);
+  if (chosen !== undefined) {
+    return ok([chosen]);
+  }
+  return err(
+    ordered.map(({ stableName }): RecordedWorkflow => {
+      const recorded = managed.get(stableName);
+      return recorded === undefined ? { stableName } : { stableName, id: recorded };
+    }),
+  );
 }
 
 /** Whether a failed read stops status: anything but a 404, which only means the recorded workflow is missing. */

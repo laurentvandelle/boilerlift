@@ -10,7 +10,8 @@ import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, FakeN8nOptions, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, unreachable } from '#src/core/n8n/n8n.fake';
 
-const YES = { positionals: ['orders'], values: { yes: true } };
+/** Smoke tests orders, by the id the default lock file records for it, without asking. */
+const YES = { positionals: [], values: { yes: true, id: 'ord1' } };
 
 const ORDERS = fakeLocalWorkflow('orders', {
   path: 'workflows/orders.workflow.ts',
@@ -34,7 +35,7 @@ const SMOKE: SmokeDefinition = {
   expected: { Format: [{ subject: 'Order 1' }] },
 };
 
-/** A project with ORDERS (and its smoke file) and REPORT, on target dev of `n8n`. */
+/** A project with ORDERS (and its smoke file) and REPORT, on target dev of `n8n`, the lock file recording ord1 and rep1 for them. */
 function context(n8n: FakeN8n, overrides: Partial<CommandContext> = {}, smoke: SmokeDefinition | Record<string, unknown> = SMOKE): CommandContext {
   return fakeContext({
     registry: [smokeCommand],
@@ -42,7 +43,7 @@ function context(n8n: FakeN8n, overrides: Partial<CommandContext> = {}, smoke: S
     loadWorkflowFiles: () => Promise.resolve([ORDERS, REPORT].map(fakeWorkflowFile)),
     loadSmokeFiles: () => Promise.resolve([fakeSmokeFile(ORDERS.path, smoke)]),
     fetch: n8n.fetch,
-    ...fakeLockFile().context,
+    ...fakeLockFile({ text: fakeLockText({ orders: 'ord1', report: 'rep1' }) }).context,
     ...overrides,
   });
 }
@@ -129,7 +130,7 @@ describe('smokeCommand', () => {
     const n8n = fakeN8n();
     const lock = fakeLockFile();
 
-    const result = await smokeCommand.run(YES, context(n8n, lock.context));
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true } }, context(n8n, lock.context));
 
     expect([result.exitCode, lock.writes, n8n.workflows]).toEqual([0, [], []]);
   });
@@ -167,7 +168,7 @@ describe('smokeCommand', () => {
   test('Should run the smoke tests when the answer is yes', async () => {
     const n8n = fakeN8n();
 
-    const result = await smokeCommand.run({ positionals: ['orders'], values: {} }, context(n8n, { isInteractive: true, ask: fakeAnswer('y').ask }));
+    const result = await smokeCommand.run({ positionals: [], values: { id: 'ord1' } }, context(n8n, { isInteractive: true, ask: fakeAnswer('y').ask }));
 
     expect(result.exitCode).toBe(0);
   });
@@ -175,7 +176,7 @@ describe('smokeCommand', () => {
   test('Should run nothing, exit 1 and give lift smoke --yes next when there is no terminal to ask', async () => {
     const n8n = fakeN8n();
 
-    const result = await smokeCommand.run({ positionals: ['orders'], values: {} }, context(n8n));
+    const result = await smokeCommand.run({ positionals: [], values: { id: 'ord1' } }, context(n8n));
 
     expect([result, n8n.calls.filter((call) => !call.startsWith('GET '))]).toEqual([
       {
@@ -187,7 +188,7 @@ describe('smokeCommand', () => {
           '',
           'Nothing ran: lift smoke runs workflows for real and needs a yes, but there is no terminal to ask. Run it again with --yes.',
           '',
-          '→ lift smoke orders --yes',
+          '→ lift smoke --id ord1 --yes',
           '',
         ].join('\n'),
       },
@@ -235,8 +236,8 @@ describe('smokeCommand', () => {
     ]);
   });
 
-  test('Should exit 1 when the workflow named has no smoke file', async () => {
-    const result = await smokeCommand.run({ positionals: ['report'], values: { yes: true } }, context(fakeN8n()));
+  test('Should exit 1 when the workflow picked by --id has no smoke file', async () => {
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true, id: 'rep1' } }, context(fakeN8n()));
 
     expect(result).toEqual({
       exitCode: 1,
@@ -248,7 +249,7 @@ describe('smokeCommand', () => {
   test('Should fail the smoke test, exit 5 and remove the smoke temp workflow when the execution does not end within --timeout', async () => {
     const n8n = fakeN8n({ execution: { running: true } });
 
-    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, timeout: '30' } }, context(n8n));
+    const result = await smokeCommand.run({ positionals: [], values: { id: 'ord1', yes: true, timeout: '30' } }, context(n8n));
 
     expect([result.exitCode, result.stdout.split('\n').slice(2, 4), n8n.workflows]).toEqual([
       5,
@@ -260,7 +261,7 @@ describe('smokeCommand', () => {
   test('Should wait the timeout of the smoke file rather than --timeout, and say so, when the smoke file sets one', async () => {
     const n8n = fakeN8n({ execution: { running: true } });
 
-    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, timeout: '30' } }, context(n8n, {}, { ...SMOKE, timeout: 2 }));
+    const result = await smokeCommand.run({ positionals: [], values: { id: 'ord1', yes: true, timeout: '30' } }, context(n8n, {}, { ...SMOKE, timeout: 2 }));
 
     expect([result.exitCode, result.stdout.split('\n').slice(2, 4)]).toEqual([
       5,
@@ -310,7 +311,7 @@ describe('smokeCommand', () => {
     const n8n = fakeN8n();
     const smoke = { ...SMOKE, before: (): never => { throw new Error('no test customer'); } };
 
-    const result = await smokeCommand.run({ positionals: ['orders'], values: { yes: true, json: true } }, context(n8n, {}, smoke));
+    const result = await smokeCommand.run({ positionals: [], values: { id: 'ord1', yes: true, json: true } }, context(n8n, {}, smoke));
 
     const payload: unknown = JSON.parse(result.stdout);
     expect([result.exitCode, payload]).toEqual([
@@ -329,10 +330,33 @@ describe('smokeCommand', () => {
     ]);
   });
 
-  test('Should exit 1 when more than one name is given', async () => {
-    const result = await smokeCommand.run({ positionals: ['orders', 'report'], values: { yes: true } }, context(fakeN8n()));
+  test('Should exit 1, run nothing and list the workflows of the target with their ids when --id matches no recorded id', async () => {
+    const n8n = fakeN8n();
+    const ctx = context(n8n, fakeLockFile({ text: fakeLockText({ orders: 'ord1' }) }).context);
 
-    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: 'lift smoke takes at most one workflow name or id, found 2: orders, report.\n' });
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true, id: 'nope' } }, ctx);
+
+    expect([result, n8n.calls]).toEqual([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr: [
+          'boilerlift.lock.json records no workflow with id nope for target dev.',
+          '',
+          'Workflows of target dev:',
+          '  orders  ord1',
+          '  report  not deployed',
+          '',
+        ].join('\n'),
+      },
+      [],
+    ]);
+  });
+
+  test('Should exit 1 with the unknown id when --id is given a stable name', async () => {
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true, id: 'orders' } }, context(fakeN8n()));
+
+    expect([result.exitCode, result.stderr.split('\n')[0]]).toEqual([1, 'boilerlift.lock.json records no workflow with id orders for target dev.']);
   });
 
   test('Should exit 1 when --timeout is not a whole number of seconds', async () => {
@@ -344,7 +368,7 @@ describe('smokeCommand', () => {
 
 describe('lift smoke, whole output through runCli', () => {
   test('Should print the passed smoke test when it is run with --yes', async () => {
-    const result = await runCli(['smoke', 'orders', '-t', 'dev', '--yes'], context(fakeN8n()));
+    const result = await runCli(['smoke', '--id', 'ord1', '-t', 'dev', '--yes'], context(fakeN8n()));
 
     expect(result).toEqual({ exitCode: 0, stdout: passedOutput(), stderr: '' });
   });
@@ -404,7 +428,7 @@ describe('lift smoke, whole output through runCli', () => {
   test('Should tell the user to run lift ping and exit 3 when the instance cannot be reached', async () => {
     const n8n = fakeN8n({ failures: [unreachable('POST /api/v1/workflows', 'connection refused')] } satisfies FakeN8nOptions);
 
-    const result = await runCli(['smoke', 'orders', '--yes'], context(n8n));
+    const result = await runCli(['smoke', '--id', 'ord1', '--yes'], context(n8n));
 
     expect(result).toEqual({
       exitCode: 3,
@@ -419,6 +443,48 @@ describe('lift smoke, whole output through runCli', () => {
       ].join('\n'),
       stderr: '✗ POST /api/v1/workflows : unreachable: connection refused\n  → lift ping\n',
     });
+  });
+
+  test('Should exit 1 with the reason and the help, and run nothing, when a workflow name is given as a positional', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['smoke', 'orders', '--yes'], context(n8n));
+
+    expect([result.exitCode, result.stdout, result.stderr.split('\n').slice(0, 3), n8n.calls]).toEqual([
+      1,
+      '',
+      ['lift smoke takes no name: use --id <id> to pick one workflow.', '', 'Usage: lift smoke [--target <name> | --all] [--id <id>] [--yes] [--force] [--timeout <seconds>] [--json]'],
+      [],
+    ]);
+  });
+
+  test('Should exit 1 with the reason and the help, and run nothing, when --id is given twice', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['smoke', '--id', 'ord1', '--id=rep1', '--yes', '--json'], context(n8n));
+
+    expect([result.exitCode, result.stdout, result.stderr.split('\n').slice(0, 2), n8n.calls]).toEqual([1, '', ['--id given more than once.', ''], []]);
+  });
+
+  test('Should give the unknown id and the workflows of the target with their ids as JSON when --id matches no recorded id', async () => {
+    const result = await runCli(['smoke', '--id', 'nope', '--yes', '--json'], context(fakeN8n(), fakeLockFile({ text: fakeLockText({ orders: 'ord1' }) }).context));
+
+    const message = 'boilerlift.lock.json records no workflow with id nope for target dev.';
+    expect([result.exitCode, JSON.parse(result.stdout)]).toEqual([
+      1,
+      {
+        target: 'dev',
+        instance: 'https://n8n.example.com',
+        error: { kind: 'unknown-workflow', message, id: 'nope', available: [{ stableName: 'orders', id: 'ord1' }, { stableName: 'report', id: null }] },
+        exitCode: 1,
+      },
+    ]);
+  });
+
+  test('Should list --id when the help of smoke is asked for', async () => {
+    const result = await runCli(['smoke', '--help'], context(fakeN8n()));
+
+    expect(result.stdout).toContain('--id <id>');
   });
 
   test('Should list every exit code of smoke when its help is asked for', async () => {

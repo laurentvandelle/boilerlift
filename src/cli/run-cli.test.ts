@@ -23,6 +23,22 @@ const echoCommand: CommandDefinition = defineCommand({
   render: (text) => ({ exitCode: 0, stdout: `${text}\n`, stderr: '' }),
 });
 
+/** A command whose `--only` is `single`, and that takes no positional and says what replaces it. */
+const onceCommand: CommandDefinition = defineCommand({
+  name: 'once',
+  summary: 'Take one value',
+  help: { noPositionals: 'once takes no name: use --only <value>.', exitCodes: [[0, 'The value is echoed']] },
+  allowPositionals: false,
+  options: {
+    only: { type: 'string', single: true, description: 'Given once at most' },
+    last: { type: 'string', description: 'The last value wins' },
+  },
+  needs: [],
+  modes: {},
+  default: (_prepared, _deps, { options }) => Promise.resolve(`${String(options.text('only'))} ${String(options.text('last'))}`),
+  render: (text) => ({ exitCode: 0, stdout: `${text}\n`, stderr: '' }),
+});
+
 /** A command with two mode options: each one runs its own handler. */
 const pickCommand: CommandDefinition = defineCommand({
   name: 'pick',
@@ -95,7 +111,7 @@ const groupedCommand: CommandDefinition = defineCommand({
 const ctx: CommandContext = fakeContext({
   version: '1.2.3',
   loadProjectConfig: fakeTwoTargets(),
-  registry: [helpCommand, versionCommand, echoCommand, pickCommand, throwingCommand, targetCommand, oneTargetCommand, groupedCommand],
+  registry: [helpCommand, versionCommand, echoCommand, onceCommand, pickCommand, throwingCommand, targetCommand, oneTargetCommand, groupedCommand],
 });
 const GLOBAL_HELP = renderGlobalHelp(ctx.registry);
 
@@ -185,6 +201,24 @@ Run \`lift help <command>\` for the options of one command.
     const result = await runCli(args, ctx);
 
     expect(result).toEqual({ exitCode: 0, stdout: 'lift!\n', stderr: '' });
+  });
+
+  test('Should print the usage error with the help of the command when an option marked single is given twice', async () => {
+    const result = await runCli(['once', '--only', 'a', '--only=b'], ctx);
+
+    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: `--only given more than once.\n\n${renderCommandHelp(onceCommand)}` });
+  });
+
+  test('Should keep the last value of an option not marked single when it is given twice', async () => {
+    const result = await runCli(['once', '--only', 'a', '--last', 'x', '--last', 'y'], ctx);
+
+    expect(result).toEqual({ exitCode: 0, stdout: 'a y\n', stderr: '' });
+  });
+
+  test('Should print the reason of the command with its help when a positional is given to a command that names what replaces it', async () => {
+    const result = await runCli(['once', 'a'], ctx);
+
+    expect(result).toEqual({ exitCode: 1, stdout: '', stderr: `once takes no name: use --only <value>.\n\n${renderCommandHelp(onceCommand)}` });
   });
 
   test('Should print the global help and fail when the command is unknown', async () => {

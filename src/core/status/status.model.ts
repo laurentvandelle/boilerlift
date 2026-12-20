@@ -139,3 +139,9 @@ export interface StatusPorts {
   loadWorkflowFiles: WorkflowFileLoader;
   lock: LockReader;
 }
+
+/** A workflow of the project with the n8n id the lock file records for it on the target: none when not deployed there. */
+export interface RecordedWorkflow {
+  stableName: StableName;
+  id?: WorkflowId;
+}
