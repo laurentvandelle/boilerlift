@@ -809,7 +809,7 @@ Nothing published: publish was stopped by failed smoke tests.
 `,
       stderr: `Smoke tests failed: daily-report.
 
-→ lift publish  once each smoke test passes: lift smoke <name> runs one again
+→ lift publish  once each smoke test passes: lift smoke --id <id> runs one again
 `,
     });
   });
@@ -842,7 +842,7 @@ Nothing published: publish was stopped by failed smoke tests.
               reason: null,
               removal: { status: 'removed' },
             },
-            next: 'lift smoke daily-report',
+            next: 'lift smoke --id rep1',
           },
           {
             stableName: 'weekly',
