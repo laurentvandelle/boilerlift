@@ -9,7 +9,6 @@ import {
   renderNothingToRun,
   renderPlan,
   renderTargetReport,
-  renderTooManyNames,
 } from '#src/cli/commands/smoke/smoke.render';
 import { defineCommand } from '#src/cli/define-command';
 import { renderConfigError, renderTargets } from '#src/cli/targets.render';
@@ -35,9 +34,9 @@ const DESCRIPTION = `Runs the smoke test of each workflow file that has a smoke 
 target, and checks the output of the nodes it names. The smoke file of workflows/orders.workflow.ts
 is workflows/orders.workflow.smoke.ts, next to it: export default defineSmoke({ trigger, input,
 samples, expected }) from 'boilerlift'.
-With a name (the stable name of a workflow file, or the n8n id ./${LOCK_FILE} records for
-it), smoke tests that workflow only. Without one, smoke tests every workflow that has a smoke
-file, and lists the others as not smoke tested.
+With --id, smoke tests only the workflow whose n8n id ./${LOCK_FILE} records for the target
+(lift status shows it). Without it, smoke tests every workflow that has a smoke file, and lists
+the others as not smoke tested.
 
 Each smoke test runs a smoke temp workflow built from the local file, with its credential()
 markers resolved as lift deploy resolves them, named "${SMOKE_NAME_PREFIX}<workflow name> <run id>".
@@ -64,7 +63,7 @@ export const smokeCommand: CommandDefinition = defineCommand({
   name: 'smoke',
   summary: 'Run each workflow on n8n with the data of its smoke file and check its output',
   help: {
-    positionals: '[<name|id>]',
+    noPositionals: 'lift smoke takes no name: use --id <id> to pick one workflow.',
     description: DESCRIPTION,
     exitCodes: [
       [EXIT_OK, 'Every smoke test passed, or there was none to run'],
@@ -79,18 +78,16 @@ export const smokeCommand: CommandDefinition = defineCommand({
       [EXIT_CREDENTIAL_SCOPE_MISSING, `Workflows use credential(), and the API key lacks the ${CREDENTIAL_LIST_SCOPE} scope: nothing ran`],
     ],
   },
-  allowPositionals: true,
+  allowPositionals: false,
   options: {
+    id: { type: 'string', valueName: 'id', single: true, description: `Smoke test only the workflow ${LOCK_FILE} records under this n8n id for the target` },
     yes: { type: 'boolean', short: 'y', description: 'Run without asking for confirmation' },
     force: { type: 'boolean', short: 'f', description: 'Same as --yes' },
     timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test whose smoke file sets no timeout (default ${DEFAULT_TIMEOUT_SECONDS})` },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
   needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'within', 'newRunId'],
-  prepare: async ({ format, positionals, options }, { targets: { config, selected }, isDirectory }) => {
-    if (positionals.length > 1) {
-      return err(renderTooManyNames(positionals, format));
-    }
+  prepare: async ({ format, options }, { targets: { config, selected }, isDirectory }) => {
     const timeout = options.text('timeout');
     const seconds = timeout === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(timeout);
     if (!Number.isInteger(seconds) || seconds <= 0) {
@@ -100,12 +97,12 @@ export const smokeCommand: CommandDefinition = defineCommand({
     if (!folders.ok) {
       return err(renderConfigError(folders.error, format));
     }
-    const [name] = positionals;
-    return ok({ ...(name === undefined ? {} : { name }), timeoutMs: seconds * 1_000 });
+    const id = options.text('id');
+    return ok({ ...(id === undefined ? {} : { id }), timeoutMs: seconds * 1_000 });
   },
   modes: {},
   default: (prepared, deps, { options, format, target }) =>
-    run(deps, { ...prepared, yes: options.flag('yes') || options.flag('force'), json: format.json, named: target.kind !== 'default' }, rerunOf(prepared.name, target)),
+    run(deps, { ...prepared, yes: options.flag('yes') || options.flag('force'), json: format.json, named: target.kind !== 'default' }, rerunOf(prepared.id, target)),
   render: (output, { format, target }) => {
     switch (output.kind) {
     case 'not-confirmed':
@@ -116,9 +113,9 @@ export const smokeCommand: CommandDefinition = defineCommand({
   },
 });
 
-/** The command line to run again with --yes: the same name and targets. */
-function rerunOf(name: string | undefined, target: TargetSelection): string {
-  const parts = ['lift smoke', ...(name === undefined ? [] : [name]), '--yes'];
+/** The command line to run again with --yes: the same --id and targets. */
+function rerunOf(id: string | undefined, target: TargetSelection): string {
+  const parts = ['lift smoke', ...(id === undefined ? [] : [`--id ${id}`]), '--yes'];
   switch (target.kind) {
   case 'default':
     break;
@@ -133,11 +130,11 @@ function rerunOf(name: string | undefined, target: TargetSelection): string {
 }
 
 /** Plans every target, asks, then runs the smoke tests, by the options and whether a person can answer. */
-async function run(deps: SmokeDeps, { name, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
+async function run(deps: SmokeDeps, { id, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
   const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, within, newRunId } = deps;
   const format: SmokeFormat = { named };
   const plan = await planSmokeTargets(
-    { targets: targets.selected, ...(name === undefined ? {} : { name }) },
+    { targets: targets.selected, ...(id === undefined ? {} : { id }) },
     { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) } },
   );
   switch (plan.kind) {

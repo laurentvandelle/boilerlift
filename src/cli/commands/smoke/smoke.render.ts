@@ -15,10 +15,13 @@ import {
   TargetSmokePlan,
   TargetSmokeReport,
 } from '#src/core/smoke/smoke.model';
-import { StatusError } from '#src/core/status/status.model';
+import { RecordedWorkflow, StatusError } from '#src/core/status/status.model';
 
 /** The note next to a smoke result when the n8n draft differs from the local file. */
 export const DIFFERS_NOTE = 'draft differs from the local file: lift deploy before lift publish';
+
+/** What the list of an unknown id shows in place of the id of a workflow the lock file records none for on the target. */
+const NOT_DEPLOYED = 'not deployed';
 
 /** The line under each smoke temp workflow smoke could not remove. */
 const NEXT_RUN_REMOVES = 'the next lift smoke removes it';
@@ -30,14 +33,6 @@ function withTarget(command: string, target: TargetPlace, format: SmokeFormat): 
 
 function placeOf(target: ConnectedTarget): TargetPlace {
   return { name: target.name, instance: target.connection.url.value };
-}
-
-/** More than one name on the command line: exit 1. With --json, the error on stdout too. */
-export function renderTooManyNames(names: readonly string[], format: ErrorFormat): CliResult {
-  return expectedError(
-    { kind: 'too-many-names', message: `lift smoke takes at most one workflow name or id, found ${names.length}: ${names.join(', ')}.`, exitCode: EXIT_USAGE },
-    format,
-  );
 }
 
 /** A --timeout that is not a whole number of seconds above 0: exit 1. */
@@ -65,8 +60,8 @@ export function renderPlan(plan: TargetSmokePlan, format: SmokeFormat): TargetRu
       outcome: `invalid ${LOCK_FILE}`,
       rerun: 'smoke',
     });
-  case 'unknown-workflow':
-    return renderUnknownWorkflow(target, plan.name, plan.available, plan.target.workflows);
+  case 'unknown-id':
+    return renderUnknownId(target, plan.id, plan.available, plan.target.workflows);
   case 'no-smoke-file':
     return renderNoSmokeFile(target, plan.workflow);
   case 'stopped':
@@ -82,16 +77,21 @@ function withErrorKind(run: TargetRun, kind: string): TargetRun {
   return isRecord(error) ? { ...run, payload: { ...run.payload, error: { ...error, kind } } } : run;
 }
 
-/** A name that matches no workflow of the target: exit 1, then the workflows of the target. */
-function renderUnknownWorkflow(target: TargetPlace, name: string, available: readonly string[], folder: string): TargetRun {
-  const message = `Unknown workflow "${name}" on target ${target.name}: no workflow file has that name, and ${LOCK_FILE} records no such id for one.`;
-  const list = available.length === 0 ? [`No workflow yet in ${folder}.`] : [`Workflows of target ${target.name}:`, ...available.map((stableName) => `  ${stableName}`)];
+/** An id the lock file records for no workflow of the target: exit 1, then the workflows of the target with their ids. */
+function renderUnknownId(target: TargetPlace, id: string, available: readonly RecordedWorkflow[], folder: string): TargetRun {
+  const message = `${LOCK_FILE} records no workflow with id ${id} for target ${target.name}.`;
+  const width = Math.max(0, ...available.map(({ stableName }) => stableName.length));
+  const list =
+    available.length === 0
+      ? [`No workflow yet in ${folder}.`]
+      : [`Workflows of target ${target.name}:`, ...available.map(({ stableName, id: recorded }) => `  ${stableName.padEnd(width)}  ${recorded ?? NOT_DEPLOYED}`)];
+  const workflows = available.map(({ stableName, id: recorded }) => ({ stableName, id: recorded ?? null }));
   return {
     target: target.name,
     url: target.instance,
     text: { exitCode: EXIT_USAGE, stdout: '', stderr: sections([message], list) },
-    payload: { instance: target.instance, error: { kind: 'unknown-workflow', message, name, available }, exitCode: EXIT_USAGE },
-    outcome: `unknown workflow ${name}`,
+    payload: { instance: target.instance, error: { kind: 'unknown-workflow', message, id, available: workflows }, exitCode: EXIT_USAGE },
+    outcome: `unknown id ${id}`,
   };
 }
 

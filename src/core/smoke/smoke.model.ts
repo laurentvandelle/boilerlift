@@ -3,7 +3,7 @@ import { LocalSmoke, SmokeFileLoader } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { LockFileError, LockReader } from '#src/core/lock/lock-file.model';
 import { ConnectedTarget, WorkflowId } from '#src/core/n8n/n8n.model';
-import { StatusError, StatusReadError } from '#src/core/status/status.model';
+import { RecordedWorkflow, StatusError, StatusReadError } from '#src/core/status/status.model';
 
 /** A workflow of the project, as a smoke result names it. */
 export interface SmokeWorkflow {
@@ -29,8 +29,9 @@ export interface PlannedSmoke {
  * - `invalid-smoke-files`: a smoke file does not load, has no workflow file next to it, or names a node the workflow
  *   does not have (or a `trigger` that is not a trigger node).
  * - `invalid-lock-file`: the lock file cannot be read.
- * - `unknown-workflow`: the name or id given matches no workflow of the target; `available` lists its stable names.
- * - `no-smoke-file`: the workflow named has no smoke file.
+ * - `unknown-id`: the id given (`--id`) is recorded in the lock file for no workflow of the target; `available` lists
+ *   its workflows, each with the id recorded for it, if any.
+ * - `no-smoke-file`: the workflow picked by its id has no smoke file.
  * - `stopped`: a `credential()` marker does not resolve on the target, or a read of the instance failed.
  * - `ready`: the smoke tests to run, and the workflows of the target that have no smoke file (`untested`).
  */
@@ -38,7 +39,7 @@ export type TargetSmokePlan =
   | { kind: 'invalid-files'; target: ConnectedTarget; problems: LoadProblem[] }
   | { kind: 'invalid-smoke-files'; target: ConnectedTarget; problems: LoadProblem[] }
   | { kind: 'invalid-lock-file'; target: ConnectedTarget; error: LockFileError }
-  | { kind: 'unknown-workflow'; target: ConnectedTarget; name: string; available: StableName[] }
+  | { kind: 'unknown-id'; target: ConnectedTarget; id: string; available: RecordedWorkflow[] }
   | { kind: 'no-smoke-file'; target: ConnectedTarget; workflow: SmokeWorkflow }
   | { kind: 'stopped'; target: ConnectedTarget; error: StatusError }
   | { kind: 'ready'; target: ConnectedTarget; smokes: PlannedSmoke[]; untested: SmokeWorkflow[] };
@@ -140,8 +141,8 @@ export interface TargetSmokeReport {
 export interface SmokeTargetsInput {
   /** The selected targets, in the order smoke reads and runs them. */
   targets: readonly ConnectedTarget[];
-  /** The stable name, or the n8n id the lock file records, of the one workflow to smoke test; every one when undefined. */
-  name?: string;
+  /** The n8n id the lock file records for the one workflow to smoke test, on each target; every one when undefined. */
+  id?: string;
 }
 
 /** The ports smoke reads the project through. It never writes to the project. */

@@ -38,13 +38,13 @@ const TIMEOUT_MS = 300_000;
 interface Setup {
   smoke?: SmokeDefinition | Record<string, unknown>;
   lock?: Record<string, string>;
-  name?: string;
+  id?: string;
 }
 
 /** Plans `ORDERS` (with its smoke file) and `REPORT` (without one) on target dev of `n8n`. */
-function plan(n8n: FakeN8n, { smoke = SMOKE, lock = {}, name }: Setup = {}): Promise<SmokePlan> {
+function plan(n8n: FakeN8n, { smoke = SMOKE, lock = {}, id }: Setup = {}): Promise<SmokePlan> {
   return planSmokeTargets(
-    { targets: [fakeConnectedTarget('dev', n8n.client)], ...(name === undefined ? {} : { name }) },
+    { targets: [fakeConnectedTarget('dev', n8n.client)], ...(id === undefined ? {} : { id }) },
     {
       loadCredentialsFiles: NO_LISTS,
       loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [ORDERS, REPORT].map(fakeWorkflowFile) }),
@@ -84,10 +84,24 @@ describe('planSmokeTargets', () => {
     expect(planned.kind === 'held-back' && planned.plans.map((target) => target.kind)).toEqual(['invalid-smoke-files']);
   });
 
-  test('Should stop with no-smoke-file when the workflow named has no smoke file', async () => {
-    const planned = await plan(instance(), { name: 'report' });
+  test('Should stop with no-smoke-file when the workflow picked by its id has no smoke file', async () => {
+    const planned = await plan(instance(), { lock: { report: 'rep1' }, id: 'rep1' });
 
     expect(planned.kind === 'held-back' && planned.plans[0]?.kind).toBe('no-smoke-file');
+  });
+
+  test('Should plan only the workflow the lock file records under the id when an id is given', async () => {
+    const planned = await plan(instance(), { lock: { orders: 'ord1', report: 'rep1' }, id: 'ord1' });
+
+    expect(planned.kind === 'needs-confirmation' && planned.plans.map((target) => [target.smokes.map(({ workflow }) => workflow.stableName), target.untested])).toEqual([[['orders'], []]]);
+  });
+
+  test('Should hold every target back with unknown-id and the recorded ids when no workflow of the target has the id', async () => {
+    const planned = await plan(instance(), { lock: { orders: 'ord1' }, id: 'orders' });
+
+    expect(planned.kind === 'held-back' && planned.plans[0]).toEqual(
+      expect.objectContaining({ kind: 'unknown-id', id: 'orders', available: [{ stableName: 'orders', id: 'ord1' }, { stableName: 'report' }] }),
+    );
   });
 
   test('Should mark the smoke test when the n8n draft differs from the local file', async () => {

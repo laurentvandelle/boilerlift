@@ -30,7 +30,7 @@ import {
 } from '#src/core/smoke/smoke.model';
 import { INVALID_BEFORE_INPUT, buildSmokeTemp, hookTimedOutMessage, compareOutput, hasEnded, isLeftover, nodeItems, pairSmokes, readSetup } from '#src/core/smoke/smoke.rules';
 import { StatusError, StatusReadError } from '#src/core/status/status.model';
-import { credentialStop, describeFailure, selectWorkflows, stopsStatus } from '#src/core/status/status.rules';
+import { credentialStop, describeFailure, readOrder, selectWorkflowById, stopsStatus } from '#src/core/status/status.rules';
 
 export { isSmokeConfirmed } from '#src/core/smoke/smoke.rules';
 
@@ -48,15 +48,15 @@ export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1_000;
 
 /**
  * Plans the smoke tests of each selected target in turn: its workflow files and smoke files, the lock file, the
- * workflows selected (`name`, or every one), the node names of each smoke file, the `credential()` markers resolved as
+ * workflows selected (the one the lock file records under `id`, or every one), the node names of each smoke file, the `credential()` markers resolved as
  * deploy does, and whether each draft differs from its file. GET calls only: nothing is created yet. When a target is not
  * ready, nothing runs anywhere (`held-back`); otherwise the command asks for a confirmation first.
  */
-export async function planSmokeTargets({ targets, name }: SmokeTargetsInput, ports: SmokePorts): Promise<SmokePlan> {
+export async function planSmokeTargets({ targets, id }: SmokeTargetsInput, ports: SmokePorts): Promise<SmokePlan> {
   const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
   const plans: TargetSmokePlan[] = [];
   for (const target of targets) {
-    plans.push(await planTarget(target, name, credentials, ports));
+    plans.push(await planTarget(target, id, credentials, ports));
   }
   const ready = everyTargetReady(plans);
   if (!ready.ok) {
@@ -65,7 +65,7 @@ export async function planSmokeTargets({ targets, name }: SmokeTargetsInput, por
   return ready.value.some((plan) => plan.smokes.length > 0) ? { kind: 'needs-confirmation', plans: ready.value } : { kind: 'nothing-to-run', plans: ready.value };
 }
 
-async function planTarget(target: ConnectedTarget, name: string | undefined, credentials: readonly CredentialsFile[], ports: SmokePorts): Promise<TargetSmokePlan> {
+async function planTarget(target: ConnectedTarget, id: string | undefined, credentials: readonly CredentialsFile[], ports: SmokePorts): Promise<TargetSmokePlan> {
   const loaded = loadWorkflows(await ports.loadWorkflowFiles(target.workflows));
   if (!loaded.ok) {
     return { kind: 'invalid-files', target, problems: loaded.error };
@@ -80,13 +80,13 @@ async function planTarget(target: ConnectedTarget, name: string | undefined, cre
     return { kind: 'invalid-lock-file', target, error: lock.error };
   }
   const managed = managedIds(lock.value, target.connection.url.value);
-  const selected = selectWorkflows(loaded.value, managed, name);
+  const selected = id === undefined ? ok(readOrder(loaded.value)) : selectWorkflowById(loaded.value, managed, id);
   if (!selected.ok) {
-    return { kind: 'unknown-workflow', target, name: name ?? '', available: selected.error };
+    return { kind: 'unknown-id', target, id: id ?? '', available: selected.error };
   }
-  const [named] = selected.value;
-  if (name !== undefined && named !== undefined && !paired.value.has(named.stableName)) {
-    return { kind: 'no-smoke-file', target, workflow: refOf(named) };
+  const [picked] = selected.value;
+  if (id !== undefined && picked !== undefined && !paired.value.has(picked.stableName)) {
+    return { kind: 'no-smoke-file', target, workflow: refOf(picked) };
   }
   const tested = selected.value.filter((workflow) => paired.value.has(workflow.stableName));
   const untested = selected.value.filter((workflow) => !paired.value.has(workflow.stableName)).map(refOf);
