@@ -1,11 +1,13 @@
 // Copied from boilerlift-template (src/common/workflow.ts), so the debug workflows are built as a new project builds them.
-// Without its code() wrapper: the debug workflows import code() from boilerlift directly.
 // The glue between the n8n Workflow SDK (`@n8n/workflow-sdk`) and boilerlift, for the workflow files.
 // sdkWorkflow() turns an SDK workflow builder into the default export of a workflow file: the SDK writes the n8n JSON
 // (node ids, connections, and the positions of its auto layout), the pin-data file and the settings are added here, and
 // boilerlift's defineWorkflow types the result for `lift deploy`. credential() is boilerlift's, typed for an SDK node.
+// code() is boilerlift's too, wrapped here so the project has one place to adapt it.
 import type { NodeConfig, WorkflowBuilder } from '@n8n/workflow-sdk';
 import {
+  code as boilerliftCode,
+  type CodeParameters,
   type CredentialKey,
   credential as boilerliftCredential,
   defineWorkflow,
@@ -13,6 +15,27 @@ import {
   type WorkflowConnections,
   type WorkflowNode,
 } from 'boilerlift';
+
+/** The types of a Code node function: its context in each run mode, its items, and the parameters `code()` returns. */
+export type {
+  AllItemsContext,
+  CodeParameters,
+  DateTime,
+  DateTimeClass,
+  EachItemContext,
+  Item,
+  Json,
+  NodeOutput,
+  SharedContext,
+} from 'boilerlift';
+
+/**
+ * boilerlift's `code(fn, options)`: the parameters of a Code node that runs the named function `fn`, spread into the
+ * node config: `parameters: { ...code(sayHello) }`, or `code(fn, { mode: 'each' })` to run once for each item. Every
+ * workflow of the project goes through it: adapt it here. The cast gives callers both overloads of boilerlift's
+ * `code()`, which check `fn` and `options`; the wrapper only passes them on.
+ */
+export const code = ((fn: never, options: never): CodeParameters => boilerliftCode(fn, options)) as typeof boilerliftCode;
 
 /** The `credentials` of an SDK node config. */
 export type SdkCredentials = NonNullable<NodeConfig['credentials']>;
