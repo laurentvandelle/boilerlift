@@ -20,6 +20,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Workflow link**: the URL of a workflow in the n8n editor of its instance, `<target url>/workflow/<id>`. `deploy`, `publish` and `status` show it for each workflow that exists on the instance. _Avoid_: n8n URL, editor URL.
 - **Local workflow**: a workflow file that passed every check, ready to deploy: its stable name, path, name, nodes, connections and settings, and its pin data when the file has a `pinData` key.
 - **Node**: one step of an n8n workflow, as the export lists it under `nodes`. _Avoid_: node for the runtime; write Node.js.
+- **Code node**: the n8n node that runs JavaScript written by the workflow author; in a workflow file, its parameters are built from a TypeScript function.
 - **Connection**: a link from the output of one node to another node, as the export lists it under `connections`. _Avoid_: connection for the instance connection.
 - **Pin data**: the sample output a workflow pins on its nodes, keyed by node name (`pinData`). Deploy sends it; a workflow with no `pinData` key keeps the pins of its instance, and `{}` clears them.
 - **Stable name**: the name of a workflow across runs and instances: the file base name without `.workflow.ts`, 1 to 64 of `a-z`, `0-9` and `-`.

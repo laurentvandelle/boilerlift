@@ -1,5 +1,17 @@
 // Package entry point: what a `.workflow.ts` file, its `.workflow.smoke.ts` smoke file, `boilerlift.config.ts` and the generated `credentials/<target>.ts`
 // files import from 'boilerlift'. The CLI is not a public API.
+export { code } from '#src/core/compile/code';
+export type {
+  AllItemsContext,
+  CodeParameters,
+  DateTime,
+  DateTimeClass,
+  EachItemContext,
+  Item,
+  Json,
+  NodeOutput,
+  SharedContext,
+} from '#src/core/compile/code.model';
 export { credential, defineCredentials } from '#src/core/compile/credential';
 export type {
   CredentialEntry,
