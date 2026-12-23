@@ -32,12 +32,12 @@ The person may have started before. Run these checks in order, and stop at the f
 | 4. Connection | `.env` exists in the project folder (check with `test -f .env`, never by reading it), and `npx lift ping --json` exits 0 |
 | 5. First deploy | `npx lift status -t prod --json` gives `hello` a state other than `missing` |
 | 6. Status and dry run | this step leaves no trace: it is done when step 7 is |
-| 7. Change and redeploy | `workflows/hello.workflow.ts` holds a node of type `n8n-nodes-base.webhook`, and `npx lift status -t prod --json` gives `hello` the state `draft-pending` or `up-to-date` |
+| 7. Change and redeploy | `src/workflows/hello/hello.workflow.ts` holds a node of type `n8n-nodes-base.webhook`, and `npx lift status -t prod --json` gives `hello` the state `draft-pending` or `up-to-date` |
 | 8. Credentials | `credentials/prod.ts` exists |
 | 9. Publish | `npx lift status -t prod --json` gives `hello` the state `up-to-date` |
 | 10. Bring your workflows | ask the person whether they already brought their workflows in, or chose not to |
 
-**A migration already done.** When `workflows/hello.workflow.ts` is gone and `workflows/` holds other workflow files that `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 10.
+**A migration already done.** When `src/workflows/hello/` is gone and `src/workflows/` holds other workflow folders whose names `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 10.
 
 Tell the person where they resume, in one sentence, for example "Node.js and your project are ready: we resume at the connection to n8n." Then go on from that step.
 
@@ -75,7 +75,7 @@ npm install
 
 Use `boilerlift@latest`, not `boilerlift`, so an old copy in the npx cache cannot run. `init` downloads the project files and the Agent kit, writes them into the folder, and prints the next steps. If it exits 13, it could not download them: read its message, fix the cause (Git missing, no network) and run it again. Work inside that folder from now on: every later command runs there.
 
-Tell the person what the folder now holds, in plain words: their workflows will live there as files, one per workflow, kept in Git like any other code, so every change is saved and can be undone.
+Tell the person what the folder now holds, in plain words: their workflows will live there as files, one folder per workflow, kept in Git like any other code, so every change is saved and can be undone.
 
 Before the first commit, run `git config user.name` and `git config user.email`. When one of them is empty, ask the person for the name and the email to sign their saves with, one question at a time, and set them in this project only: `git config user.name "<name>"` and `git config user.email "<email>"`, without `--global`.
 
@@ -115,7 +115,7 @@ First ask whether they already have an n8n instance, and its address.
 
 **The idea:** a deploy sends the workflow files of the project to n8n as drafts. A draft is saved in n8n but does not run on its own: nothing changes for what already runs there.
 
-Explain that the project already holds an example workflow, `workflows/hello.workflow.ts`: a manual trigger, then a node that says hello. Run:
+Explain that the project already holds an example workflow, `src/workflows/hello/hello.workflow.ts`: a manual trigger, then a node that says hello. Run:
 
 ```sh
 npx lift deploy -t prod
@@ -150,10 +150,25 @@ Then run `npx lift deploy -t prod --dry-run`. Explain it as "a preview that writ
 
 Say you will now add a second way to start `hello`: a web address (a Webhook trigger), so it can answer from a browser. It is also what lets `hello` be published in step 9: n8n refuses to publish a workflow that only has a manual trigger.
 
-Edit `workflows/hello.workflow.ts` yourself:
+Edit `src/workflows/hello/hello.workflow.ts` yourself. The file is built with the n8n Workflow SDK, so you describe the node and link it with the SDK, and leave everything already there as it is:
 
-- Add a node: `name: 'Webhook'`, `type: 'n8n-nodes-base.webhook'`, `typeVersion: 2`, `position: [0, 200]`, `parameters: { path: 'boilerlift-hello', responseMode: 'lastNode', options: {} }`, with an `id` and a `webhookId`, each a new UUID. `responseMode: 'lastNode'` makes the address answer with the output of **Say hello**.
-- Connect it to **Say hello**, as the manual trigger is: add `Webhook: { main: [[{ node: 'Say hello', type: 'main', index: 0 }]] }` to `connections`.
+- Add a second trigger, after the manual one, with a new UUID as its `webhookId`. `responseMode: 'lastNode'` makes the address answer with the output of **Say hello**.
+
+  ```ts
+  const webhook = trigger({
+    type: 'n8n-nodes-base.webhook',
+    version: 2,
+    config: {
+      name: 'Webhook',
+      parameters: { path: 'boilerlift-hello', responseMode: 'lastNode', options: {} },
+      webhookId: '<a new UUID>',
+    },
+  });
+  ```
+
+- Link it to **Say hello** too, in the default export: after `.add(start).to(sayHelloNode)`, add `.add(webhook).to(sayHelloNode)`.
+
+Keep the manual trigger: the pin data and the smoke test of `hello` name it.
 
 Run `npm run verify`: it checks the file before anything reaches n8n. Then run `npx lift status -t prod`: `hello` now `differs`, because the file and the draft in n8n no longer match. Run `npx lift deploy -t prod`: `hello` is `updated`. Ask the person to reload **Hello from Boilerlift** in n8n and look for the new **Webhook** node.
 
@@ -209,35 +224,24 @@ Show the list, one line per workflow with its name, and ask whether they want al
 
 ### Name the files
 
-Each workflow gets a stable name: its n8n name in kebab-case, lowercase, with only `a-z`, `0-9` and `-`, cut to 64 characters. When two workflows give the same name, or one gives the name of a file already in `workflows/`, take them in the order of their n8n ids: the first keeps it, the next ones get `-2`, `-3`… A name with nothing left becomes `workflow`, then follows the same rule.
+Each workflow gets a stable name: its n8n name in kebab-case, lowercase, with only `a-z`, `0-9` and `-`, cut to 64 characters. When two workflows give the same name, or one gives the name of a folder already in `src/workflows/`, take them in the order of their n8n ids: the first keeps it, the next ones get `-2`, `-3`… A name with nothing left becomes `workflow`, then follows the same rule.
 
-Show the names, and say each one becomes `workflows/<name>.workflow.ts`. The person may rename any of them, within the same rules. Wait for their yes before you write anything.
+Show the names, and say each one becomes `src/workflows/<name>/<name>.workflow.ts`. The person may rename any of them, within the same rules. Wait for their yes before you write anything.
 
 ### Write the files
 
 For each picked workflow:
 
 1. Read it with `npx lift api GET /workflows/<id> -t prod`. The file holds its current draft, not its published version. When `activeVersionId` is set and differs from `versionId`, tell the person by name that the file holds changes of the draft that are not published. When `activeVersionId` is `null`, tell them it was never published.
-2. Write `workflows/<name>.workflow.ts`:
+2. Read `src/workflows/AGENTS.md`, then write the folder `src/workflows/<name>/` as it says: the workflow file `<name>.workflow.ts`, built with the n8n Workflow SDK, with its code, test, smoke and pin-data files. That file holds the rules of each one: do not work from memory. Write the smoke file, but do not run it.
 
-   ```ts
-   import { defineWorkflow } from 'boilerlift';
-
-   export default defineWorkflow({
-     name: '…',
-     nodes: [/* … */],
-     connections: {/* … */},
-     settings: {/* … */},
-   });
-   ```
-
-   Copy `name`, `nodes`, `connections` and `settings` from the draft as they are, nodes with their `id` and `webhookId`. Leave out every other key (`id`, `active`, `tags`, `meta`, `pinData`, `versionId`…). Keep the JavaScript of Code nodes inline, as it is in n8n: do not move it to `code/`.
-3. Replace each credential with its key. In each node, the `credentials` entry `{ <type>: { id, name } }` becomes `credential('<key>')`, with the key of that id in `credentials/prod.ts`, and add `credential` to the import from `'boilerlift'`. Leave an entry as it is when its id is not in the list, or when the node holds more than one credential.
+   Carry over everything the draft holds: its `name`, each node with its name, type, version, parameters and other fields (`webhookId`, `disabled`, `onError`, `notes`…), each connection, and all its `settings`. Copy each `webhookId` with care: the check below does not compare it, and a new one can change the address of a form or a chat. Leave out the `id` and `position` of the nodes: the SDK sets them. When its pin data holds real data, write no pin-data file: the pins stay in n8n, and a deploy keeps them.
+3. Replace each credential with its key: the `credentials` entry `{ <type>: { id, name } }` of a node becomes `credential('<key>')`, with the key of that id in `credentials/prod.ts`. Leave an entry as it is when its id is not in the list, or when the node holds more than one credential.
 4. Add its entry to `boilerlift.lock.json`, under the same instance as the entry of `hello`: `"<name>": { "n8nId": "<id>" }`. Keep the keys sorted. This entry links the file to the workflow already in n8n, so a later deploy updates it instead of creating a copy.
 
 ### Remove the example
 
-Once their workflows are in, `hello` is no longer needed. Delete `workflows/hello.workflow.ts`, `code/hello.ts` and `code/hello.test.ts`. Then explain that `hello` is still in n8n, and that `lift clean` archives it there (it can be restored from n8n). Ask: "Shall I archive `hello` in n8n?" Run it only after their yes:
+Once their workflows are in, `hello` is no longer needed. Delete the whole `src/workflows/hello/` folder. Then explain that `hello` is still in n8n, and that `lift clean` archives it there (it can be restored from n8n). Ask: "Shall I archive `hello` in n8n?" Run it only after their yes:
 
 ```sh
 npx lift clean -t prod --yes
@@ -245,12 +249,16 @@ npx lift clean -t prod --yes
 
 ### Check the migration
 
-Run `npm run verify`, then `npx lift deploy -t prod --dry-run`. Each brought-in workflow shows as `would skip`: the files hold exactly what n8n holds, so nothing would change.
+Run `npm run verify`, and fix a failure in the files until it passes. Then run `npx lift diff -t prod`: it compares each file with its draft in n8n, node by node, and writes nothing. It exits 15 when a workflow differs, which is expected here.
 
-- Fix a failure of `npm run verify` in the files, and run it again.
-- A workflow that shows as `would update` differs from its draft: compare the file with the draft, fix the file, and run the dry run again. Do not deploy to make it match.
+Only two differences are accepted:
 
-Tell the person that the dry run also says the tag `boilerlift:prod` would be added to their workflows: the first real deploy adds that tag in n8n, for display only. Nothing else changes.
+- the `position` of nodes: the SDK lays the nodes out again;
+- the `parameters.jsCode` of the Code nodes whose JavaScript you moved to a function with `code()`. Read both versions, and make sure they do the same thing. `code()` also writes `parameters.mode`: when the draft has none, `"runOnceForAllItems"` shows as added, which is n8n's default and changes nothing.
+
+The line about the published version is not a difference. Any other difference is a mistake in the file: compare it with the draft, fix the file, and run both commands again. A workflow that shows as missing has a wrong entry in `boilerlift.lock.json`. Never deploy to make a difference go away.
+
+Then explain what is left to the person, in plain words: their workflows do the same thing as before, and nothing has changed in n8n. The next deploy of a workflow will move its nodes on the canvas, write the code of its Code nodes in a new form, and add the tag `boilerlift:prod`, for display only.
 
 Commit, once the files are written, `hello` is removed and this check passes: `Bring my n8n workflows into the project`
 
