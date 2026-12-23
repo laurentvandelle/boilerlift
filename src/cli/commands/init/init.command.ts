@@ -12,9 +12,12 @@ only .git. init never writes into a folder that holds anything else: to bring an
 project to a new version, create a new one and move your files into it (docs/upgrade.md).
 
 The project holds boilerlift.config.ts with one target, prod, read from N8N_URL and
-N8N_API_KEY, an example workflow in workflows/ with its tested Code node function in code/,
-package.json with npm run verify (ESLint, tsc, Vitest), and the Agent kit: AGENTS.md with its
-docs, the BOILERLIFT: skills in .claude/skills/, and the Claude Code guardrails in .claude/.
+N8N_API_KEY, an example workflow in src/workflows/hello/hello.workflow.ts with its tested Code
+node function in hello.code.ts next to it, package.json with npm run verify (ESLint, tsc,
+Vitest), and the Agent kit: AGENTS.md with its docs, the boilerlift- skills in .agents/skills/
+(copied to .claude/skills/ for Claude Code), and the guard hook in .agents/hooks/. The skills
+work in Claude Code, Codex, GitHub Copilot, Gemini CLI and opencode; the hook runs in all of
+them but opencode.
 
 init only writes files: it never runs git init or npm install, and never writes .env. It
 prints the commands that finish the setup.`;
