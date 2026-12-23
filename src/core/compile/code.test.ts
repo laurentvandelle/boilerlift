@@ -130,6 +130,69 @@ const EDGE_CASES: EdgeCase[] = [
   edgeCase('decimal numbers before a member', ['  return [{ json: { a: 1.5   .toFixed(2), b: 0x1f   .toString(), c: 1e3   .toFixed(1) } }];'], [
     '  return [{ json: { a: 1.5.toFixed(2), b: 0x1f.toString(), c: 1e3.toFixed(1) } }];',
   ]),
+  edgeCase('a regular expression after the parenthesis of an if, a while or a for', [
+    '  const found: string[] = [];',
+    '  for (const { json } of $input.all()) {',
+    "    if (json.count) /a   b/.test(String(json.text)) && found.push('if' + json.count);",
+    "    for (const n of [1]) /a   b/.test(String(json.text)) && found.push('for' + n + json.count);",
+    "    let n = 0; while (n++ < 1) /a   b/.test(String(json.text)) && found.push('while' + json.count);",
+    '  }',
+    '  return [{ json: { found } }];',
+  ], [
+    '  const found = [];',
+    '  for (const { json } of $input.all()) {',
+    "    if (json.count) /a   b/.test(String(json.text)) && found.push('if' + json.count);",
+    "    for (const n of [1]) /a   b/.test(String(json.text)) && found.push('for' + n + json.count);",
+    "    let n = 0; while (n++ < 1) /a   b/.test(String(json.text)) && found.push('while' + json.count);",
+    '  }',
+    '  return [{ json: { found } }];',
+  ]),
+  edgeCase('a regular expression after else or do', [
+    '  let hit; const text = String($input.all()[0].json.text);',
+    '  if (!text) hit = 0; else /a   b/.test(text) && (hit = 1);',
+    '  let done; let n = 0; do /a   b/.test(text) && (done = 1); while (n++ < 1);',
+    '  return [{ json: { hit, done } }];',
+  ]),
+  edgeCase('a regular expression on the line after a continue', [
+    '  const found = [];',
+    '  for (const { json } of $input.all()) {',
+    '    if (json.count === 3) continue',
+    '    /a   b/.test(json.text) && found.push(json.count)',
+    '  }',
+    '  return [{ json: { found } }];',
+  ]),
+  edgeCase('a regular expression after a comment', [
+    '  const a = /* text */ /a   b/.source;',
+    '  const b = // text',
+    '    /a   b/.source;',
+    '  return [{ json: { a, b } }];',
+  ]),
+  edgeCase('a regular expression after a spread or a division', [
+    "  const a = [.../a   b/.exec('a   b')];",
+    "  const b = 8 / /a   b/.exec('a   b').length;",
+    '  return [{ json: { a, b } }];',
+  ]),
+  edgeCase('a division after ++ or --', [
+    "  let i = 8; const a = i++ / 2; const s = 'a/b   c';",
+    "  const b = i-- / 2; const t = 'a/b   c';",
+    '  return [{ json: { a, s, b, t } }];',
+  ]),
+  edgeCase('a division after a name that ends or reads like a keyword', [
+    "  const o = { return: 8, if: (n) => n }; const a = o.return / 2; const s = 'a/b   c';",
+    "  const b = o?.return / 2; const t = 'a/b   c';",
+    "  const c = o.if(8) / 2; const u = 'a/b   c';",
+    "  const éof = 8; const d = éof / 2; const v = 'a/b   c';",
+    '  return [{ json: { a, s, b, t, c, u, d, v } }];',
+  ]),
+  edgeCase('a division after a comment that ends like an operator', [
+    '  const a = 8 // half =',
+    "    / 2; const s = 'a/b   c';",
+    '  return [{ json: { a, s } }];',
+  ]),
+  edgeCase('a whole number before a member', ['  return [{ json: { a: 1   .toFixed(2), b: [...1_0   .toString()], c: (8 as number).toFixed(1) } }];'], [
+    '  return [{ json: { a: 1 .toFixed(2), b: [...1_0 .toString()], c: (8).toFixed(1) } }];',
+  ]),
+  edgeCase('a block comment that starts with a slash', ["  /*/ don't   touch */ const a = 'x   y';", '  return [{ json: { a } }];']),
   {
     name: 'an indented declaration',
     source: '  function edge({ $input }: AllItemsContext): Item[] {\n    if ($input) {\n      return $input.all();\n    }\n    return [];\n  }'.trimStart(),
@@ -149,6 +212,11 @@ const EDGE_CASES: EdgeCase[] = [
     name: 'CRLF line endings',
     source: 'function edge({ $input }) {\r\n  const a = 1   \r\n\r\n\r\n\r\n  return $input.all();\r\n}',
     written: 'function edge({ $input }) {\r\n  const a = 1 \r\n\r\n\r\n\r\n  return $input.all();\r\n}',
+  },
+  {
+    name: 'a regular expression after the parenthesis of a for await',
+    source: "async function edge() {\n  const a = [];\n  for await (const text of ['a   b']) /a   b/.test(text) && a.push(text);\n  return [{ json: { a } }];\n}",
+    written: "async function edge() {\n  const a = [];\n  for await (const text of ['a   b']) /a   b/.test(text) && a.push(text);\n  return [{ json: { a } }];\n}",
   },
   {
     name: 'an async function',
