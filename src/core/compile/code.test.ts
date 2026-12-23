@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import { compileFunction, runInThisContext } from 'node:vm';
 import { describe, expect, test } from 'vitest';
 import { code } from '#src/core/compile/code';
@@ -25,6 +26,16 @@ function fromSource(source: string): AllItemsFunction {
   return fn;
 }
 
+/** A function from its TypeScript source, with the gaps Node.js leaves where it strips the types. */
+function fromTypeScript(source: string): AllItemsFunction {
+  return fromSource(stripTypeScriptTypes(source));
+}
+
+/** The text code() writes for the function itself, before the call. */
+function writtenFunction(parameters: CodeParameters): string {
+  return parameters.jsCode.slice(0, parameters.jsCode.lastIndexOf('\n\nreturn '));
+}
+
 function allItemsGlobals(items: Item[]): Globals {
   return { $input: { all: () => items }, $: undefined, $now: undefined, $today: undefined, DateTime: undefined };
 }
@@ -40,6 +51,111 @@ function tagAll({ $input }: AllItemsContext): Item[] {
 function tagOne({ $json }: EachItemContext): Item {
   return { json: { ...$json, tagged: true } };
 }
+
+type EdgeCase = { name: string; source: string; written: string };
+
+/** The items every edge case runs on. */
+const EDGE_ITEMS: Item[] = [{ json: { text: 'a   b', count: 8 } }, { json: { text: 'a b', count: 3 } }];
+
+/** An edge case from the lines of its body: what the author writes, and what code() writes when it differs. */
+function edgeCase(name: string, body: string[], writtenBody: string[] = body): EdgeCase {
+  return {
+    name,
+    source: ['function edge({ $input }: AllItemsContext): Item[] {', ...body, '}'].join('\n'),
+    written: ['function edge({ $input }) {', ...writtenBody, '}'].join('\n'),
+  };
+}
+
+const EDGE_CASES: EdgeCase[] = [
+  edgeCase('quoted strings', [`  return [{ json: { a: 'x   "  )', b: "y   '  ;" } }];`]),
+  edgeCase('escaped quotes and backslashes', [`  return [{ json: { a: 'it\\'s   )', b: "\\"   ;", c: '\\\\' } }];`]),
+  edgeCase('a line continuation in a string', ["  const a = 'x   \\", "      y   )';", '  return [{ json: { a } }];']),
+  edgeCase('a comment opener in a string', ["  const url: string = 'https://n8n.io/*   x';", '  return [{ json: { url } }];'], [
+    "  const url = 'https://n8n.io/*   x';",
+    '  return [{ json: { url } }];',
+  ]),
+  edgeCase('a template literal over several lines', ['  const a = `x   )', '', '', '      y   ;   ', '  z`;', '  return [{ json: { a } }];']),
+  edgeCase(
+    'nested template literals',
+    ['  const a = (n: number): string => `<   ${n > 1 ? `[   ${{ n }.n   as number}   ]` : `}   `}   >`;', '  return [{ json: { a: a(1), b: a(2) } }];'],
+    ['  const a = (n) => `<   ${n > 1 ? `[   ${{ n }.n }   ]` : `}   `}   >`;', '  return [{ json: { a: a(1), b: a(2) } }];'],
+  ),
+  edgeCase('escapes in a template literal', ['  return [{ json: { a: `\\`   \\${   $   {   $`, b: `$${1}   )` } }];']),
+  edgeCase('line comments', ["  // don't   touch `   (", '  return $input.all(); // x   )']),
+  edgeCase('trailing spaces after a line comment', ['  // x   y   ', '  return $input.all();'], ['  // x   y', '  return $input.all();']),
+  edgeCase('block comments', ["  /* don't   touch `   ( */", '  return $input.all(/* x   ) */);']),
+  edgeCase('an indented block comment', ['  /**', '   * x   y   ', '        z', '   */', '  return $input.all();']),
+  edgeCase('a regular expression with a class and an escaped slash', [
+    "  return $input.all().filter((item) => /[/\\]]?a   b|\\/   '/.test(String(item.json.text)));",
+  ]),
+  edgeCase('a regular expression after a keyword', [
+    '  const has = (text: unknown): boolean => { return /a   b/.test(String(text)); };',
+    '  return $input.all().filter((item) => has(item.json.text));',
+  ], [
+    '  const has = (text) => { return /a   b/.test(String(text)); };',
+    '  return $input.all().filter((item) => has(item.json.text));',
+  ]),
+  edgeCase('divisions', [
+    "  const half = (n: number): string => (n) / 2 + 'a/b   c';",
+    "  const list: number[] = [8]; const n = list[0]! / 2 / 2; const s = 'a/b   c';",
+    '  return [{ json: { a: half(4), n, s } }];',
+  ], [
+    "  const half = (n) => (n) / 2 + 'a/b   c';",
+    "  const list = [8]; const n = list[0] / 2 / 2; const s = 'a/b   c';",
+    '  return [{ json: { a: half(4), n, s } }];',
+  ]),
+  edgeCase('removed type annotations', [
+    '  type Row = { count: number };',
+    '  const rows = $input.all() as unknown as { json: Row }[];',
+    '  const max: number | undefined = Math.max(...rows.map((row: { json: Row }): number => row.json.count!));',
+    '  const total = rows.reduce<number>((sum: number, row): number => sum + row.json.count, 0) satisfies number;',
+    '  return [{ json: { max, total } as Record<string, unknown> }];',
+  ], [
+    '',
+    '  const rows = $input.all();',
+    '  const max = Math.max(...rows.map((row) => row.json.count ));',
+    '  const total = rows.reduce((sum, row) => sum + row.json.count, 0);',
+    '  return [{ json: { max, total } }];',
+  ]),
+  edgeCase('a gap before a spread', ['  const all: Item[] = [   ...$input.all()];', '  return all;'], [
+    '  const all = [ ...$input.all()];',
+    '  return all;',
+  ]),
+  edgeCase('several blank lines', ['  const a = 1;', '', '   ', '', '  return [{ json: { a } }];'], [
+    '  const a = 1;',
+    '',
+    '  return [{ json: { a } }];',
+  ]),
+  edgeCase('a tab gap', ['  const a =\t\t1\t\t;', '  return [{ json: { a } }];'], ['  const a = 1;', '  return [{ json: { a } }];']),
+  edgeCase('decimal numbers before a member', ['  return [{ json: { a: 1.5   .toFixed(2), b: 0x1f   .toString(), c: 1e3   .toFixed(1) } }];'], [
+    '  return [{ json: { a: 1.5.toFixed(2), b: 0x1f.toString(), c: 1e3.toFixed(1) } }];',
+  ]),
+  {
+    name: 'an indented declaration',
+    source: '  function edge({ $input }: AllItemsContext): Item[] {\n    if ($input) {\n      return $input.all();\n    }\n    return [];\n  }'.trimStart(),
+    written: 'function edge({ $input }) {\n  if ($input) {\n    return $input.all();\n  }\n  return [];\n}',
+  },
+  {
+    name: 'a template literal in an indented declaration',
+    source: 'function edge(_context: AllItemsContext): Item[] {\n    const a = `x\n    y`;\n    return [{ json: { a } }];\n  }',
+    written: 'function edge(_context) {\n  const a = `x\n    y`;\n  return [{ json: { a } }];\n}',
+  },
+  {
+    name: 'a tab-indented declaration',
+    source: 'function edge({ $input }: AllItemsContext): Item[] {\n\t\treturn $input.all();\n\t}',
+    written: 'function edge({ $input }) {\n\t\treturn $input.all();\n\t}',
+  },
+  {
+    name: 'CRLF line endings',
+    source: 'function edge({ $input }) {\r\n  const a = 1   \r\n\r\n\r\n\r\n  return $input.all();\r\n}',
+    written: 'function edge({ $input }) {\r\n  const a = 1 \r\n\r\n\r\n\r\n  return $input.all();\r\n}',
+  },
+  {
+    name: 'an async function',
+    source: 'async function edge({ $input }: AllItemsContext): Promise<Item[]> {\n  const items: Item[] = await Promise.resolve($input.all());\n  return items;\n}',
+    written: 'async function edge({ $input }) {\n  const items = await Promise.resolve($input.all());\n  return items;\n}',
+  },
+];
 
 describe('code', () => {
   test('Should run the node once for all items when no mode is given', () => {
@@ -131,9 +247,126 @@ describe('code', () => {
     expect(parameters.jsCode).toContain('function nested(_context) {\n  return [{ json: { a: `${{ b: { c: 1 } }.b.c}   end` } }];\n}');
   });
 
+  test.each(EDGE_CASES)('Should write only the clean source when the function holds $name', ({ source, written }) => {
+    const fn = fromTypeScript(source);
+
+    const parameters = code(fn);
+
+    expect(writtenFunction(parameters)).toBe(written);
+  });
+
+  test.each(EDGE_CASES)('Should return the items of the original function when it holds $name', async ({ source }) => {
+    const fn = fromTypeScript(source);
+    const original: unknown = await Reflect.apply(fn, undefined, [allItemsGlobals(EDGE_ITEMS)]);
+
+    const result = await runInN8n(code(fn), allItemsGlobals(EDGE_ITEMS));
+
+    expect(result).toEqual(original);
+  });
+
+  test('Should write the exact parameters when it converts the hello workflow of the project template', () => {
+    const sayHello = fromTypeScript(
+      [
+        'function sayHello({ $input }: AllItemsContext): Item[] {',
+        "  return $input.all().map((item) => ({ json: { ...item.json, message: 'Hello from Boilerlift' } }));",
+        '}',
+      ].join('\n'),
+    );
+
+    const parameters = code(sayHello);
+
+    expect(parameters).toEqual({
+      mode: 'runOnceForAllItems',
+      jsCode: [
+        'function sayHello({ $input }) {',
+        "  return $input.all().map((item) => ({ json: { ...item.json, message: 'Hello from Boilerlift' } }));",
+        '}',
+        '',
+        'return sayHello({ $input, $, $now, $today, DateTime });',
+        '',
+      ].join('\n'),
+    });
+  });
+
+  test('Should await the output item when an async function runs once for each item', async () => {
+    async function tagLater({ $json }: EachItemContext): Promise<Item> {
+      return { json: await Promise.resolve({ ...$json, tagged: true }) };
+    }
+    const parameters = code(tagLater, { mode: 'each' });
+
+    const result = await runInN8n(parameters, eachItemGlobals({ json: { id: 1 } }));
+
+    expect(result).toEqual({ json: { id: 1, tagged: true } });
+  });
+
+  test('Should require every module when modules names several and the mode is each', () => {
+    function sign({ $json, hash, clock }: EachItemContext & { hash: (text: string) => string; clock: { now(): number } }): Item {
+      return { json: { sign: hash(String($json.id)), at: clock.now() } };
+    }
+    const parameters = code(sign, { mode: 'each', modules: { hash: '@scope/hash', clock: 'node:clock' } });
+
+    const result = runInN8n(parameters, eachItemGlobals({ json: { id: 1 } }), {
+      '@scope/hash': (text: string) => `#${text}`,
+      'node:clock': { now: () => 42 },
+    });
+
+    expect(result).toEqual({ json: { sign: '#1', at: 42 } });
+  });
+
+  test('Should write one require line per module then the call when modules names several', () => {
+    function pair({ $json }: EachItemContext & { a: unknown; b: unknown }): Item {
+      return { json: $json };
+    }
+
+    const parameters = code(pair, { mode: 'each', modules: { a: 'module-a', b: 'module-b' } });
+
+    expect(parameters.jsCode).toContain(
+      [
+        '}',
+        '',
+        "const a = require('module-a');",
+        "const b = require('module-b');",
+        '',
+        'return pair({ $input, $json, $, $now, $today, DateTime, a, b });',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  test('Should throw when the value is not a function', () => {
+    const convert = (): unknown => Reflect.apply(code, undefined, ['sayHello']);
+
+    expect(convert).toThrow(new Error('code(): expected a named function declaration, got string.'));
+  });
+
+  test.each([
+    ['is not an identifier', 'my-key'],
+    ['is the name of the function', 'edge'],
+  ])('Should throw when a module key %s', (_kind, key) => {
+    const fn = fromSource('function edge() { return []; }');
+
+    const convert = (): unknown => Reflect.apply(code, undefined, [fn, { modules: { [key]: 'crypto' } }]);
+
+    expect(convert).toThrow(new Error(`code(edge): the module key "${key}" must be a free identifier of the context.`));
+  });
+
+  test('Should throw when the module key is $json and the mode is each', () => {
+    const convert = (): unknown => Reflect.apply(code, undefined, [tagOne, { mode: 'each', modules: { $json: 'crypto' } }]);
+
+    expect(convert).toThrow(new Error('code(tagOne): the module key "$json" must be a free identifier of the context.'));
+  });
+
+  test('Should throw when a module is not a string', () => {
+    const convert = (): unknown => Reflect.apply(code, undefined, [tagAll, { modules: { crypto: 1 } }]);
+
+    expect(convert).toThrow(new Error('code(tagAll): the module of "crypto" must be a module name, such as \'crypto\'.'));
+  });
+
   test.each([
     ['an arrow function', '() => []', 'anonymous'],
     ['an anonymous function', 'function () { return []; }', 'anonymous'],
+    ['a generator', 'function* items() {}', 'items'],
+    ['a method', '({ run() { return []; } }).run', 'run'],
     ['a class', 'class Tagger {}', 'Tagger'],
     ['a native function', 'Array.prototype.map', 'map'],
   ])('Should throw when the function is %s', (_kind, source, name) => {
