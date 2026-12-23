@@ -1,4 +1,5 @@
 // Copied from boilerlift-template (src/common/workflow.ts), so the debug workflows are built as a new project builds them.
+// Without its code() wrapper: the debug workflows import code() from boilerlift directly.
 // The glue between the n8n Workflow SDK (`@n8n/workflow-sdk`) and boilerlift, for the workflow files.
 // sdkWorkflow() turns an SDK workflow builder into the default export of a workflow file: the SDK writes the n8n JSON
 // (node ids, connections, and the positions of its auto layout), the pin-data file and the settings are added here, and
