@@ -134,7 +134,11 @@ The key is wrong, incomplete or was deleted. Create a new one in n8n under Setti
 
 ### What if my n8n instance is too old for Boilerlift?
 
-Boilerlift needs n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). `lift ping` cannot check the version, because the n8n API does not expose it, but `lift deploy` reads the instance's API spec before writing anything: when the instance cannot save drafts, it stops, changes nothing and exits 6. [`lift deploy`](commands/deploy.md)
+Boilerlift needs n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). `lift ping` does not check the version, because only recent n8n versions give it, in their API spec. `lift deploy` reads that spec before writing anything: when the instance cannot save drafts, it stops, changes nothing and exits 6. [`lift deploy`](commands/deploy.md)
+
+### Why does deploy say a native node is missing?
+
+The n8n version of the instance does not have a node of that type, or not in that `typeVersion`: a typo, or a node from another n8n version. `lift deploy` stops that target before writing anything and exits 16. Fix the node in the workflow file, or upgrade n8n, then deploy again. The nodes of each n8n version are read from jsDelivr, which gets that version only; without internet access, the deploy goes on with a warning. [Native nodes](commands/deploy.md#native-nodes)
 
 ### Why does deploy say a community node is missing?
 

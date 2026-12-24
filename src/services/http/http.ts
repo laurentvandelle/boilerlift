@@ -56,7 +56,7 @@ export function createHttp({ fetch, timeoutMs = DEFAULT_TIMEOUT_MS }: HttpOption
         const message = errorMessage(text);
         return err({ kind: 'http-error', call, status, body: text, ...(message === undefined ? {} : { message }) });
       }
-      const value = read(text);
+      const value = read(text, response.headers);
       return value.ok ? ok({ call, status, body: value.value }) : err({ kind: 'invalid-response', call, status, detail: value.error });
     } catch (error) {
       return err({ kind: 'unreachable', call, reason: describeNetworkError(error, timeoutMs) });

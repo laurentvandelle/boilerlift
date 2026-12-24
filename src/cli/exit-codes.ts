@@ -68,7 +68,7 @@ export const EXIT_API_CALL_FAILED = 14;
 /** lift diff read every workflow, and at least one differs from its n8n draft or is missing on the instance. */
 export const EXIT_DIFFERS = 15;
 
-/** Deploy stopped a target before any write: its workflows use community nodes the instance cannot run. */
+/** Deploy stopped a target before any write: its workflows use community or native nodes the instance cannot run. */
 export const EXIT_NODES_MISSING = 16;
 
 /** Every exit code a command can return. EXIT_UNEXPECTED is EXIT_USAGE's code, so the union lists it once. */

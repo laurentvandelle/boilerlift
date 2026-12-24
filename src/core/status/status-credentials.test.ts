@@ -6,6 +6,7 @@ import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { deploy } from '#src/core/deliver/deploy';
 import { fakeLockWriter, fakeManaged } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeCredential, fakeN8n, fakeN8nWorkflow, httpError } from '#src/core/n8n/n8n.fake';
+import { fakeNativeNodes } from '#src/core/native-nodes/native-nodes.fake';
 import { WorkflowId } from '#src/core/n8n/n8n.model';
 import { readStatus } from '#src/core/status/status';
 import { StatusReport } from '#src/core/status/status.model';
@@ -18,7 +19,7 @@ const LIST = [fakeCredentialEntry('gmail-sales')];
 /** Deploys `workflows` to target `prod` on `n8n`, and returns the ids the lock file then records. */
 async function deployed(workflows: LocalWorkflow[], n8n: FakeN8n, credentials: CredentialEntry[]): Promise<Map<StableName, WorkflowId>> {
   const lock = fakeLockWriter();
-  await deploy({ workflows, target: 'prod', credentials, client: n8n.client, managed: fakeManaged() }, lock.writer);
+  await deploy({ workflows, target: 'prod', credentials, client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged() }, lock.writer);
   return lock.managed();
 }
 

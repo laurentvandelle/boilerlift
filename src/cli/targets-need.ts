@@ -2,6 +2,7 @@ import { CliResult, CommandContext, NeedSources, SelectedTargets, TargetSelectio
 import { renderConfigError } from '#src/cli/targets.render';
 import { Result, err, ok } from '#src/core/common/result';
 import { targetsToRun } from '#src/core/config/project-config';
+import { createNativeNodeSource } from '#src/services/jsdelivr/jsdelivr-native-nodes';
 import { createN8nApi } from '#src/services/n8n/n8n-api-client';
 import { createN8nClient } from '#src/services/n8n/n8n-client';
 
@@ -25,6 +26,11 @@ export async function resolveTargets(
     config,
     selected: targets.map((target) => ({ ...target, client: createN8nClient({ config: target.connection, fetch: ctx.fetch }) })),
   });
+}
+
+/** The `nativeNodes` need: the native nodes of an n8n version, read over `ctx.fetch`, for `lift deploy`. */
+export function nativeNodesFor(ctx: CommandContext): NeedSources['nativeNodes'] {
+  return createNativeNodeSource({ fetch: ctx.fetch });
 }
 
 /** The `n8nApi` need: builds the `N8nApi` of an instance on `ctx.fetch`, for `lift api`. */

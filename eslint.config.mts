@@ -16,13 +16,13 @@ const noBarrelOrRelative = {
 };
 
 /** The core/ folders: cli/ and the commands may import any of them (src/AGENTS.md). */
-const CORE = ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'connection', 'common'];
+const CORE = ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'native-nodes', 'connection', 'common'];
 
 /**
- * The src/services/ folders: adapters to the outside world. Only cli/targets-need.ts imports services/n8n/ and only
+ * The src/services/ folders: adapters to the outside world. Only cli/targets-need.ts imports services/n8n/ and services/jsdelivr/, and only
  * cli/node-context.ts imports services/fs/ and services/git/ (src/services/AGENTS.md).
  */
-const SERVICES = ['services-http', 'services-n8n', 'services-fs', 'services-git'];
+const SERVICES = ['services-http', 'services-n8n', 'services-jsdelivr', 'services-fs', 'services-git'];
 
 /** File, network and process modules: core/, services/ and the commands get them through a parameter or a port. */
 const IO_MODULES = ['fs', 'http', 'https', 'http2', 'net', 'tls', 'dgram', 'dns', 'child_process', 'process', 'console'];
@@ -208,10 +208,12 @@ export default tseslint.config(
         { type: 'api', pattern: 'src/core/api' },
         { type: 'config', pattern: 'src/core/config' },
         { type: 'n8n', pattern: 'src/core/n8n' },
+        { type: 'native-nodes', pattern: 'src/core/native-nodes' },
         { type: 'connection', pattern: 'src/core/connection' },
         { type: 'common', pattern: 'src/core/common' },
         { type: 'services-http', pattern: 'src/services/http' },
         { type: 'services-n8n', pattern: 'src/services/n8n' },
+        { type: 'services-jsdelivr', pattern: 'src/services/jsdelivr' },
         { type: 'services-fs', pattern: 'src/services/fs' },
         { type: 'services-git', pattern: 'src/services/git' },
       ],
@@ -260,12 +262,17 @@ export default tseslint.config(
             },
             {
               from: { element: { type: 'deliver' } },
-              allow: { to: { element: { type: ['deliver', 'lock', 'compile', 'config', 'n8n'] } } },
+              allow: { to: { element: { type: ['deliver', 'lock', 'compile', 'config', 'n8n', 'native-nodes'] } } },
             },
             {
               // status/ reads where each workflow stands: the lock file and the comparison of deliver/, never its writes.
               from: { element: { type: 'status' } },
               allow: { to: { element: { type: ['status', 'deliver', 'lock', 'compile', 'config', 'n8n'] } } },
+            },
+            {
+              // A status test deploys through deliver/ first, which takes the native nodes: it gives it their fake.
+              from: { element: { type: 'status' }, file: { categories: 'test' } },
+              allow: { to: { element: { type: 'native-nodes' }, file: { categories: 'fake' } } },
             },
             {
               // diff/ compares each workflow file with its draft through the differ of deliver/, and reads and stops
@@ -329,6 +336,11 @@ export default tseslint.config(
               allow: { to: { element: { type: ['n8n', 'config'] } } },
             },
             {
+              // native-nodes/ is the port deploy reads the native nodes of an n8n version through (ADR 0027).
+              from: { element: { type: 'native-nodes' } },
+              allow: { to: { element: { type: 'native-nodes' } } },
+            },
+            {
               from: { element: { type: 'connection' } },
               allow: { to: { element: { type: ['connection', 'config', 'n8n'] } } },
             },
@@ -341,6 +353,11 @@ export default tseslint.config(
             {
               from: { element: { type: 'services-n8n' } },
               allow: { to: { element: { type: ['services-n8n', 'services-http', 'n8n', 'config'] } } },
+            },
+            {
+              // jsdelivr/ implements the NativeNodeSource port of core/native-nodes/ over http/ (ADR 0027).
+              from: { element: { type: 'services-jsdelivr' } },
+              allow: { to: { element: { type: ['services-jsdelivr', 'services-http', 'native-nodes'] } } },
             },
             {
               // fs/ reads and writes the files of the project for CommandContext: the config with its .env, the workflow
@@ -398,7 +415,7 @@ export default tseslint.config(
               message: 'compile/ imports only compile/, config/ and common/: it never imports deliver/ and makes no network call (src/core/AGENTS.md).',
             },
             {
-              from: { element: { type: ['config', 'n8n', 'common'] } },
+              from: { element: { type: ['config', 'n8n', 'native-nodes', 'common'] } },
               disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
               message: 'A shared core/ folder imports neither compile/, deliver/, status/, diff/, smoke/, publish/, clean/, reset/, removal/, lock/, credentials/ nor api/ (src/core/AGENTS.md).',
             },
@@ -467,10 +484,10 @@ export default tseslint.config(
               message: "Only cli/targets-need.ts and cli/node-context.ts import services/: the n8n client of each target, and the project file adapters (src/cli/AGENTS.md).",
             },
             {
-              // The 'targets' need builds the client of each target from ctx.fetch: the one importer of services/. After
+              // The 'targets' need builds the client of each target from ctx.fetch, and the 'nativeNodes' need its source. After
               // the disallow above.
               from: { file: { categories: 'targets-need' } },
-              allow: { to: [{ element: { type: 'services-n8n' } }, { file: { categories: 'n8n-client' } }] },
+              allow: { to: [{ element: { type: ['services-n8n', 'services-jsdelivr'] } }, { file: { categories: 'n8n-client' } }] },
             },
             {
               // The composition root wires the project file adapters of services/fs/ and the Project template fetch of

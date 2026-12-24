@@ -3,6 +3,7 @@ import { LoadProblem, WorkflowFile, WorkflowFileLoader } from '#src/core/compile
 import { DeployReport } from '#src/core/deliver/deploy.model';
 import { LockFileError, LockStore } from '#src/core/lock/lock-file.model';
 import { ConnectedTarget } from '#src/core/n8n/n8n.model';
+import { NativeNodeSource } from '#src/core/native-nodes/native-nodes.model';
 
 /** What deploy reads before any target runs: the workflow files of every declared target, by folder, and the credential lists. */
 export interface DeliverySources {
@@ -42,7 +43,8 @@ export type TargetDelivery =
   | { kind: 'invalid-lock-file'; target: ConnectedTarget; error: LockFileError }
   | { kind: 'report'; target: ConnectedTarget; report: DeployReport };
 
-/** The ports `deliverTargets` reads and writes the lock file through. */
+/** The ports of `deliverTargets`: the lock file it reads and writes, and the native nodes, shared by every target of the run. */
 export interface DeliverPorts {
   lock: LockStore;
+  nativeNodes: NativeNodeSource;
 }

@@ -7,6 +7,7 @@ import { DeployErrorKind, DeployReport } from '#src/core/deliver/deploy.model';
 import { fakeLockWriter, fakeManaged } from '#src/core/lock/lock-file.fake';
 import { planDeploy } from '#src/core/deliver/plan-deploy';
 import { FakeN8n, FakeN8nOptions, fakeN8n, fakeN8nWorkflow, httpError, unreachable } from '#src/core/n8n/n8n.fake';
+import { fakeNativeNodes } from '#src/core/native-nodes/native-nodes.fake';
 import { ApiFailure, N8nWorkflow, WorkflowId } from '#src/core/n8n/n8n.model';
 
 const PING_HINT = 'Run lift ping to check the url of the target and your network, then run deploy again';
@@ -23,7 +24,7 @@ function run(
   managed: Map<StableName, WorkflowId> = fakeManaged(),
   lock = fakeLockWriter(),
 ): Promise<DeployReport> {
-  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, managed }, lock.writer);
+  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed }, lock.writer);
 }
 
 describe('deploy', () => {
@@ -37,6 +38,7 @@ describe('deploy', () => {
       outcome: 'completed',
       lockFile: { path: 'boilerlift.lock.json', changed: true },
       nodeCheck: { status: 'not-needed' },
+      nativeNodeCheck: { status: 'checked', call: 'GET /api/v1/openapi.yml', n8nVersion: '2.50.20', missing: [] },
       results: [
         {
           stableName: 'invoice-sync',
@@ -425,7 +427,7 @@ describe('planDeploy', () => {
     const { workflows, instance, managed } = mixedSeed();
     const n8n = fakeN8n({ workflows: instance });
 
-    await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, managed });
+    await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed });
 
     expect(n8n.calls).toEqual([
       'GET /api/v1/openapi.yml',
@@ -440,7 +442,7 @@ describe('planDeploy', () => {
     const { workflows, instance, managed } = mixedSeed();
     const n8n = fakeN8n({ workflows: instance });
 
-    const report = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, managed }));
+    const report = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed }));
 
     expect(report.lockFile).toEqual({ path: 'boilerlift.lock.json', changed: true });
   });
@@ -449,14 +451,14 @@ describe('planDeploy', () => {
     const workflow = fakeLocalWorkflow('a');
     const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(workflow, { id: 'ida', name: 'Old name' })] });
 
-    const report = planToReport(await planDeploy({ workflows: [workflow], target: 'dev', credentials: [], client: n8n.client, managed: fakeManaged({ a: 'ida' }) }));
+    const report = planToReport(await planDeploy({ workflows: [workflow], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'ida' }) }));
 
     expect(report.lockFile.changed).toBe(false);
   });
 
   test('Should take exactly the planned actions when deploy runs on the same instance', async () => {
     const { workflows, instance, managed } = mixedSeed();
-    const planned = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: fakeN8n({ workflows: instance }).client, managed }));
+    const planned = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: fakeN8n({ workflows: instance }).client, nativeNodes: fakeNativeNodes().source, managed }));
 
     const deployed = await run(workflows, fakeN8n({ workflows: instance }), managed);
 
@@ -471,7 +473,7 @@ describe('planDeploy', () => {
   ])('Should stop before planning any workflow when %s', async (_condition, options, kind) => {
     const n8n = fakeN8n({ ...options, workflows: [fakeN8nWorkflow(fakeLocalWorkflow('a'), { id: 'abc' })] });
 
-    const plan = await planDeploy({ workflows: [fakeLocalWorkflow('a'), fakeLocalWorkflow('b')], target: 'dev', credentials: [], client: n8n.client, managed: fakeManaged({ a: 'abc' }) });
+    const plan = await planDeploy({ workflows: [fakeLocalWorkflow('a'), fakeLocalWorkflow('b')], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'abc' }) });
 
     expect(plan.steps).toEqual([]);
     expect(plan).toMatchObject({ outcome: 'stopped', error: { kind } });

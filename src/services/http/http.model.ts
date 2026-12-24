@@ -2,8 +2,8 @@ import { Result } from '#src/core/common/result';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-/** Reads the text of a success answer into a value, or says why it cannot (the `invalid-response` detail). */
-export type BodyReader<T> = (text: string) => Result<T, string>;
+/** Reads the text of a success answer, and its headers when they matter, into a value, or says why it cannot (the `invalid-response` detail). */
+export type BodyReader<T> = (text: string, headers: Headers) => Result<T, string>;
 
 /** Checks one JSON value, and says what it expects so that a mismatch can be reported. */
 export interface JsonParser<T> {

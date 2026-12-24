@@ -5,7 +5,7 @@ import { Row, SYMBOLS, cause, header, next, rows, sections, stopped, warning } f
 import { TargetRun, missingCredentialLines, missingCredentialsPayload, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { CONFIG_FILE } from '#src/core/config/project-config';
 import { TargetDelivery } from '#src/core/deliver/deliver.model';
-import { CommunityNode, DeployAction, DeployError, DeployReport, DeployResult, DeployWarning, MissingNode, NodeCheck } from '#src/core/deliver/deploy.model';
+import { CommunityNode, DeployAction, DeployError, DeployReport, DeployResult, DeployWarning, MissingCommunityNode, MissingNativeNode, MissingNode, NodeChecks, PackagedNode, WorkflowError } from '#src/core/deliver/deploy.model';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { SharedEntry } from '#src/core/deliver/shared-entries';
 import { workflowLink } from '#src/core/n8n/n8n-api';
@@ -147,7 +147,7 @@ export function renderDelivery(delivery: TargetDelivery, format: DeployFormat): 
 
 /** No workflow file under `dir`: exit 0, nothing was sent. */
 function renderNothingToDeploy(target: DeployTarget, dir: string, format: DeployFormat): TargetRun {
-  const report: DeployReport = { results: [], warnings: [], lockFile: { path: LOCK_FILE, changed: false }, nodeCheck: { status: 'not-needed' }, outcome: 'completed' };
+  const report: DeployReport = { results: [], warnings: [], lockFile: { path: LOCK_FILE, changed: false }, nodeCheck: { status: 'not-needed' }, nativeNodeCheck: { status: 'not-needed' }, outcome: 'completed' };
   const message = `Nothing to deploy: no workflow in ${dir}.`;
   return {
     target: target.name,
@@ -262,8 +262,8 @@ function warningText(item: DeployWarning, wording: Wording, separator = ' : '): 
   }
 }
 
-/** A community node as a line names it: its workflow, its name, its type and its `typeVersion`. */
-function nodeLabel({ workflow, node, type, typeVersion }: CommunityNode): string {
+/** A community or native node as a line names it: its workflow, its name, its type and its `typeVersion`. */
+function nodeLabel({ workflow, node, type, typeVersion }: PackagedNode): string {
   return `${workflow}: ${node} (${type}, typeVersion ${typeVersion})`;
 }
 
@@ -278,49 +278,101 @@ function missingNodeReason(node: MissingNode): string {
     return `the installed package ${node.packageName} does not have this node`;
   case 'version-too-new':
     return `typeVersion is newer than ${node.latestVersion}, the latest in the installed package ${node.packageName}`;
+  case 'unknown-type':
+    return `type is unknown in ${checkedAgainst(node)}`;
+  case 'unknown-version':
+    return `typeVersion is unknown in ${checkedAgainst(node)}, which has ${node.availableVersions.join(', ')}`;
   }
+}
+
+/** The n8n version a native node was checked against, and the version of the package whose list was read when it is another one. */
+function checkedAgainst({ n8nVersion, listVersion, packageName }: MissingNativeNode): string {
+  return listVersion === n8nVersion ? `n8n ${n8nVersion}` : `n8n ${n8nVersion} (nodes of ${packageName} ${listVersion})`;
 }
 
 /** The missing nodes that are disabled in their workflow, as sentences: each is a warning, whether or not another node stops the target. */
-function disabledNodes(check: NodeCheck | undefined): string[] {
-  return check?.status === 'checked'
-    ? check.missing.filter(({ disabled }) => disabled).map((node) => `${nodeLabel(node)}: ${missingNodeReason(node)}; the node is disabled, so it does not stop the deploy`)
-    : [];
+function disabledNodes(missing: readonly MissingNode[]): string[] {
+  return missing.filter(({ disabled }) => disabled).map((node) => `${nodeLabel(node)}: ${missingNodeReason(node)}; the node is disabled, so it does not stop the deploy`);
 }
 
 const NOT_CHECKED = 'Community nodes not checked';
+const NATIVE_NOT_CHECKED = 'Native nodes not checked';
 
-/** The warnings of the node check: the disabled missing nodes, or why the packages could not be read, the fix, then each node not checked. */
-function nodeWarningLines(check: NodeCheck | undefined): string[] {
-  if (check?.status !== 'not-checked') {
-    return disabledNodes(check).map(warning);
-  }
-  const { call, detail, hint } = check.cause;
-  return [warning(`${NOT_CHECKED} (${call} : ${detail})`), `  ${next(hint)}`, ...check.nodes.map((node) => `  ${nodeLabel(node)}`)];
+/** One check that did not run: what was not checked, why with the fix, then each node when the check lists them. */
+interface UncheckedNodes {
+  title: string;
+  cause: WorkflowError;
+  nodes: readonly CommunityNode[];
 }
 
-/** The same warnings as sentences, for the --json report. The nodes not checked are in its `nodeCheck`. */
-function nodeWarnings(check: NodeCheck | undefined): string[] {
-  return check?.status === 'not-checked' ? [`${NOT_CHECKED} (${check.cause.call} → ${check.cause.detail}). ${check.cause.hint}`] : disabledNodes(check);
+/** The checks that could not read what they compare with. The native nodes are never listed. */
+function uncheckedNodes({ nodeCheck, nativeNodeCheck }: Partial<NodeChecks>): UncheckedNodes[] {
+  return [
+    ...(nodeCheck?.status === 'not-checked' ? [{ title: NOT_CHECKED, cause: nodeCheck.cause, nodes: nodeCheck.nodes }] : []),
+    ...(nativeNodeCheck?.status === 'not-checked' ? [{ title: NATIVE_NOT_CHECKED, cause: nativeNodeCheck.cause, nodes: [] }] : []),
+  ];
+}
+
+/** The missing nodes of both checks, disabled ones included. */
+function missingNodes({ nodeCheck, nativeNodeCheck }: Partial<NodeChecks>): MissingNode[] {
+  return [...(nodeCheck?.status === 'checked' ? nodeCheck.missing : []), ...(nativeNodeCheck?.status === 'checked' ? nativeNodeCheck.missing : [])];
+}
+
+/** The warnings of the node checks: why one could not run, the fix, then each node not checked, and the disabled missing nodes. */
+function nodeWarningLines(checks: Partial<NodeChecks>): string[] {
+  return [
+    ...uncheckedNodes(checks).flatMap(({ title, cause: { call, detail, hint }, nodes }) => [
+      warning(`${title} (${call} : ${detail})`),
+      `  ${next(hint)}`,
+      ...nodes.map((node) => `  ${nodeLabel(node)}`),
+    ]),
+    ...disabledNodes(missingNodes(checks)).map(warning),
+  ];
+}
+
+/** The same warnings as sentences, for the --json report. The community nodes not checked are in its `nodeCheck`. */
+function nodeWarnings(checks: Partial<NodeChecks>): string[] {
+  return [
+    ...uncheckedNodes(checks).map(({ title, cause: { call, detail, hint } }) => `${title} (${call} → ${detail}). ${hint}`),
+    ...disabledNodes(missingNodes(checks)),
+  ];
+}
+
+/** One line per check that --skip-node-check left out. */
+function skippedChecks({ nodeCheck, nativeNodeCheck }: Partial<NodeChecks>): string[] {
+  return [
+    ...(nodeCheck?.status === 'skipped' ? [`${NOT_CHECKED} (--skip-node-check)`] : []),
+    ...(nativeNodeCheck?.status === 'skipped' ? [`${NATIVE_NOT_CHECKED} (--skip-node-check)`] : []),
+  ];
+}
+
+/** What the --json report gives of every node. */
+function nodeFields({ workflow, node, type, typeVersion, packageName, disabled }: PackagedNode): Record<string, unknown> {
+  return { workflow, node, type, typeVersion, package: packageName, disabled };
 }
 
 /** One community node in the --json report. `reason` is `not-checked` when the check did not run on it. */
-function nodePayload(node: CommunityNode | MissingNode): Record<string, unknown> {
-  const { workflow, node: name, type, typeVersion, packageName, disabled } = node;
+function nodePayload(node: CommunityNode | MissingCommunityNode): Record<string, unknown> {
   return {
-    workflow,
-    node: name,
-    type,
-    typeVersion,
-    package: packageName,
-    disabled,
+    ...nodeFields(node),
     reason: 'reason' in node ? node.reason : 'not-checked',
     latestVersion: 'latestVersion' in node ? node.latestVersion : null,
   };
 }
 
+/** One missing native node in the --json report. `availableVersions` is null when its type is unknown. */
+function nativeNodePayload(node: MissingNativeNode): Record<string, unknown> {
+  return {
+    ...nodeFields(node),
+    reason: node.reason,
+    availableVersions: 'availableVersions' in node ? node.availableVersions : null,
+    n8nVersion: node.n8nVersion,
+    listVersion: node.listVersion,
+  };
+}
+
 /** The `nodeCheck` of the --json report: its status and the nodes concerned, or null when the run stopped before the check ended. */
-function nodeCheckPayload(check: NodeCheck | undefined): Record<string, unknown> | null {
+function nodeCheckPayload(check: NodeChecks['nodeCheck'] | undefined): Record<string, unknown> | null {
   switch (check?.status) {
   case undefined:
     return null;
@@ -334,24 +386,39 @@ function nodeCheckPayload(check: NodeCheck | undefined): Record<string, unknown>
   }
 }
 
+/** The `nativeNodeCheck` of the --json report: its status, the n8n version checked against, and the missing nodes, or null as `nodeCheck`. */
+function nativeNodeCheckPayload(check: NodeChecks['nativeNodeCheck'] | undefined): Record<string, unknown> | null {
+  switch (check?.status) {
+  case undefined:
+    return null;
+  case 'not-needed':
+  case 'skipped':
+    return { status: check.status, n8nVersion: null, nodes: [] };
+  case 'not-checked':
+    return { status: check.status, n8nVersion: check.n8nVersion ?? null, nodes: [] };
+  case 'checked':
+    return { status: check.status, n8nVersion: check.n8nVersion, nodes: check.missing.map(nativeNodePayload) };
+  }
+}
+
 function renderText(target: DeployTarget, report: DeployReport, wording: Wording, format: DeployFormat): CliResult {
   const top = [header(wording.command, target.name, target.instance)];
   const list = [
     ...rows(report.results.map((result) => resultRow(result, target, wording))),
-    ...nodeWarningLines(report.nodeCheck),
+    ...nodeWarningLines(report),
     ...report.warnings.map((item) => warning(warningText(item, wording))),
   ];
-  const skippedCheck = report.nodeCheck?.status === 'skipped' ? [`${NOT_CHECKED} (--skip-node-check)`] : [];
+  const skipped = skippedChecks(report);
   const { error } = report;
   if (error !== undefined && report.results.length === 0) {
-    const stop = stopped(error.call, error.detail, [...missingLines(target, error), next(error.hint)]);
-    return { exitCode: runEndExitCode(report), stdout: sections(top, list, skippedCheck), stderr: sections(stop, ['Nothing was written to n8n.']) };
+    const stop = stopped(error.call, error.detail, [...missingLines(target, error), ...(error.kind === 'nodes-missing' ? error.hints : [error.hint]).map((hint) => next(hint))]);
+    return { exitCode: runEndExitCode(report), stdout: sections(top, list, skipped), stderr: sections(stop, ['Nothing was written to n8n.']) };
   }
   const counts = summarize(report.results);
   const [summary = '', ...notes] = wording.summary(counts);
   const tag = report.tag !== undefined && report.tag.added > 0 ? [wording.tag(report.tag.name, report.tag.added)] : [];
   const steps = [...wording.next(counts, publishCommand(target, format)), ...(report.lockFile.changed ? [wording.lockFile] : [])];
-  return { exitCode: runEndExitCode(report), stdout: sections(top, list, [summary, ...tag, ...skippedCheck, ...notes], steps), stderr: recap(report, wording) };
+  return { exitCode: runEndExitCode(report), stdout: sections(top, list, [summary, ...tag, ...skipped, ...notes], steps), stderr: recap(report, wording) };
 }
 
 /** One line per missing credential or missing node of the stop, under it. */
@@ -369,7 +436,7 @@ function errorPayload(error: DeployError): Record<string, unknown> {
     return { kind: error.kind, call, detail, hint, missing: missingCredentialsPayload(error.missing) };
   }
   if (error.kind === 'nodes-missing') {
-    return { kind: error.kind, call, detail, hint, missing: error.missing.map(nodePayload) };
+    return { kind: error.kind, call, detail, hint, missing: error.missing.map((node) => ('listVersion' in node ? nativeNodePayload(node) : nodePayload(node))) };
   }
   return { call, detail, hint };
 }
@@ -415,8 +482,9 @@ function jsonPayload(target: DeployTarget, report: DeployReport, wording: Wordin
       ...(result.action === 'failed' ? { error: result.error } : {}),
     })),
     summary,
-    warnings: [...nodeWarnings(report.nodeCheck), ...report.warnings.map((item) => warningText(item, wording, ' → '))],
+    warnings: [...nodeWarnings(report), ...report.warnings.map((item) => warningText(item, wording, ' → '))],
     nodeCheck: nodeCheckPayload(report.nodeCheck),
+    nativeNodeCheck: nativeNodeCheckPayload(report.nativeNodeCheck),
     lockFile: report.lockFile,
     tag: report.tag ?? null,
     error: error === undefined ? null : errorPayload(error),

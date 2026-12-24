@@ -1,6 +1,7 @@
 import { CredentialEntry, MissingCredential } from '#src/core/compile/credential.model';
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { ApiFailure, N8nClient, N8nTag, WorkflowId } from '#src/core/n8n/n8n.model';
+import { NativeNodeSource } from '#src/core/native-nodes/native-nodes.model';
 
 export type DeployAction = 'created' | 'recreated' | 'updated' | 'skipped' | 'restored' | 'failed' | 'not-processed';
 
@@ -58,7 +59,7 @@ export type DeployResult = {
  * - `unreachable`: the instance gives no answer, or an answer that is not the n8n public API. Stops the run.
  * - `key-rejected`: the instance rejects the API key. Stops the run.
  * - `drafts-unsupported`: the instance is older than MIN_N8N_VERSION. Stops the run before any write.
- * - `nodes-missing`: workflows use community nodes the instance cannot run. Stops the run before any write.
+ * - `nodes-missing`: workflows use community or native nodes the instance cannot run. Stops the run before any write.
  * - `credential-scope-missing`: workflows use `credential()`, and the API key cannot list the credentials (403).
  *   Stops the run before any write.
  * - `credentials-missing`: workflows use credentials the target does not provide. Stops the run before any write.
@@ -90,8 +91,8 @@ export interface UnresolvedCredential extends MissingCredential {
   id?: string;
 }
 
-/** A community node a workflow uses: a node that comes from an npm package installed on the instance. */
-export interface CommunityNode {
+/** A node a workflow uses, with the npm package it comes from. */
+export interface PackagedNode {
   workflow: StableName;
   /** The name of the node in the workflow. */
   node: string;
@@ -102,6 +103,12 @@ export interface CommunityNode {
   /** The node is turned off in the workflow: a missing one is a warning, not a stop. */
   disabled: boolean;
 }
+
+/** A community node a workflow uses: a node that comes from an npm package installed on the instance. */
+export type CommunityNode = PackagedNode;
+
+/** A native node a workflow uses: a node that n8n ships itself, from a package of `NATIVE_PACKAGES`. */
+export type NativeNode = PackagedNode;
 
 /**
  * Why the instance cannot run a community node:
@@ -115,35 +122,80 @@ export type MissingNodeReason =
   | { reason: 'version-too-new'; latestVersion: number };
 
 /** A community node the instance cannot run as the workflow file writes it, and why. */
-export type MissingNode = CommunityNode & MissingNodeReason;
+export type MissingCommunityNode = CommunityNode & MissingNodeReason;
 
 /**
- * How the node check of a target went, tagged by `status`:
+ * Why the n8n version of the instance cannot run a native node:
+ * - `unknown-type`: it has no node of this type.
+ * - `unknown-version`: it has the node, but not in this `typeVersion`, too old or too new. `availableVersions` are the
+ *   ones it has.
+ */
+export type MissingNativeNodeReason =
+  | { reason: 'unknown-type' }
+  | { reason: 'unknown-version'; availableVersions: readonly number[] };
+
+/**
+ * A native node the n8n version of the instance does not have, and why: that version, and `listVersion`, the version of
+ * the package whose list says so, which can be another patch.
+ */
+export type MissingNativeNode = NativeNode & MissingNativeNodeReason & { n8nVersion: string; listVersion: string };
+
+/** A node the instance of a target cannot run as the workflow file writes it. `reason` tells the two kinds apart. */
+export type MissingNode = MissingCommunityNode | MissingNativeNode;
+
+/**
+ * How the check of the community nodes of a target went, tagged by `status`:
  * - `not-needed`: no workflow uses a community node, so the packages were not read.
  * - `skipped`: `--skip-node-check`. It carries the community nodes left unchecked.
  * - `not-checked`: the packages could not be read, and the deploy goes on. It carries the community nodes left
  *   unchecked, and why with the fix (`cause`).
- * - `checked`: the packages were read. It carries the missing nodes, disabled ones included, in the order of the workflows.
+ * - `checked`: the packages were read, by `call`. It carries the missing nodes, disabled ones included, in the order of the workflows.
  */
 export type NodeCheck =
   | { status: 'not-needed' }
   | { status: 'skipped'; nodes: CommunityNode[] }
   | { status: 'not-checked'; nodes: CommunityNode[]; cause: WorkflowError }
-  | { status: 'checked'; missing: MissingNode[] };
+  | { status: 'checked'; call: string; missing: MissingCommunityNode[] };
 
-/** Why the node check stopped the run, with the check itself when the packages were read. */
-export interface NodeStop {
-  error: DeployError;
-  nodeCheck?: NodeCheck;
+/**
+ * How the check of the native nodes of a target went, tagged by `status`:
+ * - `not-needed`: no workflow uses a native node, so nothing was read.
+ * - `skipped`: `--skip-node-check`.
+ * - `not-checked`: the n8n version of the instance, or the native nodes of that version, could not be read, and the
+ *   deploy goes on. It carries why with the fix (`cause`), and the version when it was read.
+ * - `checked`: checked against the nodes of `n8nVersion`, the version that `call` gave. It carries the missing nodes,
+ *   disabled ones included, in the order of the workflows.
+ *
+ * It never lists the nodes left unchecked: nearly every node of a project is a native one.
+ */
+export type NativeNodeCheck =
+  | { status: 'not-needed' }
+  | { status: 'skipped' }
+  | { status: 'not-checked'; n8nVersion?: string; cause: WorkflowError }
+  | { status: 'checked'; call: string; n8nVersion: string; missing: MissingNativeNode[] };
+
+/** The two halves of the node check. */
+export interface NodeChecks {
+  nodeCheck: NodeCheck;
+  nativeNodeCheck: NativeNodeCheck;
+}
+
+/** Why the node check stopped the run, with the checks themselves when both ended. */
+export type NodeStop = { error: DeployError } & Partial<NodeChecks>;
+
+/** What deploy keeps of the API spec: the call that read it, and the n8n version it gives, when it gives one. */
+export interface ApiSpec {
+  call: string;
+  n8nVersion: string | undefined;
 }
 
 /**
  * A deploy error. `credentials-missing` also carries each missing credential, sorted by key, and `nodes-missing` each
- * missing node that is not disabled.
+ * missing node that is not disabled, with one step per kind of node in `hints` (`hint` holds them all).
  */
 export type DeployError =
   | (WorkflowError & { kind: Exclude<DeployErrorKind, 'credentials-missing' | 'nodes-missing'> })
-  | (WorkflowError & { kind: 'nodes-missing'; missing: MissingNode[] })
+  | (WorkflowError & { kind: 'nodes-missing'; hints: string[]; missing: MissingNode[] })
   | (WorkflowError & { kind: 'credentials-missing'; missing: UnresolvedCredential[] });
 
 /**
@@ -218,8 +270,9 @@ export type DeployReport = {
   lockFile: LockFileStatus;
   /** Absent when the target turns the tag off. */
   tag?: TargetTagStatus;
-  /** Absent when the run stopped before the node check ended. */
+  /** Absent, both, when the run stopped before the node check ended. */
   nodeCheck?: NodeCheck;
+  nativeNodeCheck?: NativeNodeCheck;
 } & RunEnd;
 
 export interface DeployInput {
@@ -236,7 +289,9 @@ export interface DeployInput {
    * Empty when the project has none.
    */
   credentials: readonly CredentialEntry[];
-  /** Deploys without the node check (`--skip-node-check`): the installed packages are not read. */
+  /** Where the native nodes of the n8n version of the instance are read. */
+  nativeNodes: NativeNodeSource;
+  /** Deploys without the node check (`--skip-node-check`): neither the installed packages nor the native nodes are read. */
   skipNodeCheck?: boolean;
 }
 
@@ -255,6 +310,7 @@ export type DeployPlan = {
    * update sends them back, so they stay as they are.
    */
   keptPinData: Map<StableName, Record<string, unknown>>;
-  /** Absent when the plan stopped before the node check ended. */
+  /** Absent, both, when the plan stopped before the node check ended. */
   nodeCheck?: NodeCheck;
+  nativeNodeCheck?: NativeNodeCheck;
 } & RunEnd;
