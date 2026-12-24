@@ -25,8 +25,8 @@ import {
 } from '#src/core/n8n/n8n.model';
 import { Result, err, ok } from '#src/core/common/result';
 
-/** An API spec that lists `publishIfActive`: the instance saves drafts (MIN_N8N_VERSION or later). */
-const DRAFT_SPEC = 'paths:\n  /workflows/{id}:\n    put:\n      parameters:\n        - name: publishIfActive\n';
+/** An API spec that gives its n8n version and lists `publishIfActive`: the instance saves drafts (MIN_N8N_VERSION or later). */
+const DRAFT_SPEC = 'info:\n  x-n8n-version: 2.50.20\npaths:\n  /workflows/{id}:\n    put:\n      parameters:\n        - name: publishIfActive\n';
 
 /** A tag as a test writes it: plain string ids, which the fake turns into `TagId`s. */
 export interface FakeTag {
@@ -49,7 +49,7 @@ export interface FakeN8nOptions {
   credentials?: N8nCredential[];
   /** The community packages of the instance, that `GET /community-packages` lists (build them with fakeCommunityPackage). */
   communityPackages?: N8nCommunityPackage[];
-  /** The API spec the instance serves. The default one supports drafts. */
+  /** The API spec the instance serves. The default one supports drafts and gives n8n 2.50.20. */
   spec?: string;
   /**
    * Calls that fail every time they are made, each named by its `call` (build them with httpError, unreachable or

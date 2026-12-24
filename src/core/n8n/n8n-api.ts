@@ -18,6 +18,11 @@ export const DRAFT_PARAM = 'publishIfActive';
 /** The first n8n version whose public API takes DRAFT_PARAM. */
 export const MIN_N8N_VERSION = '2.35.0';
 
+/** The n8n version of the instance, as its API spec gives it (`x-n8n-version`), when it does and it reads as a version. */
+export function n8nVersionOf(spec: string): string | undefined {
+  return /^\s*x-n8n-version:\s*['"]?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)['"]?\s*$/m.exec(spec)?.[1];
+}
+
 /** The scope an n8n API key needs to list the credentials (`GET /api/v1/credentials`); a key without it answers 403. */
 export const CREDENTIAL_LIST_SCOPE = 'credential:list';
 
