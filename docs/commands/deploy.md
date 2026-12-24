@@ -8,6 +8,7 @@ lift deploy -t prod    # the target named prod
 lift deploy --all      # every target, one after the other
 lift deploy --dry-run  # show what deploy would do, write nothing
 lift deploy --json     # the report as JSON, for scripts and AI agents
+lift deploy --skip-node-check  # do not check the community nodes
 ```
 
 `lift help deploy` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)). With `--all`, every target is checked first (config, API key, folder): if one is broken, nothing is written. Then each target is deployed in turn; a failed target does not stop the next ones, and the exit code is the highest of them.
@@ -24,6 +25,49 @@ workflows/
 `deploy` reads only the `.workflow.ts` files, and checks each one with the same rules as the editor (see [Write a workflow](../workflows.md)): the workflow has a `name`, `nodes` and `connections`; every node has `name`, `type`, `typeVersion`, `position` and `parameters`; node names are unique; every connection goes from and to an existing node; `pinData`, when set, is an object whose keys are node names and whose values are lists (the items in them are not checked). One wrong file refuses the whole run, names the file and what is wrong, and exits 1.
 
 Then it reads the instance's API spec (`GET /api/v1/openapi.yml`). If the instance cannot save drafts (older than the `MIN_N8N_VERSION` of [`src/core/n8n/n8n-api.ts`](../../src/core/n8n/n8n-api.ts)), it stops, changes nothing and exits 6.
+
+## Community nodes
+
+A community node comes from an npm package installed on the instance. When the workflows of a target use at least one, `deploy` lists the packages installed there once (`GET /api/v1/community-packages`), before it checks the credentials. A node is **missing** on the target when:
+
+- its package is not installed,
+- or its package is installed but failed to load,
+- or its installed package does not have the node,
+- or its `typeVersion` is newer than the latest one n8n gives for the installed node.
+
+A missing node stops that target before any write, and exits 16:
+
+```text
+lift deploy · prod (https://your-n8n.example.com)
+
+✗ GET /api/v1/community-packages : 2 community nodes missing on target prod, from n8n-nodes-pdf, @acme/n8n-nodes-crm
+  invoice-sync: Make PDF (n8n-nodes-pdf.pdf, typeVersion 1)  package n8n-nodes-pdf is not installed
+  lead-scoring: Find lead (@acme/n8n-nodes-crm.lead, typeVersion 3)  typeVersion is newer than 2, the latest in the installed package @acme/n8n-nodes-crm
+  → Install or update the package in n8n → Settings → Community nodes, then run deploy again, or use --skip-node-check if it was installed by hand on the server
+
+Nothing was written to n8n.
+```
+
+- **Packages installed by hand on the server** are not in n8n's list, so their nodes are reported as not installed. Run `lift deploy --skip-node-check`: it does not read the packages, and says `Community nodes not checked (--skip-node-check)` when a workflow uses a community node.
+- **Private nodes** (`CUSTOM.*`, loaded from a folder of the server) and native n8n nodes are never checked: no error, no warning.
+- A missing node that is disabled in the workflow is a warning, and does not stop the target.
+- An older `typeVersion` is not reported: n8n gives only the latest one.
+- The AI tool variant of a node (its type with `Tool` or `HitlTool` at the end) is looked up under its own type, then under the type of the node.
+- When both nodes and credentials are missing, only the nodes are reported: fix them, then run again.
+- With `--all`, a missing node stops only the target that lacks it; the other targets still deploy.
+
+Reading the packages needs the `communityPackage:list` scope on the API key. When they cannot be read (scope missing, community packages turned off, server error), the deploy goes on with a warning that gives the reason, the fix and each node not checked, and the exit code does not change. A rejected key (401) or an unreachable instance stops the target as any other call does (exit 4 or 3).
+
+With `--json`, a stop on missing nodes gives `error` `"kind": "nodes-missing"` and a `missing` array. The report always has a `nodeCheck`: its `status` and its `nodes`, or `null` when the run stopped before the check ended.
+
+| `status` | `nodes` |
+| --- | --- |
+| `not-needed` | empty: no workflow uses a community node |
+| `checked` | the missing nodes, disabled ones included |
+| `not-checked` | every community node: the packages could not be read |
+| `skipped` | every community node: `--skip-node-check` |
+
+Each node of `missing` and `nodes` has its `workflow`, `node` (its name), `type`, `typeVersion`, `package`, `disabled`, `reason` (`package-not-installed`, `package-not-loaded`, `not-in-package`, `version-too-new`, or `not-checked`) and `latestVersion` (`null` unless the reason is `version-too-new`).
 
 ## Credentials
 
@@ -137,7 +181,7 @@ Why ids and not names: [ADR 0009](../adr/0009-lock-file-identity.md).
 
 ## Dry run
 
-`lift deploy --dry-run` reads the instance and shows what `deploy` would do, without writing anything: each workflow is listed as `would create`, `would recreate`, `would update`, `would restore`, `would skip` or `would fail`, and blockers (unreachable instance, rejected key, n8n too old, missing credentials) show as they would on a real deploy. The exit codes are the same. A real deploy does the same reads first, so the preview is what it would do right after.
+`lift deploy --dry-run` reads the instance and shows what `deploy` would do, without writing anything: each workflow is listed as `would create`, `would recreate`, `would update`, `would restore`, `would skip` or `would fail`, and blockers (unreachable instance, rejected key, n8n too old, missing community nodes, missing credentials) show as they would on a real deploy. The exit codes are the same. A real deploy does the same reads first, so the preview is what it would do right after.
 
 ```text
 lift deploy --dry-run · prod (https://your-n8n.example.com)

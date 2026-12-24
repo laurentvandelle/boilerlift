@@ -503,7 +503,7 @@ Run \`lift help <command>\` for the options of one command.
 
     expect(result).toEqual({
       exitCode: 0,
-      stdout: `Usage: lift deploy [--target <name> | --all] [--dry-run] [--json]
+      stdout: `Usage: lift deploy [--target <name> | --all] [--dry-run] [--skip-node-check] [--json]
 
 Deliver your workflows to your n8n instance as drafts
 
@@ -531,6 +531,14 @@ is written. Then a failed target does not stop the next ones. Two targets on the
 whose folders hold the same stable name would share one entry of boilerlift.lock.json: deploy refuses
 them before writing.
 
+When workflows use community nodes (from an npm package installed on the instance), deploy first
+reads the packages installed there, which needs the communityPackage:list scope. A node the
+instance cannot run stops that target before anything is written: its package is not installed or
+failed to load, the package does not have the node, or its typeVersion is newer than the installed
+one. A disabled node is only a warning. If the packages cannot be read, deploy goes on with a
+warning. A package installed by hand on the server is not in the list of n8n: use
+--skip-node-check. Native n8n nodes and private CUSTOM.* nodes are not checked.
+
 A node that picks a credential with credential('key') gets the n8n id and name of that key in
 ./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
 Before writing, deploy checks each id on the instance. A key the list lacks, an id gone from the
@@ -550,22 +558,24 @@ With one target declared, the command runs on it. With several, name one with --
 or run on every one in turn with --all.
 
 Options:
-      --dry-run        Show what deploy would do; write nothing
-      --json           Print the report as JSON
-  -t, --target <name>  Run on this target of boilerlift.config.ts
-      --all            Run on every target, in the order boilerlift.config.ts declares them
-  -h, --help           Show this help
+      --dry-run          Show what deploy would do; write nothing
+      --skip-node-check  Deploy without checking that the instance has the community nodes
+      --json             Print the report as JSON
+  -t, --target <name>    Run on this target of boilerlift.config.ts
+      --all              Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help             Show this help
 
 Exit codes:
-  0  Every workflow delivered, or nothing to deploy
-  1  Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
-  3  The n8n instance cannot be reached
-  4  The API key is rejected
-  5  At least one workflow failed; the others were delivered
-  6  The instance is older than n8n 2.35.0: nothing was written
-  7  A workflow was created but boilerlift.lock.json could not be written: the run stopped there
-  8  Workflows use credentials the target does not provide: nothing was written to it
-  9  Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+  0   Every workflow delivered, or nothing to deploy
+  1   Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
+  3   The n8n instance cannot be reached
+  4   The API key is rejected
+  5   At least one workflow failed; the others were delivered
+  6   The instance is older than n8n 2.35.0: nothing was written
+  7   A workflow was created but boilerlift.lock.json could not be written: the run stopped there
+  8   Workflows use credentials the target does not provide: nothing was written to it
+  9   Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+  16  Workflows use community nodes the instance cannot run: nothing was written to the target
 With --all, the exit code is the highest of the targets.
 `,
       stderr: '',

@@ -13,9 +13,9 @@ import {
 } from '#src/cli/cli.fake';
 import { deployCommand } from '#src/cli/commands/deploy/deploy.command';
 import { fakeCredentialEntry, fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
-import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
+import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
-import { FakeN8n, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
+import { FakeN8n, fakeCommunityPackage, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
 import { runCli } from '#src/cli/run-cli';
 
 const TEXT = { positionals: [], values: {} };
@@ -28,6 +28,8 @@ const CRM = fakeLocalWorkflow('crm-import', { path: 'workflows/crm/crm-import.wo
 const REPORT = fakeLocalWorkflow('daily-report', { name: 'Daily report' });
 const NEW = fakeLocalWorkflow('new', { name: 'New' });
 const FILES = [INVOICE, CRM, REPORT].map(fakeWorkflowFile);
+/** A workflow file with one community node, `Make PDF`, of package n8n-nodes-pdf in version 2. */
+const PDF_FILE = fakeWorkflowFile({ ...INVOICE, nodes: [fakeNode({ name: 'Make PDF', type: 'n8n-nodes-pdf.pdf', typeVersion: 2 })] });
 const HAND_ADDED = { id: 'h', name: 'hand-added' };
 
 const KEY_HINT = 'Create a key in n8n → Settings → n8n API, then set it as the apiKey of the target in boilerlift.config.ts, through the environment variable it reads';
@@ -194,6 +196,7 @@ Tag boilerlift:dev added to 3 workflows
       ],
       summary: { created: 1, recreated: 0, updated: 0, restored: 0, skipped: 1, failed: 0, notProcessed: 0 },
       warnings: [],
+      nodeCheck: { status: 'not-needed', nodes: [] },
       lockFile: { path: 'boilerlift.lock.json', changed: true },
       tag: { name: 'boilerlift:dev', added: 2 },
       error: null,
@@ -377,6 +380,7 @@ Nothing was written to n8n.
       results: [],
       summary: { created: 0, recreated: 0, updated: 0, restored: 0, skipped: 0, failed: 0, notProcessed: 0 },
       warnings: [],
+      nodeCheck: null,
       lockFile: { path: 'boilerlift.lock.json', changed: false },
       tag: { name: 'boilerlift:dev', added: 0 },
       error: {
@@ -546,6 +550,7 @@ n8n can still reject a write; this preview covers what reads can show.
       ],
       summary: { created: 1, recreated: 0, updated: 0, restored: 1, skipped: 0, failed: 0, notProcessed: 0 },
       warnings: ['daily-report: workflow rep1 was archived in n8n; deploy would bring it back as an unpublished draft'],
+      nodeCheck: { status: 'not-needed', nodes: [] },
       lockFile: { path: 'boilerlift.lock.json', changed: true },
       tag: { name: 'boilerlift:dev', added: 2 },
       error: null,
@@ -1091,6 +1096,64 @@ describe('deployCommand targets', () => {
 
     expect([result.exitCode, n8n.workflows.length]).toEqual([9, 0]);
   });
+
+  test('Should stop before any write and exit 16 when a dry run finds a community node the instance lacks', async () => {
+    const n8n = fakeN8n();
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) });
+
+    const result = await deployCommand.run(DRY_RUN, ctx);
+
+    expect([result.exitCode, n8n.requests.filter((request) => !request.startsWith('GET'))]).toEqual([16, []]);
+  });
+
+  test('Should list each missing node with its facts in the JSON error when the instance lacks a community node', async () => {
+    const n8n = fakeN8n({ communityPackages: [fakeCommunityPackage('n8n-nodes-pdf', { pdf: 1 })] });
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) });
+
+    const result = await deployCommand.run(JSON_INPUT, ctx);
+
+    const missing = [
+      { workflow: 'invoice-sync', node: 'Make PDF', type: 'n8n-nodes-pdf.pdf', typeVersion: 2, package: 'n8n-nodes-pdf', disabled: false, reason: 'version-too-new', latestVersion: 1 },
+    ];
+    expect(JSON.parse(result.stdout)).toMatchObject({ error: { kind: 'nodes-missing', missing }, nodeCheck: { status: 'checked', nodes: missing }, warnings: [], exitCode: 16 });
+  });
+
+  test('Should give the nodes left unchecked in the JSON report when --skip-node-check is set', async () => {
+    const n8n = fakeN8n();
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) });
+
+    const result = await deployCommand.run({ positionals: [], values: { json: true, 'skip-node-check': true } }, ctx);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      error: null,
+      nodeCheck: { status: 'skipped', nodes: [{ workflow: 'invoice-sync', node: 'Make PDF', reason: 'not-checked', latestVersion: null }] },
+      exitCode: 0,
+    });
+  });
+
+  test('Should give one warning sentence and the nodes not checked in the JSON report when the packages cannot be read', async () => {
+    const n8n = fakeN8n({ failures: [httpError('GET /api/v1/community-packages', 500, 'boom')] });
+    const ctx = context({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) });
+
+    const result = await deployCommand.run(JSON_INPUT, ctx);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      warnings: ['Community nodes not checked (GET /api/v1/community-packages → HTTP 500: boom). Check the logs of the n8n instance'],
+      nodeCheck: { status: 'not-checked', nodes: [{ node: 'Make PDF', reason: 'not-checked' }] },
+      exitCode: 0,
+    });
+  });
+
+  test('Should deploy the other targets and exit 16 when --all meets a target with a missing node', async () => {
+    const dev = fakeN8n();
+    const prod = fakeN8n();
+    const loadWorkflowFiles = (dir: string): Promise<ReturnType<typeof fakeWorkflowFile>[]> => Promise.resolve(dir === './dev' ? [PDF_FILE] : [fakeWorkflowFile(CRM)]);
+    const ctx = targetsContext({ loadWorkflowFiles, fetch: fakeN8nByOrigin({ [DEV_URL]: dev, [PROD_URL]: prod }) });
+
+    const result = await deployCommand.run(ALL, ctx);
+
+    expect([result.exitCode, dev.workflows.length, prod.workflows.length]).toEqual([16, 0, 1]);
+  });
 });
 
 // The whole output through runCli: exit code, stdout and stderr, byte for byte.
@@ -1173,6 +1236,10 @@ Tag boilerlift:dev added to 1 workflows
     "notProcessed": 0
   },
   "warnings": [],
+  "nodeCheck": {
+    "status": "not-needed",
+    "nodes": []
+  },
   "lockFile": {
     "path": "boilerlift.lock.json",
     "changed": true
@@ -1190,6 +1257,78 @@ Tag boilerlift:dev added to 1 workflows
     });
   });
 
+  test('Should list the missing nodes on stderr and the disabled ones as warnings when the instance lacks community nodes', async () => {
+    const nodes = [
+      fakeNode({ name: 'Make PDF', type: 'n8n-nodes-pdf.pdf' }),
+      fakeNode({ name: 'Old PDF', type: 'n8n-nodes-pdf.legacy', disabled: true }),
+    ];
+    const ctx = runCliContext({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([fakeWorkflowFile({ ...INVOICE, nodes })]) });
+
+    const result = await runCli(['deploy'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 16,
+      stdout: `lift deploy · dev (https://n8n.example.com)
+
+! invoice-sync: Old PDF (n8n-nodes-pdf.legacy, typeVersion 1): package n8n-nodes-pdf is not installed; the node is disabled, so it does not stop the deploy
+`,
+      stderr: `✗ GET /api/v1/community-packages : 1 community node missing on target dev, from n8n-nodes-pdf
+  invoice-sync: Make PDF (n8n-nodes-pdf.pdf, typeVersion 1)  package n8n-nodes-pdf is not installed
+  → Install or update the package in n8n → Settings → Community nodes, then run deploy again, or use --skip-node-check if it was installed by hand on the server
+
+Nothing was written to n8n.
+`,
+    });
+  });
+
+  test('Should warn once for the target, then name each node not checked, when the API key cannot list the packages', async () => {
+    const n8n = fakeN8n({ failures: [httpError('GET /api/v1/community-packages', 403, 'Forbidden')] });
+
+    const result = await runCli(['deploy'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift deploy · dev (https://n8n.example.com)
+
++ invoice-sync  created  https://n8n.example.com/workflow/w1
+! Community nodes not checked (GET /api/v1/community-packages : HTTP 403: Forbidden: the API key lacks the communityPackage:list scope)
+  → Give the API key of the target the communityPackage:list scope in n8n → Settings → n8n API, or create a key that has it
+  invoice-sync: Make PDF (n8n-nodes-pdf.pdf, typeVersion 2)
+
+1 created, 0 updated, 0 restored, 0 skipped, 0 failed.
+Tag boilerlift:dev added to 1 workflows
+
+→ lift publish  publishes the drafts
+→ commit boilerlift.lock.json  it was updated
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should say in one line that the nodes were not checked when --skip-node-check is given', async () => {
+    const n8n = fakeN8n();
+
+    const result = await runCli(['deploy', '--dry-run', '--skip-node-check'], runCliContext({ fetch: n8n.fetch, loadWorkflowFiles: () => Promise.resolve([PDF_FILE]) }));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift deploy --dry-run · dev (https://n8n.example.com)
+
++ invoice-sync  would create  workflows/invoice-sync.workflow.ts
+
+Would: 1 create, 0 update, 0 restore, 0 skip, 0 fail.
+Tag boilerlift:dev would be added to 1 workflows
+Community nodes not checked (--skip-node-check)
+Dry run: nothing was written.
+n8n can still reject a write; this preview covers what reads can show.
+
+→ lift deploy  applies it
+→ commit boilerlift.lock.json after lift deploy  it would update
+`,
+      stderr: '',
+    });
+  });
+
   test('Should print the usage error when an option is unknown', async () => {
     const ctx = runCliContext();
 
@@ -1200,7 +1339,7 @@ Tag boilerlift:dev added to 1 workflows
       stdout: '',
       stderr: `Unknown option '--nope'
 
-Usage: lift deploy [--target <name> | --all] [--dry-run] [--json]
+Usage: lift deploy [--target <name> | --all] [--dry-run] [--skip-node-check] [--json]
 
 Deliver your workflows to your n8n instance as drafts
 
@@ -1228,6 +1367,14 @@ is written. Then a failed target does not stop the next ones. Two targets on the
 whose folders hold the same stable name would share one entry of boilerlift.lock.json: deploy refuses
 them before writing.
 
+When workflows use community nodes (from an npm package installed on the instance), deploy first
+reads the packages installed there, which needs the communityPackage:list scope. A node the
+instance cannot run stops that target before anything is written: its package is not installed or
+failed to load, the package does not have the node, or its typeVersion is newer than the installed
+one. A disabled node is only a warning. If the packages cannot be read, deploy goes on with a
+warning. A package installed by hand on the server is not in the list of n8n: use
+--skip-node-check. Native n8n nodes and private CUSTOM.* nodes are not checked.
+
 A node that picks a credential with credential('key') gets the n8n id and name of that key in
 ./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
 Before writing, deploy checks each id on the instance. A key the list lacks, an id gone from the
@@ -1247,22 +1394,24 @@ With one target declared, the command runs on it. With several, name one with --
 or run on every one in turn with --all.
 
 Options:
-      --dry-run        Show what deploy would do; write nothing
-      --json           Print the report as JSON
-  -t, --target <name>  Run on this target of boilerlift.config.ts
-      --all            Run on every target, in the order boilerlift.config.ts declares them
-  -h, --help           Show this help
+      --dry-run          Show what deploy would do; write nothing
+      --skip-node-check  Deploy without checking that the instance has the community nodes
+      --json             Print the report as JSON
+  -t, --target <name>    Run on this target of boilerlift.config.ts
+      --all              Run on every target, in the order boilerlift.config.ts declares them
+  -h, --help             Show this help
 
 Exit codes:
-  0  Every workflow delivered, or nothing to deploy
-  1  Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
-  3  The n8n instance cannot be reached
-  4  The API key is rejected
-  5  At least one workflow failed; the others were delivered
-  6  The instance is older than n8n 2.35.0: nothing was written
-  7  A workflow was created but boilerlift.lock.json could not be written: the run stopped there
-  8  Workflows use credentials the target does not provide: nothing was written to it
-  9  Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+  0   Every workflow delivered, or nothing to deploy
+  1   Usage error, missing or invalid boilerlift.config.ts, unknown target, missing API key or workflows folder, targets sharing a workflow on one instance, or invalid workflow files
+  3   The n8n instance cannot be reached
+  4   The API key is rejected
+  5   At least one workflow failed; the others were delivered
+  6   The instance is older than n8n 2.35.0: nothing was written
+  7   A workflow was created but boilerlift.lock.json could not be written: the run stopped there
+  8   Workflows use credentials the target does not provide: nothing was written to it
+  9   Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
+  16  Workflows use community nodes the instance cannot run: nothing was written to the target
 With --all, the exit code is the highest of the targets.
 `,
     });
@@ -1371,6 +1520,7 @@ Nothing was written to n8n.
     "notProcessed": 0
   },
   "warnings": [],
+  "nodeCheck": null,
   "lockFile": {
     "path": "boilerlift.lock.json",
     "changed": false

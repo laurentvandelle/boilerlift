@@ -7,6 +7,7 @@ const STOPS_RUN: Record<DeployErrorKind, boolean> = {
   unreachable: true,
   'key-rejected': true,
   'drafts-unsupported': true,
+  'nodes-missing': true,
   'credential-scope-missing': true,
   'credentials-missing': true,
   'workflow-failed': false,

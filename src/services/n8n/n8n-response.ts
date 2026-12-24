@@ -3,9 +3,11 @@
 import { isRecord } from '#src/core/common/is-record';
 import { isTagId, isWorkflowId } from '#src/core/n8n/n8n-ids';
 import {
+  N8nCommunityPackage,
   N8nCredential,
   N8nExecution,
   N8nExecutionSummary,
+  N8nInstalledNode,
   N8nListedWorkflow,
   N8nNodeRun,
   N8nRunSource,
@@ -67,6 +69,11 @@ export interface CredentialPage {
 export const credentialPageParser: JsonParser<CredentialPage> = {
   expected: 'a page of credentials (data, nextCursor)',
   parse: (value) => parsePage(value, parseCredential),
+};
+
+export const communityPackageListParser: JsonParser<N8nCommunityPackage[]> = {
+  expected: 'a list of community packages (packageName, installedNodes)',
+  parse: (value) => parseList(value, parseCommunityPackage),
 };
 
 /** One page of `GET /executions`: its executions, and the cursor of the next page (`null` on the last one). */
@@ -177,6 +184,27 @@ function parseCredential(value: unknown): N8nCredential | undefined {
   return typeof id === 'string' && id !== '' && typeof name === 'string' && typeof type === 'string' && type !== ''
     ? { id, name, type }
     : undefined;
+}
+
+/** The name, the nodes and `failedLoading`, which n8n leaves out of a package that loaded. */
+function parseCommunityPackage(value: unknown): N8nCommunityPackage | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { packageName } = value;
+  const failedLoading = value.failedLoading ?? false;
+  const installedNodes = parseList(value.installedNodes, parseInstalledNode);
+  return typeof packageName === 'string' && packageName !== '' && typeof failedLoading === 'boolean' && installedNodes !== undefined
+    ? { packageName, failedLoading, installedNodes }
+    : undefined;
+}
+
+function parseInstalledNode(value: unknown): N8nInstalledNode | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { type, latestVersion } = value;
+  return typeof type === 'string' && typeof latestVersion === 'number' ? { type, latestVersion } : undefined;
 }
 
 /** A `{ data, nextCursor }` page of `parse` items. An omitted or empty `nextCursor` reads as the last page. */

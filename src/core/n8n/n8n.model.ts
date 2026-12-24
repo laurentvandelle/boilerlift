@@ -134,6 +134,20 @@ export interface N8nExecution extends N8nExecutionSummary {
   error?: { message: string; node?: string };
 }
 
+/** A node of an installed community package: its full type (`<package>.<node>`), and the one version of it the instance gives. */
+export interface N8nInstalledNode {
+  type: string;
+  latestVersion: number;
+}
+
+/** An npm package installed on the instance from its community nodes settings. The client defaults an omitted `failedLoading` to false. */
+export interface N8nCommunityPackage {
+  packageName: string;
+  /** The package is recorded as installed, but the instance could not load it: none of its nodes run. */
+  failedLoading: boolean;
+  installedNodes: N8nInstalledNode[];
+}
+
 export interface N8nClient {
   /** `GET /healthz`: is the instance up and reachable? */
   checkHealth(): Promise<Result<ProbeAnswer, ProbeFailure>>;
@@ -177,6 +191,11 @@ export interface N8nClient {
    * `credential:list` scope: a key without it answers 403.
    */
   listCredentials(): Promise<Result<ApiAnswer<N8nCredential[]>, ApiFailure>>;
+  /**
+   * `GET /api/v1/community-packages`, not paged: the community packages installed on the instance. A package installed by
+   * hand on the server is not listed. Needs the `communityPackage:list` scope: a key without it answers 403.
+   */
+  listCommunityPackages(): Promise<Result<ApiAnswer<N8nCommunityPackage[]>, ApiFailure>>;
   /** `GET /api/v1/tags`, every page: the tags of the instance. */
   listTags(): Promise<Result<ApiAnswer<N8nTag[]>, ApiFailure>>;
   /** `POST /api/v1/tags`: a new tag. A name the instance already has answers 409. */

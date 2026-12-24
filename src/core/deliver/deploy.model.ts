@@ -58,6 +58,7 @@ export type DeployResult = {
  * - `unreachable`: the instance gives no answer, or an answer that is not the n8n public API. Stops the run.
  * - `key-rejected`: the instance rejects the API key. Stops the run.
  * - `drafts-unsupported`: the instance is older than MIN_N8N_VERSION. Stops the run before any write.
+ * - `nodes-missing`: workflows use community nodes the instance cannot run. Stops the run before any write.
  * - `credential-scope-missing`: workflows use `credential()`, and the API key cannot list the credentials (403).
  *   Stops the run before any write.
  * - `credentials-missing`: workflows use credentials the target does not provide. Stops the run before any write.
@@ -68,6 +69,7 @@ export type DeployErrorKind =
   | 'unreachable'
   | 'key-rejected'
   | 'drafts-unsupported'
+  | 'nodes-missing'
   | 'credential-scope-missing'
   | 'credentials-missing'
   | 'workflow-failed'
@@ -88,9 +90,60 @@ export interface UnresolvedCredential extends MissingCredential {
   id?: string;
 }
 
-/** A deploy error. `credentials-missing` also carries each missing credential, sorted by key. */
+/** A community node a workflow uses: a node that comes from an npm package installed on the instance. */
+export interface CommunityNode {
+  workflow: StableName;
+  /** The name of the node in the workflow. */
+  node: string;
+  type: string;
+  typeVersion: number;
+  /** The npm package the node comes from: its type before the last dot. */
+  packageName: string;
+  /** The node is turned off in the workflow: a missing one is a warning, not a stop. */
+  disabled: boolean;
+}
+
+/**
+ * Why the instance cannot run a community node:
+ * - `package-not-installed`: its package is not in the list of the instance.
+ * - `package-not-loaded`: its package is installed but failed to load.
+ * - `not-in-package`: its installed package does not have the node.
+ * - `version-too-new`: its `typeVersion` is newer than `latestVersion`, the one the installed package has.
+ */
+export type MissingNodeReason =
+  | { reason: 'package-not-installed' | 'package-not-loaded' | 'not-in-package' }
+  | { reason: 'version-too-new'; latestVersion: number };
+
+/** A community node the instance cannot run as the workflow file writes it, and why. */
+export type MissingNode = CommunityNode & MissingNodeReason;
+
+/**
+ * How the node check of a target went, tagged by `status`:
+ * - `not-needed`: no workflow uses a community node, so the packages were not read.
+ * - `skipped`: `--skip-node-check`. It carries the community nodes left unchecked.
+ * - `not-checked`: the packages could not be read, and the deploy goes on. It carries the community nodes left
+ *   unchecked, and why with the fix (`cause`).
+ * - `checked`: the packages were read. It carries the missing nodes, disabled ones included, in the order of the workflows.
+ */
+export type NodeCheck =
+  | { status: 'not-needed' }
+  | { status: 'skipped'; nodes: CommunityNode[] }
+  | { status: 'not-checked'; nodes: CommunityNode[]; cause: WorkflowError }
+  | { status: 'checked'; missing: MissingNode[] };
+
+/** Why the node check stopped the run, with the check itself when the packages were read. */
+export interface NodeStop {
+  error: DeployError;
+  nodeCheck?: NodeCheck;
+}
+
+/**
+ * A deploy error. `credentials-missing` also carries each missing credential, sorted by key, and `nodes-missing` each
+ * missing node that is not disabled.
+ */
 export type DeployError =
-  | (WorkflowError & { kind: Exclude<DeployErrorKind, 'credentials-missing'> })
+  | (WorkflowError & { kind: Exclude<DeployErrorKind, 'credentials-missing' | 'nodes-missing'> })
+  | (WorkflowError & { kind: 'nodes-missing'; missing: MissingNode[] })
   | (WorkflowError & { kind: 'credentials-missing'; missing: UnresolvedCredential[] });
 
 /**
@@ -165,6 +218,8 @@ export type DeployReport = {
   lockFile: LockFileStatus;
   /** Absent when the target turns the tag off. */
   tag?: TargetTagStatus;
+  /** Absent when the run stopped before the node check ended. */
+  nodeCheck?: NodeCheck;
 } & RunEnd;
 
 export interface DeployInput {
@@ -181,6 +236,8 @@ export interface DeployInput {
    * Empty when the project has none.
    */
   credentials: readonly CredentialEntry[];
+  /** Deploys without the node check (`--skip-node-check`): the installed packages are not read. */
+  skipNodeCheck?: boolean;
 }
 
 /** One workflow in a deploy plan: the action a deploy would take, and what apply needs to take it. */
@@ -198,4 +255,6 @@ export type DeployPlan = {
    * update sends them back, so they stay as they are.
    */
   keptPinData: Map<StableName, Record<string, unknown>>;
+  /** Absent when the plan stopped before the node check ended. */
+  nodeCheck?: NodeCheck;
 } & RunEnd;
