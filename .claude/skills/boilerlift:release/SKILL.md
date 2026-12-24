@@ -175,7 +175,7 @@ gh run list --workflow release.yml --event pull_request --branch release/vX.Y.Z 
 gh run watch <databaseId> --exit-status
 ```
 
-The run may take a few seconds to appear. Its `release` job runs only for the merge of a release pull request (other closed pull requests show it skipped). It reads the merge commit and the Template branch, then runs `npm run verify` and `npm run build`, packs boilerlift once, and checks a fresh project from the Template branch against that `.tgz` (`npm install`, then `npm run verify`); the Template branch must fast-forward boilerlift-template `main`. Only then does it publish that `.tgz` as `boilerlift@X.Y.Z` to npm with provenance, tag the merge commit `vX.Y.Z`, and create the GitHub release whose body is the new CHANGELOG section. Last, it fast-forwards boilerlift-template `main` to the checked SHA, sets `"boilerlift": "^X.Y.Z"` there, commits `chore(release): vX.Y.Z`, tags it `vX.Y.Z`, and deletes the Template branch unless it is `main`. It comments the outcome (the release summary table) on the merged pull request.
+The run may take a few seconds to appear. Its `release` job runs only for the merge of a release pull request (other closed pull requests show it skipped). It reads the merge commit and the Template branch, then runs `npm run verify` and `npm run build`, packs boilerlift once, and checks a fresh project from the Template branch against that `.tgz` (`npm install`, then `npm run verify`); the Template branch must fast-forward boilerlift-template `main`. Only then does it publish that `.tgz` as `boilerlift@X.Y.Z` to npm with provenance, tag the merge commit `vX.Y.Z`, and create the GitHub release whose body is the new CHANGELOG section. It then waits until npm serves the version, up to 15 minutes, since npm accepts a package a few minutes before it can be installed. Last, it fast-forwards boilerlift-template `main` to the checked SHA, sets `"boilerlift": "^X.Y.Z"` there, commits `chore(release): vX.Y.Z`, tags it `vX.Y.Z`, and deletes the Template branch unless it is `main`. It comments the outcome (the release summary table) on the merged pull request.
 
 Report the run URL and its outcome:
 
@@ -184,7 +184,9 @@ Report the run URL and its outcome:
 
 ## When a release is half done
 
-Every step of `.github/workflows/release.yml` checks before it acts: it skips the npm publish when `npm view boilerlift@X.Y.Z` returns a version, the tag when `vX.Y.Z` exists, the GitHub release when it exists, and the boilerlift-template step when boilerlift-template has the tag `vX.Y.Z` (it only tags `main` when `main` already depends on `^X.Y.Z`). Its job summary, and its comment on the release pull request, list npm, tag, GitHub release and boilerlift-template as published, skipped (already done) or not done.
+Every step of `.github/workflows/release.yml` checks before it acts: it skips the npm publish when `npm view boilerlift@X.Y.Z` returns a version, the tag when `vX.Y.Z` exists, the GitHub release when it exists, and the boilerlift-template step when boilerlift-template has the tag `vX.Y.Z` (it only tags `main` when `main` already depends on `^X.Y.Z`). Its job summary, and its comment on the release pull request, list npm, tag, GitHub release and boilerlift-template as published, skipped (already done) or not done; npm is `accepted by npm, not confirmed available` when the run did not see npm serve the version.
+
+When `Wait until npm serves the version` timed out, re-run only once `npm view boilerlift@X.Y.Z version` prints the version: before that, the run would publish it again, and npm refuses a version it already has.
 
 Once the cause is fixed and the maintainer asks to finish, re-run the failed run (`gh run rerun <databaseId>`), or, when the merge commit of the release pull request is the head of `main` (`git ls-remote origin refs/heads/main`), dispatch the workflow on `main`, with the Template branch of the release pull request:
 
