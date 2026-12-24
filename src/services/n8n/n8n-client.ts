@@ -5,6 +5,7 @@ import { createHttp, jsonBody, textBody } from '#src/services/http/http';
 import { HttpAnswer, HttpFailure } from '#src/services/http/http.model';
 import { N8nClientOptions } from '#src/services/n8n/n8n-client.model';
 import {
+  communityPackageListParser,
   credentialPageParser,
   executionPageParser,
   executionParser,
@@ -139,6 +140,7 @@ export function createN8nClient({ config, fetch, timeoutMs }: N8nClientOptions):
       http.postRequest(`${workflowUrl(id)}/unarchive`, { headers: auth, response: jsonBody(workflowSummaryParser) }),
     deleteWorkflow: (id) => http.deleteRequest(workflowUrl(id), { headers: auth, response: jsonBody(workflowSummaryParser) }),
     listCredentials,
+    listCommunityPackages: () => http.getRequest(`${api}/community-packages`, { headers: auth, response: jsonBody(communityPackageListParser) }),
     listTags,
     createTag: (name) => http.postRequest(`${api}/tags`, { headers: auth, body: { name }, response: jsonBody(tagParser) }),
     updateWorkflowTags: (id, tags) =>

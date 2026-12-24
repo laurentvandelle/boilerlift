@@ -461,6 +461,42 @@ describe('createN8nClient public API calls', () => {
     expect(result).toMatchObject({ ok: false, error: { kind: 'invalid-response', call: 'GET /api/v1/credentials' } });
   });
 
+  test('Should read the name, the nodes and the load state of each package when it lists the community packages', async () => {
+    const node = { name: 'PDF', type: 'n8n-nodes-pdf.pdf', latestVersion: 1.1 };
+    const { fetch, calls } = fakeFetch(() =>
+      Promise.resolve(json([{ packageName: 'n8n-nodes-pdf', installedVersion: '1.0.0', installedNodes: [node] }, { packageName: 'n8n-nodes-broken', installedNodes: [], failedLoading: true }])),
+    );
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.listCommunityPackages();
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        call: 'GET /api/v1/community-packages',
+        status: 200,
+        body: [
+          { packageName: 'n8n-nodes-pdf', failedLoading: false, installedNodes: [{ type: 'n8n-nodes-pdf.pdf', latestVersion: 1.1 }] },
+          { packageName: 'n8n-nodes-broken', failedLoading: true, installedNodes: [] },
+        ],
+      },
+    });
+    expect(calls.map(({ url, init }) => [url, init?.headers])).toEqual([['https://n8n.example.com/api/v1/community-packages', expect.objectContaining({ 'X-N8N-API-KEY': 'secret' })]]);
+  });
+
+  test.each([
+    ['the body is not a list', { data: [] }],
+    ['a package has no node list', [{ packageName: 'n8n-nodes-pdf' }]],
+    ['a node has no latest version', [{ packageName: 'n8n-nodes-pdf', installedNodes: [{ type: 'n8n-nodes-pdf.pdf' }] }]],
+  ])('Should fail as an invalid response when %s in the community packages', async (_case, body) => {
+    const { fetch } = fakeFetch(() => Promise.resolve(json(body)));
+    const client = createN8nClient({ config: CONFIG, fetch });
+
+    const result = await client.listCommunityPackages();
+
+    expect(result).toMatchObject({ ok: false, error: { kind: 'invalid-response', call: 'GET /api/v1/community-packages' } });
+  });
+
   test('Should fail as an invalid response when a tag page has no data list', async () => {
     const { fetch } = fakeFetch(() => Promise.resolve(json({ nextCursor: null })));
     const client = createN8nClient({ config: CONFIG, fetch });

@@ -9,6 +9,7 @@ import {
   ConnectedTarget,
   N8nApi,
   N8nClient,
+  N8nCommunityPackage,
   N8nCredential,
   N8nExecution,
   N8nExecutionSummary,
@@ -46,6 +47,8 @@ export interface FakeN8nOptions {
   tags?: FakeTag[];
   /** The credentials of the instance, that `GET /credentials` lists (build them with fakeCredential). */
   credentials?: N8nCredential[];
+  /** The community packages of the instance, that `GET /community-packages` lists (build them with fakeCommunityPackage). */
+  communityPackages?: N8nCommunityPackage[];
   /** The API spec the instance serves. The default one supports drafts. */
   spec?: string;
   /**
@@ -135,6 +138,12 @@ export function fakeCredential(name: string, overrides: Partial<N8nCredential> =
   return { id: `${name}-id`, name, type: 'httpHeaderAuth', ...overrides };
 }
 
+/** An installed community package that loaded, with its nodes by name and the latest version of each: `{ pdf: 2 }` is `<packageName>.pdf`. */
+export function fakeCommunityPackage(packageName: string, nodes: Record<string, number>, overrides: Partial<N8nCommunityPackage> = {}): N8nCommunityPackage {
+  const installedNodes = Object.entries(nodes).map(([name, latestVersion]) => ({ type: `${packageName}.${name}`, latestVersion }));
+  return { packageName, failedLoading: false, installedNodes, ...overrides };
+}
+
 /** A tag as the instance holds it. */
 export function fakeTag({ id, name }: FakeTag): N8nTag {
   return { id: fakeTagId(id), name };
@@ -168,6 +177,7 @@ export function fakeN8n({
   workflows: seed = [],
   tags: tagSeed = [],
   credentials: credentialSeed = [],
+  communityPackages = [],
   spec = DRAFT_SPEC,
   failures = [],
   execution = {},
@@ -277,6 +287,7 @@ export function fakeN8n({
         return structuredClone(workflow);
       }),
     listCredentials: () => answer(`GET ${API_PATH}/credentials`, (call) => answered(call, structuredClone(credentials))),
+    listCommunityPackages: () => answer(`GET ${API_PATH}/community-packages`, (call) => answered(call, structuredClone(communityPackages))),
     listTags: () => answer(`GET ${API_PATH}/tags`, (call) => answered(call, structuredClone(tags))),
     createTag: (name) =>
       answer(`POST ${API_PATH}/tags`, (call) => {
@@ -390,6 +401,8 @@ export function fakeN8n({
       return isWorkflowBody(body) ? respond(await client.createWorkflow(body)) : invalidBody();
     case 'GET credentials':
       return respondPage(await client.listCredentials(), url);
+    case 'GET community-packages':
+      return respond(await client.listCommunityPackages());
     case 'GET executions': {
       const workflowId = url.searchParams.get('workflowId') ?? '';
       if (!isWorkflowId(workflowId)) {
