@@ -3,7 +3,7 @@
 // describe the nodes, .add() and .to() connect them, and sdkWorkflow() adds the settings. Edit a parameter, then
 // deploy again to get a draft.
 import { node, trigger, workflow } from '@n8n/workflow-sdk';
-import { sdkWorkflow } from '../../common/workflow.ts';
+import { sdkWorkflow } from '#common/workflow';
 
 const manual = trigger({
   type: 'n8n-nodes-base.manualTrigger',

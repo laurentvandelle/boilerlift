@@ -56,7 +56,7 @@ Releases go through a release pull request. Only the merge of a release pull req
 
 ## Boundaries
 
-- `debug/` uses only the built `dist/` (it runs `dist/bin.js` and depends on `boilerlift` as `file:../dist`). It never imports from `src/`.
+- `debug/` uses only the built `dist/` (it runs `dist/bin.js` and depends on `boilerlift` as `file:..`, whose `package.json` exports only `dist/`, as an installed package does). It never imports from `src/`.
 
 No check enforces this. `tsconfig.json` excludes `debug/` and ESLint ignores it. Boundaries inside `src/` are in `src/AGENTS.md`.
 

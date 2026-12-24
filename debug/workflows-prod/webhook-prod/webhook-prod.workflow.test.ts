@@ -2,11 +2,10 @@
 // runs them for real on the instance of debug/.env: each call creates a `[lift test]` workflow, runs it, then removes it.
 // Run `npm run build` at the repository root first (the function comes from dist/), and
 // `npm start -- creds sync --target prod` for the credential of the webhook.
-// The import ends in `.js` only here, since dist/ has no package.json: a project that installs boilerlift imports
-// 'boilerlift/testing'.
-import { runTemporaryWorkflow } from 'boilerlift/testing.js';
+// #workflows-prod/ is the workflows-prod/ folder (`imports` in debug/package.json).
+import { runTemporaryWorkflow } from 'boilerlift/testing';
 import { expect, test } from 'vitest';
-import webhookProd from './webhook-prod.workflow.ts';
+import webhookProd from '#workflows-prod/webhook-prod/webhook-prod.workflow';
 
 // The maximum wait for the run is in seconds, the timeout of a Vitest test in milliseconds.
 const RUN_TIMEOUT_S = 60;
