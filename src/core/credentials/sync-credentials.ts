@@ -1,4 +1,4 @@
-import { UNKNOWN_CREDENTIAL_TYPE, findCredentialUses } from '#src/core/compile/credential';
+import { findCredentialUses, isUnknownCredentialType } from '#src/core/compile/credential';
 import { credentialsFilePath } from '#src/core/compile/credential-lists';
 import { CredentialEntry, MissingCredential } from '#src/core/compile/credential.model';
 import { CredentialsWriter, SyncError, SyncInput, SyncReport } from '#src/core/credentials/credentials.model';
@@ -105,7 +105,7 @@ function missingCredentials({ files, knownTypes }: SyncInput, listed: ReadonlySe
     }
     const entry = missing.get(use.key) ?? {
       key: use.key,
-      type: knownTypes.get(use.key) ?? (use.type === UNKNOWN_CREDENTIAL_TYPE ? undefined : use.type),
+      type: knownTypes.get(use.key) ?? (isUnknownCredentialType(use.type) ? undefined : use.type),
       workflows: [],
     };
     if (!entry.workflows.includes(use.workflow)) {

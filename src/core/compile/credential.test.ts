@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { UNKNOWN_CREDENTIAL_TYPE, credential, defineCredentials, findCredentialUses, isCredentialMarker } from '#src/core/compile/credential';
+import { credential, defineCredentials, findCredentialUses, isCredentialMarker, isUnknownCredentialType } from '#src/core/compile/credential';
 import { fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
 import { fakeNode } from '#src/core/compile/workflow.fake';
 
@@ -12,11 +12,12 @@ describe('credential', () => {
     expect(slot).toEqual({ gmailOAuth2: { boilerlift: 'credential', key: 'gmail-sales' } });
   });
 
-  test('Should store the marker under the unknown type when no list registered the key', () => {
+  test('Should store the marker under an unknown type of its own when no list registered the key', () => {
     // @ts-expect-error -- 'never-listed' is in no list: the editor flags it, and the marker still records it.
     const slot = credential('never-listed');
 
-    expect(slot).toEqual({ [UNKNOWN_CREDENTIAL_TYPE]: { boilerlift: 'credential', key: 'never-listed' } });
+    expect(slot).toEqual({ 'unknown:never-listed': { boilerlift: 'credential', key: 'never-listed' } });
+    expect(Object.keys(slot).every(isUnknownCredentialType)).toBe(true);
   });
 });
 

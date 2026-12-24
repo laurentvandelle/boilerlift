@@ -1,7 +1,7 @@
-import { UNKNOWN_CREDENTIAL_TYPE, findCredentialUses, isCredentialMarker } from '#src/core/compile/credential';
+import { findCredentialUses, isCredentialMarker, isUnknownCredentialType } from '#src/core/compile/credential';
 import { credentialsFilePath } from '#src/core/compile/credential-lists';
 import { CredentialEntry, CredentialUse } from '#src/core/compile/credential.model';
-import { LocalWorkflow, WorkflowNode } from '#src/core/compile/workflow.model';
+import { LocalWorkflow, WorkflowContent, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
 import { CredentialResolution, ResolutionError, UnresolvedCredential } from '#src/core/deliver/deploy.model';
@@ -16,7 +16,9 @@ import { N8nCredential } from '#src/core/n8n/n8n.model';
  * its type changed there. A credential renamed in n8n keeps its id: it resolves, under its current name. Deploy, status
  * and publish share it, so all three compare the same resolved content; each hint names `command` to run again.
  */
-export async function resolveCredentials({ workflows, client, target, credentials, command }: CredentialResolution): Promise<Result<LocalWorkflow[], ResolutionError>> {
+export async function resolveCredentials<W extends WorkflowContent & { path: string } = LocalWorkflow>(
+  { workflows, client, target, credentials, command }: CredentialResolution<W>,
+): Promise<Result<W[], ResolutionError>> {
   const uses = findCredentialUses(workflows.map((workflow) => ({ path: workflow.path, content: workflow })));
   if (uses.length === 0) {
     return ok(workflows);
@@ -81,7 +83,7 @@ function unresolved(
 
 function describeMissing(use: CredentialUse, entry: CredentialEntry | undefined, live: ReadonlyMap<string, N8nCredential>): UnresolvedCredential {
   if (entry === undefined) {
-    return { key: use.key, type: use.type === UNKNOWN_CREDENTIAL_TYPE ? undefined : use.type, workflows: [], reason: 'not-listed' };
+    return { key: use.key, type: isUnknownCredentialType(use.type) ? undefined : use.type, workflows: [], reason: 'not-listed' };
   }
   return { key: use.key, type: entry.type, id: entry.id, workflows: [], reason: live.has(entry.id) ? 'type-changed' : 'gone' };
 }

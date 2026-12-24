@@ -67,7 +67,7 @@ describe('credsSyncCommand', () => {
     });
     const ctx = context({
       fetch: fakeN8n().fetch,
-      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'unknown')] }),
+      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'unknown:gmail-sales')] }),
       ...folder.context,
     });
 
@@ -103,7 +103,7 @@ describe('credsSyncCommand', () => {
   test('Should print the list and the missing keys of the target as JSON when --json is set', async () => {
     const ctx = context({
       fetch: fakeN8n({ credentials: [fakeCredential('Slack', { id: '7', type: 'slackApi' })] }).fetch,
-      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown')] }),
+      loadWorkflowFiles: workflowFolders({ './workflows': [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown:ghost')] }),
     });
 
     const result = await credsSyncCommand.run(JSON_INPUT, ctx);

@@ -20,10 +20,8 @@ export type WorkflowFileLoader = (folder: string) => Promise<WorkflowFile[]>;
  */
 export type StableName = string & { readonly __brand: 'StableName' };
 
-/** A local workflow ready to deliver. */
-export interface LocalWorkflow {
-  stableName: StableName;
-  path: string;
+/** What a workflow file exports, once checked. */
+export interface WorkflowContent {
   name: string;
   /** Every node has the fields `WorkflowNode` requires: the loader checked them. */
   nodes: WorkflowNode[];
@@ -34,6 +32,12 @@ export interface LocalWorkflow {
    * pins of the instance; `{}` clears them.
    */
   pinData?: Record<string, unknown[]>;
+}
+
+/** A local workflow ready to deliver. */
+export interface LocalWorkflow extends WorkflowContent {
+  stableName: StableName;
+  path: string;
 }
 
 export type LoadProblemKind = 'invalid-name' | 'duplicate-name' | 'unreadable' | 'invalid-shape';

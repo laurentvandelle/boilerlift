@@ -7,7 +7,6 @@
     "strict": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
-    "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "types": ["node"],
@@ -15,5 +14,5 @@
       "boilerlift": ["../dist/index.d.ts"]
     }
   },
-  "include": ["main.ts", "boilerlift.config.ts", "workflows/**/*.ts", "workflows-prod/**/*.ts", "credentials/*.ts", "common/*.ts"]
+  "include": ["main.ts", "boilerlift.config.ts", "vitest.config.ts", "workflows/**/*.ts", "workflows-prod/**/*.ts", "credentials/*.ts", "common/*.ts"]
 }

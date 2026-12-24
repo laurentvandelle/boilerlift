@@ -122,7 +122,7 @@ declare module 'boilerlift' {
   test('Should report the old key missing with its known type when a used credential was renamed', async () => {
     const { report } = await sync({
       credentials: [fakeCredential('Gmail team', { type: 'gmailOAuth2' })],
-      files: [fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'unknown')],
+      files: [fakeWorkflowFileUsing('workflows/invoice-sync.workflow.ts', ['gmail-sales'], 'unknown:gmail-sales')],
       knownTypes: new Map([['gmail-sales', 'gmailOAuth2']]),
     });
 
@@ -154,7 +154,7 @@ declare module 'boilerlift' {
   });
 
   test('Should give no type when no list ever held the missing key', async () => {
-    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown')] });
+    const { report } = await sync({ files: [fakeWorkflowFileUsing('workflows/a.workflow.ts', ['ghost'], 'unknown:ghost')] });
 
     expect(report).toMatchObject({ missing: [{ key: 'ghost', type: undefined }] });
   });

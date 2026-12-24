@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isItemList } from '#src/core/compile/load-smokes';
 import { isSmokeMatcher, matches } from '#src/core/compile/smoke-matchers';
 import { LocalSmoke, SmokeItem, SmokeNodeItems } from '#src/core/compile/smoke.model';
-import { LoadProblem, LocalWorkflow, StableName, WorkflowNode } from '#src/core/compile/workflow.model';
+import { LoadProblem, LocalWorkflow, StableName, WorkflowContent, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
 import { N8nListedWorkflow, N8nNodeRun, N8nWorkflowBody } from '#src/core/n8n/n8n.model';
@@ -93,24 +93,40 @@ export interface SmokeTemp {
   webhookNode: string;
 }
 
+/** The smoke temp workflow of `workflow` (its `credential()` markers resolved) for `smoke`, named after `runId`. */
+export function buildSmokeTemp(workflow: LocalWorkflow, smoke: TempStart, runId: string): SmokeTemp {
+  return buildTemp(workflow, smoke, { name: smokeTempName(workflow.name, runId), webhookPath: `lift-smoke-${runId}`, webhookNode: WEBHOOK_NODE });
+}
+
+/** What a temporary workflow starts from: its trigger, the items that trigger outputs, and the mocks by node name. */
+export type TempStart = Pick<LocalSmoke, 'trigger' | 'mocks'> & { input: readonly SmokeItem[] };
+
+/** How a temporary workflow is named on the instance: its name, its webhook path, and the name of its webhook node. */
+export interface TempNaming {
+  name: string;
+  webhookPath: string;
+  /** Gets a number after it when the workflow already has a node of that name. */
+  webhookNode: string;
+}
+
 /**
- * The smoke temp workflow of `workflow` (its `credential()` markers resolved) for `smoke`, named after `runId`:
- * - the trigger of the smoke file becomes a node of the same name that outputs `input`, started by a webhook that
+ * The temporary workflow of `workflow` (its `credential()` markers resolved), for a smoke test or a temporary workflow
+ * test:
+ * - the trigger of `start` becomes a node of the same name that outputs `input`, started by a webhook that
  *   answers at once (`responseMode: onReceived`); every other trigger is removed with its connections;
  * - each node of `mocks` becomes a node of the same name that outputs its mock, on its first output, and never runs;
  * - each Respond to Webhook node becomes a node that passes its input on and answers nothing;
  * - the settings keep every value but the error workflow, and save the data of every execution so it can be read;
  * - the pin data of the file is not sent.
  */
-export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 'trigger' | 'mocks'> & { input: readonly SmokeItem[] }, runId: string): SmokeTemp {
-  const webhookPath = `lift-smoke-${runId}`;
-  const removed = new Set(workflow.nodes.filter((node) => node.name !== smoke.trigger && isTriggerNode(node)).map((node) => node.name));
+export function buildTemp(workflow: WorkflowContent, start: TempStart, { name, webhookPath, webhookNode }: TempNaming): SmokeTemp {
+  const removed = new Set(workflow.nodes.filter((node) => node.name !== start.trigger && isTriggerNode(node)).map((node) => node.name));
   const nodes: WorkflowNode[] = [];
   for (const node of workflow.nodes) {
     if (removed.has(node.name)) {
       continue;
     }
-    const items = node.name === smoke.trigger ? smoke.input : smoke.mocks[node.name];
+    const items = node.name === start.trigger ? start.input : start.mocks[node.name];
     if (items !== undefined) {
       nodes.push(outputNode(node, items));
     } else if (node.type === RESPOND_TO_WEBHOOK) {
@@ -119,8 +135,8 @@ export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 
       nodes.push(node);
     }
   }
-  const trigger = workflow.nodes.find((node) => node.name === smoke.trigger);
-  const webhook = webhookName(workflow.nodes);
+  const trigger = workflow.nodes.find((node) => node.name === start.trigger);
+  const webhook = freeName(webhookNode, workflow.nodes);
   const [x, y] = trigger?.position ?? [0, 0];
   nodes.unshift({
     name: webhook,
@@ -130,7 +146,7 @@ export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 
     webhookId: webhookPath,
     parameters: { httpMethod: 'POST', path: webhookPath, responseMode: 'onReceived', options: {} },
   });
-  const connections: Record<string, unknown> = { [webhook]: { main: [[{ node: smoke.trigger, type: 'main', index: 0 }]] } };
+  const connections: Record<string, unknown> = { [webhook]: { main: [[{ node: start.trigger, type: 'main', index: 0 }]] } };
   for (const [source, outputs] of Object.entries(workflow.connections)) {
     if (!removed.has(source)) {
       connections[source] = withoutEdgesTo(outputs, removed);
@@ -139,7 +155,7 @@ export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 
   const { errorWorkflow: _errorWorkflow, ...settings } = workflow.settings;
   return {
     body: {
-      name: smokeTempName(workflow.name, runId),
+      name,
       nodes,
       connections,
       settings: { ...settings, saveDataSuccessExecution: 'all', saveDataErrorExecution: 'all' },
@@ -166,12 +182,12 @@ function passThroughNode(node: WorkflowNode): WorkflowNode {
   return { ...(node.id === undefined ? {} : { id: node.id }), name: node.name, type: 'n8n-nodes-base.noOp', typeVersion: 1, position: node.position, parameters: {} };
 }
 
-/** `WEBHOOK_NODE`, or with a number after it when the workflow already has a node of that name. */
-function webhookName(nodes: readonly WorkflowNode[]): string {
+/** `wanted`, or with a number after it when the workflow already has a node of that name. */
+function freeName(wanted: string, nodes: readonly WorkflowNode[]): string {
   const names = new Set(nodes.map((node) => node.name));
-  let name = WEBHOOK_NODE;
+  let name = wanted;
   for (let index = 2; names.has(name); index += 1) {
-    name = `${WEBHOOK_NODE} ${index}`;
+    name = `${wanted} ${index}`;
   }
   return name;
 }

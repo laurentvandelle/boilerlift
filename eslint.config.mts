@@ -19,8 +19,8 @@ const noBarrelOrRelative = {
 const CORE = ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api', 'config', 'n8n', 'native-nodes', 'connection', 'common'];
 
 /**
- * The src/services/ folders: adapters to the outside world. Only cli/targets-need.ts imports services/n8n/ and services/jsdelivr/, and only
- * cli/node-context.ts imports services/fs/ and services/git/ (src/services/AGENTS.md).
+ * The src/services/ folders: adapters to the outside world. In cli/, only targets-need.ts imports services/n8n/ and services/jsdelivr/, and only
+ * node-context.ts imports services/fs/ and services/git/. testing.ts imports services/fs/ and services/n8n/ (src/services/AGENTS.md).
  */
 const SERVICES = ['services-http', 'services-n8n', 'services-jsdelivr', 'services-fs', 'services-git'];
 
@@ -200,6 +200,7 @@ export default tseslint.config(
         { type: 'diff', pattern: 'src/core/diff' },
         { type: 'smoke', pattern: 'src/core/smoke' },
         { type: 'publish', pattern: 'src/core/publish' },
+        { type: 'temporary-test', pattern: 'src/core/temporary-test' },
         { type: 'clean', pattern: 'src/core/clean' },
         { type: 'reset', pattern: 'src/core/reset' },
         { type: 'removal', pattern: 'src/core/removal' },
@@ -234,6 +235,7 @@ export default tseslint.config(
         { category: 'n8n-client', pattern: 'src/services/n8n/n8n-client.ts' },
         { category: 'bin', pattern: 'src/bin.ts' },
         { category: 'index', pattern: 'src/index.ts' },
+        { category: 'testing', pattern: 'src/{testing,testing.test}.ts' },
       ],
     },
     rules: {
@@ -291,6 +293,12 @@ export default tseslint.config(
               // then publishes the drafts through the n8n/ port.
               from: { element: { type: 'publish' } },
               allow: { to: { element: { type: ['publish', 'smoke', 'status', 'lock', 'compile', 'config', 'n8n'] } } },
+            },
+            {
+              // temporary-test/ is runTemporaryWorkflow of boilerlift/testing: it resolves the credential markers through
+              // deliver/, then builds, runs and removes a temporary workflow through smoke/ (ADR 0028).
+              from: { element: { type: 'temporary-test' } },
+              allow: { to: { element: { type: ['temporary-test', 'smoke', 'status', 'deliver', 'compile', 'config', 'n8n'] } } },
             },
             {
               // clean/ works out the removed workflows by the ids of the lock file; removal/ reads and removes them.
@@ -408,20 +416,31 @@ export default tseslint.config(
               from: { file: { categories: 'index' } },
               allow: { to: { element: { type: ['compile', 'config'] } } },
             },
+            {
+              // testing (the package subpath boilerlift/testing) wires core/temporary-test/ to the process, as
+              // node-context.ts and targets-need.ts do for the CLI, which it never imports.
+              from: { file: { categories: 'testing' } },
+              allow: { to: { element: { type: ['temporary-test', 'compile', 'config', 'services-fs', 'services-n8n'] } } },
+            },
+            {
+              // Its test imports it, and runs it on the shared n8n fake.
+              from: { file: { categories: 'testing' } },
+              allow: { to: [{ file: { categories: 'testing' } }, { element: { type: 'n8n' }, file: { categories: 'fake' } }] },
+            },
             // 5. The allowlist already blocks these edges. These policies only name the rule in the error.
             {
               from: { element: { type: 'compile' } },
-              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'n8n', 'connection'] } } },
+              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'temporary-test', 'clean', 'reset', 'removal', 'lock', 'credentials', 'n8n', 'connection'] } } },
               message: 'compile/ imports only compile/, config/ and common/: it never imports deliver/ and makes no network call (src/core/AGENTS.md).',
             },
             {
               from: { element: { type: ['config', 'n8n', 'native-nodes', 'common'] } },
-              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
+              disallow: { to: { element: { type: ['compile', 'deliver', 'status', 'diff', 'smoke', 'publish', 'temporary-test', 'clean', 'reset', 'removal', 'lock', 'credentials', 'api'] } } },
               message: 'A shared core/ folder imports neither compile/, deliver/, status/, diff/, smoke/, publish/, clean/, reset/, removal/, lock/, credentials/ nor api/ (src/core/AGENTS.md).',
             },
             {
               from: { element: { type: 'lock' } },
-              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'clean', 'reset', 'removal', 'credentials', 'config', 'connection'] } } },
+              disallow: { to: { element: { type: ['deliver', 'status', 'diff', 'smoke', 'publish', 'temporary-test', 'clean', 'reset', 'removal', 'credentials', 'config', 'connection'] } } },
               message: 'lock/ imports only compile/, n8n/ and common/: every command reads the lock file, so it knows no stage (src/core/AGENTS.md).',
             },
             {
@@ -429,14 +448,18 @@ export default tseslint.config(
               disallow: { to: { element: { type: 'connection' } } },
               message: 'deliver/ does not import connection/, the checks behind ping.',
             },
-            // 6. n8n-client.ts is the fetch adapter. Only services/n8n/ and cli/targets-need.ts, which builds the client of each
-            // target from ctx.fetch, import it. Every other folder uses the N8nClient port.
+            // 6. n8n-client.ts is the fetch adapter. Only services/n8n/, cli/targets-need.ts, which builds the client of each
+            // target from ctx.fetch, and testing.ts import it. Every other folder uses the N8nClient port.
             {
               disallow: { to: { file: { categories: 'n8n-client' } } },
-              message: 'Import the N8nClient port from #src/core/n8n/n8n.model: only services/n8n/ and cli/targets-need.ts import n8n-client.ts.',
+              message: 'Import the N8nClient port from #src/core/n8n/n8n.model: only services/n8n/, cli/targets-need.ts and testing.ts import n8n-client.ts.',
             },
             {
               from: { element: { type: 'services-n8n' } },
+              allow: { to: { file: { categories: 'n8n-client' } } },
+            },
+            {
+              from: { file: { categories: 'testing' } },
               allow: { to: { file: { categories: 'n8n-client' } } },
             },
             // 7. Test runner: nobody, then tests.

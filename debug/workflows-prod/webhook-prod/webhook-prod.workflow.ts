@@ -5,8 +5,8 @@
 // key the instance lacks, deploy stops before writing and names the missing credential.
 // The Hello node is a Code node: code() turns sayHello of webhook-prod.code.ts into its jsCode, with crypto required.
 import { node, trigger, workflow } from '@n8n/workflow-sdk';
-import { code, credential, sdkWorkflow } from '../../common/workflow.ts';
-import { sayHello } from './webhook-prod.code.ts';
+import { code, credential, sdkWorkflow } from '#common/workflow';
+import { sayHello } from '#workflows-prod/webhook-prod/webhook-prod.code';
 
 const manual = trigger({
   type: 'n8n-nodes-base.manualTrigger',

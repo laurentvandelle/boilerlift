@@ -1,5 +1,5 @@
 import { CredentialEntry, MissingCredential } from '#src/core/compile/credential.model';
-import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
+import { LocalWorkflow, WorkflowContent, StableName } from '#src/core/compile/workflow.model';
 import { ApiFailure, N8nClient, N8nTag, WorkflowId } from '#src/core/n8n/n8n.model';
 import { NativeNodeSource } from '#src/core/native-nodes/native-nodes.model';
 
@@ -206,12 +206,12 @@ export type CredentialError =
   | (WorkflowError & { kind: 'credential-scope-missing' })
   | (WorkflowError & { kind: 'credentials-missing'; missing: UnresolvedCredential[] });
 
-/** The command that resolves the markers: its hints say which one to run again. */
-export type ResolvingCommand = 'deploy' | 'status' | 'publish' | 'diff' | 'smoke';
+/** What resolves the markers, a command or a temporary workflow test: its hints say what to run again. */
+export type ResolvingCommand = 'deploy' | 'status' | 'publish' | 'diff' | 'smoke' | 'the test';
 
 /** What `resolveCredentials` reads the markers of one target through. */
-export interface CredentialResolution {
-  workflows: LocalWorkflow[];
+export interface CredentialResolution<W extends WorkflowContent & { path: string } = LocalWorkflow> {
+  workflows: W[];
   client: N8nClient;
   /** The name of the target: the hints name it. */
   target: string;

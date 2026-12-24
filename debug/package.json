@@ -3,13 +3,20 @@
   "scripts": {
     "start": "node main.ts",
     "deploy": "node ../dist/bin.js deploy",
-    "deploy:json": "node ../dist/bin.js deploy --json"
+    "deploy:json": "node ../dist/bin.js deploy --json",
+    "test": "vitest run"
   },
   "dependencies": {
-    "boilerlift": "file:../dist"
+    "boilerlift": "file:.."
   },
   "type": "module",
   "devDependencies": {
-    "@n8n/workflow-sdk": "^1.6.3"
+    "@n8n/workflow-sdk": "^1.6.3",
+    "vitest": "^4.1.12"
+  },
+  "imports": {
+    "#common/*": "./common/*.ts",
+    "#workflows/*": "./workflows/*.ts",
+    "#workflows-prod/*": "./workflows-prod/*.ts"
   }
 }

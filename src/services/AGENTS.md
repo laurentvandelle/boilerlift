@@ -8,7 +8,7 @@
   - `jsdelivr/` may import `jsdelivr/`, `http/`, `core/native-nodes/` and `core/common/`.
   - `fs/` may import `fs/`, `core/compile/`, `core/config/` and `core/common/`.
   - `git/` may import `git/`, `core/config/` and `core/common/`.
-  - Only `cli/targets-need.ts` imports `n8n/`, for the commands that declare the `'targets'` need, and `jsdelivr/`, for the `'nativeNodes'` need, and only `cli/node-context.ts` imports `fs/` and `git/`. `core/`, the commands and the rest of `cli/` never do.
+  - Only `cli/targets-need.ts` imports `n8n/`, for the commands that declare the `'targets'` need, and `jsdelivr/`, for the `'nativeNodes'` need, and only `cli/node-context.ts` imports `fs/` and `git/`. Outside `cli/`, `src/testing.ts` imports `n8n/` and `fs/`. `core/`, the commands and the rest of `cli/` never do.
 - `fetch` comes in as a parameter (`HttpOptions`, `N8nClientOptions`), never the global one. The I/O, time and randomness bans of `src/AGENTS.md` hold here too, but `fs/` may import `node:fs`, and `git/` `node:fs` and `node:child_process`. They still get the environment, the prompt streams and the temp folder as parameters (`Environment`, `PromptStreams`, `ProjectTemplateOptions`): no `process`. Lint enforces it.
 - A new folder needs its own element and policy in `eslint.config.mts`, and its type in `SERVICES`.
 

@@ -61,10 +61,14 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 
 - **Smoke test**: one run of a local workflow on a target's instance, as a smoke temp workflow, with the input of its smoke file, checked against the expected output of the nodes it names. _Avoid_: test, check.
 - **Smoke file**: the `<stable name>.workflow.smoke.ts` file next to a workflow file that holds its one smoke test, written with `defineSmoke`.
-- **Mock**: the output a smoke file gives for one node, keyed by node name under `mocks`; that node does not run in the smoke test. _Avoid_: sample; pin data, which a workflow keeps on its nodes.
+- **Mock**: the output a smoke file or a temporary workflow test gives for one node, keyed by node name under `mocks`; that node then does not run. _Avoid_: sample; pin data, which a workflow keeps on its nodes.
 - **Smoke temp workflow**: the temporary workflow a smoke test builds from the local file on the instance, runs and removes. _Avoid_: smoke copy, clone, temp workflow.
 - **Smoke outcome**: what became of the smoke test of a workflow `lift publish` was to publish: `passed`, `failed` (a timeout included), `not-run` (a smoke test that could not run stopped the others first), `skipped` (`--skip-smoke`) or `none` (no smoke file).
 - **Smoke hook**: a `before` or `after` function in a smoke file, run by `lift smoke` and `lift publish` on the author's machine around the run of the smoke temp workflow.
+
+### Temporary workflow tests
+
+- **Temporary workflow test**: a run of a local workflow on a target's instance, started from the author's own test, as a temporary workflow built from the local file, whose data goes back to the test, which does the checking. _Avoid_: smoke test, which Boilerlift checks itself.
 
 ### Credentials
 

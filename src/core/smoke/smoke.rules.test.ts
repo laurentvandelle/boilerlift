@@ -225,6 +225,12 @@ describe('isLeftover', () => {
 
     expect(leftover).toBe(false);
   });
+
+  test('Should leave the temporary workflow of a test when it is older than the maximum wait', () => {
+    const leftover = isLeftover({ ...listed, name: '[lift test] Orders old expires 2020-01-01T00:00:00.000Z', createdAt: '2020-01-01T00:00:00.000Z' }, created, 300_000);
+
+    expect(leftover).toBe(false);
+  });
 });
 
 describe('isSmokeConfirmed', () => {
