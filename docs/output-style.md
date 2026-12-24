@@ -61,6 +61,26 @@ Colour is never the only carrier of meaning: with colour off, every symbol, word
 
 `CommandContext.color` turns it on, and `defineCommand` paints every result and every question with it. `nodeContext` sets it when stdout and stderr are terminals. `NO_COLOR` turns it off and `FORCE_COLOR` turns it on (`FORCE_COLOR=0` off); `FORCE_COLOR` wins. A `--json` stdout is never coloured. `fakeContext()` has colour off, so tests pin plain strings.
 
+## Progress
+
+While a command runs, it shows its current **progress step** (`GLOSSARY.md`) on stderr, apart from the `CliResult`, which is still written at the end. `src/cli/progress.render.ts` holds the words, one label per phase; `src/cli/progress-output.ts` draws them. Why a port: `docs/adr/0029-progress-goes-through-a-port-to-stderr.md`.
+
+| Text | When |
+| --- | --- |
+| `⠋ Smoke testing orders (2/5) 42s` | live line: stderr is a terminal |
+| `Smoke testing orders (2/5)` | plain line, one per step as it starts: stderr is not a terminal, or `TERM=dumb` |
+| `Smoke testing orders on staging (2/5)` | several targets are selected; the count is per target |
+
+- A step on one workflow reads `<phase> <workflow> (<n>/<total>)`. `total` counts the workflows that pass handles, so the passes of `deploy` (drafts read, workflows written, workflows tagged) each have their own.
+- A wait with no label of its own takes the closest one. The search for leftover smoke temp workflows reads `Listing workflows`, and the credentials that `deploy` resolves read `Reading credentials`.
+- `--json` shows no progress. `lift help` and `lift version` have none.
+- The elapsed time is the one of the current step: `42s`, then `1m 05s`.
+- No live line while a question waits or stdin is read. It comes back with the next step.
+- The line and the hidden cursor are undone when the command ends, fails, crashes, or gets Ctrl+C or SIGTERM. The signal then ends the process as usual.
+- Text that a workflow file or a smoke hook writes to the terminal prints intact above the line. When it does not end with a line break, the line goes on the next row.
+- A line wider than the terminal shortens the workflow name with `…`. When that is not enough, the whole line is cut. It never wraps.
+- Only the spinner and the elapsed time are dimmed. `NO_COLOR` and `FORCE_COLOR` apply as above, but stderr alone counts as the terminal.
+
 ## Example
 
 ```text
@@ -83,4 +103,4 @@ Tag boilerlift:dev added to 3 workflows
 
 ## Tests
 
-Human-output tests run with colour off and pin exact strings. Colour is tested on its own: `src/cli/output.render.test.ts` for the rules, a command test with `color: true` for the wiring, and `src/cli/node-context.test.ts` for the terminal, `NO_COLOR` and `FORCE_COLOR`.
+Human-output tests run with colour off and pin exact strings. Colour is tested on its own: `src/cli/output.render.test.ts` for the rules, a command test with `color: true` for the wiring, and `src/cli/node-context.test.ts` for the terminal, `NO_COLOR` and `FORCE_COLOR`. The steps of a command are tested with `fakeProgressOutput()`, and the live line in `src/cli/progress-output.test.ts`.

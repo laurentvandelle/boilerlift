@@ -86,7 +86,7 @@ export const smokeCommand: CommandDefinition = defineCommand({
     timeout: { type: 'string', valueName: 'seconds', description: `The maximum wait of each smoke test whose smoke file sets no timeout (default ${DEFAULT_TIMEOUT_SECONDS})` },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'within', 'newRunId'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'loadSmokeFiles', 'readLockFile', 'ask', 'isInteractive', 'now', 'sleep', 'within', 'newRunId', 'progress'],
   prepare: async ({ format, options }, { targets: { config, selected }, isDirectory }) => {
     const timeout = options.text('timeout');
     const seconds = timeout === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(timeout);
@@ -131,11 +131,11 @@ function rerunOf(id: string | undefined, target: TargetSelection): string {
 
 /** Plans every target, asks, then runs the smoke tests, by the options and whether a person can answer. */
 async function run(deps: SmokeDeps, { id, timeoutMs, yes, json, named }: SmokeRunOptions, rerun: string): Promise<SmokeOutput> {
-  const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, within, newRunId } = deps;
+  const { targets, loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, readLockFile, ask, isInteractive, now, sleep, within, newRunId, progress } = deps;
   const format: SmokeFormat = { named };
   const plan = await planSmokeTargets(
     { targets: targets.selected, ...(id === undefined ? {} : { id }) },
-    { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) } },
+    { loadCredentialsFiles, loadWorkflowFiles, loadSmokeFiles, lock: { read: () => readLockFile(LOCK_FILE) }, progress },
   );
   switch (plan.kind) {
   case 'held-back':
@@ -153,6 +153,6 @@ async function run(deps: SmokeDeps, { id, timeoutMs, yes, json, named }: SmokeRu
       return { kind: 'not-confirmed', result: renderDeclined({ json }) };
     }
   }
-  const reports = await runSmokeTargets(plan.plans, { timeoutMs, clock: { now, sleep, within }, runId: newRunId });
+  const reports = await runSmokeTargets(plan.plans, { timeoutMs, clock: { now, sleep, within }, runId: newRunId, progress });
   return { kind: 'runs', runs: reports.map((report) => renderTargetReport(report, format)) };
 }

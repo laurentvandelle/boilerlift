@@ -11,6 +11,8 @@ lift deploy --json     # the report as JSON, for scripts and AI agents
 lift deploy --skip-node-check  # do not check the community and native nodes
 ```
 
+While it runs, it shows what it is doing on stderr (`Deploying orders (2/5)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help deploy` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)). With `--all`, every target is checked first (config, API key, folder): if one is broken, nothing is written. Then each target is deployed in turn; a failed target does not stop the next ones, and the exit code is the highest of them.
 
 ## Before anything is sent

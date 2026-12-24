@@ -10,6 +10,8 @@ lift reset --target dev --yes         # or -y, -f, --force: no question
 lift reset --target dev --json --yes  # the result as JSON, for scripts and AI agents
 ```
 
+While it runs, it shows what it is doing on stderr (`Removing orders (2/5)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `--target` is required, even when `boilerlift.config.ts` declares a single target, and `--all` is refused: both exit 1. `lift help reset` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 ## Which workflows

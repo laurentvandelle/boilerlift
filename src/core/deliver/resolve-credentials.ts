@@ -17,12 +17,13 @@ import { N8nCredential } from '#src/core/n8n/n8n.model';
  * and publish share it, so all three compare the same resolved content; each hint names `command` to run again.
  */
 export async function resolveCredentials<W extends WorkflowContent & { path: string } = LocalWorkflow>(
-  { workflows, client, target, credentials, command }: CredentialResolution<W>,
+  { workflows, client, target, credentials, command, progress }: CredentialResolution<W>,
 ): Promise<Result<W[], ResolutionError>> {
   const uses = findCredentialUses(workflows.map((workflow) => ({ path: workflow.path, content: workflow })));
   if (uses.length === 0) {
     return ok(workflows);
   }
+  progress.start('read-credentials');
   const listed = await client.listCredentials();
   if (!listed.ok) {
     const failure = listed.error;

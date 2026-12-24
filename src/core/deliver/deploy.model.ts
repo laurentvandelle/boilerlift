@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { CredentialEntry, MissingCredential } from '#src/core/compile/credential.model';
 import { LocalWorkflow, WorkflowContent, StableName } from '#src/core/compile/workflow.model';
 import { ApiFailure, N8nClient, N8nTag, WorkflowId } from '#src/core/n8n/n8n.model';
@@ -218,6 +219,8 @@ export interface CredentialResolution<W extends WorkflowContent & { path: string
   /** The credential list of the target (`credentials/<target>.ts`). Empty when the project has none. */
   credentials: readonly CredentialEntry[];
   command: ResolvingCommand;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /**
@@ -293,6 +296,8 @@ export interface DeployInput {
   nativeNodes: NativeNodeSource;
   /** Deploys without the node check (`--skip-node-check`): neither the installed packages nor the native nodes are read. */
   skipNodeCheck?: boolean;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /** One workflow in a deploy plan: the action a deploy would take, and what apply needs to take it. */

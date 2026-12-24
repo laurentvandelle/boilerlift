@@ -1,3 +1,6 @@
+import { ConnectedTarget } from '#src/core/n8n/n8n.model';
+import { targetProgress } from '#src/core/common/progress';
+import { loadOnce } from '#src/core/common/load-once';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { loadWorkflows } from '#src/core/compile/load-workflows';
 import { targetsOnInstance } from '#src/core/config/project-config';
@@ -14,9 +17,11 @@ import { StatusPorts, StatusTargetsInput, TargetStatus } from '#src/core/status/
  */
 export async function readStatusTargets(
   { config, targets, filter }: StatusTargetsInput,
-  { loadCredentialsFiles, loadWorkflowFiles, lock: store }: StatusPorts,
+  { loadCredentialsFiles, loadWorkflowFiles: load, lock: store, progress }: StatusPorts,
 ): Promise<TargetStatus[]> {
   const credentials = await loadCredentialsFiles(CREDENTIALS_DIR);
+  const onInstance = (target: ConnectedTarget): string[] => targetsOnInstance(config, target.connection.url.value).map(({ workflows }) => workflows);
+  const loadWorkflowFiles = await loadOnce(targets.flatMap((target) => [target.workflows, ...onInstance(target)]), load);
   const statuses: TargetStatus[] = [];
   for (const target of targets) {
     const instance = target.connection.url.value;
@@ -30,8 +35,7 @@ export async function readStatusTargets(
       statuses.push({ kind: 'invalid-lock-file', target, error: lock.error });
       continue;
     }
-    const folders = targetsOnInstance(config, instance).map(({ workflows }) => workflows);
-    const present = await presentStableNames(folders, loadWorkflowFiles);
+    const present = await presentStableNames(onInstance(target), loadWorkflowFiles);
     const report = await readStatus({
       workflows: loaded.value,
       client: target.client,
@@ -41,6 +45,7 @@ export async function readStatusTargets(
       target: target.name,
       credentials: targetCredentials(credentials, target.name),
       command: 'status',
+      progress: targetProgress(progress, target.name),
     });
     statuses.push({ kind: 'report', target, report, empty: loaded.value.length === 0 });
   }

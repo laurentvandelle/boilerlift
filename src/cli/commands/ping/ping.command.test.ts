@@ -8,6 +8,7 @@ import {
   fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
+  fakeProgressOutput,
 } from '#src/cli/cli.fake';
 import { pingCommand } from '#src/cli/commands/ping/ping.command';
 import { FakeN8n, fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
@@ -185,6 +186,22 @@ describe('pingCommand', () => {
       ],
       exitCode: 0,
     });
+  });
+});
+
+describe('lift ping progress', () => {
+  test('Should report the check of each target when it pings several', async () => {
+    const progress = fakeProgressOutput();
+    const fetch = fakeN8nByOrigin({ [DEV_URL]: fakeN8n(), [PROD_URL]: fakeN8n() });
+    const ctx = context({ loadProjectConfig: fakeTwoTargets(), fetch, progressOutput: progress.output });
+
+    await pingCommand.run(ALL, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Checking the connection on dev',
+      'Checking the connection on prod',
+    ]);
   });
 });
 

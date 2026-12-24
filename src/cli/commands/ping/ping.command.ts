@@ -10,6 +10,7 @@ import {
   EXIT_UNREACHABLE,
   EXIT_USAGE,
 } from '#src/cli/exit-codes';
+import { targetProgress } from '#src/core/common/progress';
 import { CONFIG_FILE } from '#src/core/config/project-config';
 import { MIN_NODE_VERSION_SHORT, checkConnection } from '#src/core/connection/check-connection';
 
@@ -31,12 +32,12 @@ its public API and the API key.`,
   options: {
     json: { type: 'boolean', description: 'Print the report as JSON', format: true },
   },
-  needs: ['targets', 'nodeVersion'],
+  needs: ['targets', 'nodeVersion', 'progress'],
   modes: {},
-  default: async (_prepared, { targets, nodeVersion }): Promise<PingOutput> => {
+  default: async (_prepared, { targets, nodeVersion, progress }): Promise<PingOutput> => {
     const runs: PingOutput = [];
     for (const target of targets.selected) {
-      const report = await checkConnection({ nodeVersion, config: target.connection, client: target.client });
+      const report = await checkConnection({ nodeVersion, config: target.connection, client: target.client, progress: targetProgress(progress, target.name) });
       runs.push(renderTargetReport(target, report));
     }
     return runs;

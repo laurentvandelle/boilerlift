@@ -1,3 +1,4 @@
+import { Progress } from '#src/core/common/progress.model';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { LoadProblem, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { WorkflowChange } from '#src/core/deliver/normalize';
@@ -61,4 +62,6 @@ export interface DiffPorts {
   loadCredentialsFiles: (dir: string) => Promise<CredentialsFile[]>;
   loadWorkflowFiles: WorkflowFileLoader;
   lock: LockReader;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }

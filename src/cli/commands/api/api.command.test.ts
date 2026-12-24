@@ -8,6 +8,7 @@ import {
   fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
+  fakeProgressOutput,
 } from '#src/cli/cli.fake';
 import { apiCommand } from '#src/cli/commands/api/api.command';
 import { FakeN8n, fakeN8n, fakeN8nByOrigin, httpError, unreachable } from '#src/core/n8n/n8n.fake';
@@ -180,6 +181,24 @@ describe('apiCommand', () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('No boilerlift.config.ts in this folder.');
+  });
+});
+
+describe('lift api progress', () => {
+  test('Should show no progress step while it reads stdin, only once the request starts, when the body is -', async () => {
+    const progress = fakeProgressOutput();
+    const readStdin = (): Promise<string> => Promise.resolve('{"name":"billing"}').finally(() => progress.events.push('(stdin read)'));
+    const ctx = context({ fetch: fakeN8n().fetch, readStdin, progressOutput: progress.output });
+
+    await apiCommand.run(args('POST', '/tags', '-'), ctx);
+
+    expect(progress.events).toEqual([
+      'Loading the project',
+      '(clear)',
+      '(stdin read)',
+      'Calling n8n',
+      '(clear)',
+    ]);
   });
 });
 

@@ -40,7 +40,7 @@ never shows. A list answers one page: pass ?cursor= with its nextCursor for the 
   },
   allowPositionals: true,
   options: {},
-  needs: ['targets', 'n8nApi', 'readStdin', 'isInteractive'],
+  needs: ['targets', 'n8nApi', 'readStdin', 'isInteractive', 'progress'],
   allTargets: false,
   prepare: async (input, { readStdin, isInteractive }) => {
     const parsed = parseApiArguments(input.positionals);
@@ -63,12 +63,12 @@ never shows. A list answers one page: pass ?cursor= with its nextCursor for the 
     }
   },
   modes: {},
-  default: async (request, { targets, n8nApi }): Promise<ApiOutput> => {
+  default: async (request, { targets, n8nApi, progress }): Promise<ApiOutput> => {
     const [target] = targets.selected;
     if (target === undefined) {
       throw new Error('lift api runs on one target, and the targets need selected none');
     }
-    const outcome = await callApi(target, n8nApi(target.connection, { timeoutMs: API_CALL_TIMEOUT_MS }), request);
+    const outcome = await callApi(target, n8nApi(target.connection, { timeoutMs: API_CALL_TIMEOUT_MS }), request, progress);
     return { target, outcome };
   },
   render: renderApiCall,

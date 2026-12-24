@@ -7,6 +7,8 @@ lift init my-app          # in my-app, created when missing
 lift init my-app --json   # the result as JSON, for scripts and AI agents
 ```
 
+While it runs, it shows what it is doing on stderr (`Downloading the project template`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help init` prints every option and the exit codes.
 
 ## Requirements

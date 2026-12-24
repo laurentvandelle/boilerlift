@@ -1,3 +1,4 @@
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { parseWorkflow } from '#src/core/compile/load-workflows';
 import { WorkflowContent } from '#src/core/compile/workflow.model';
@@ -64,6 +65,8 @@ export async function runTemporaryTest(exported: unknown, options: unknown, port
     target: target.value.name,
     credentials: targetCredentials(credentials, target.value.name),
     command: 'the test',
+    // The output of the test runner belongs to the author.
+    progress: NO_PROGRESS,
   });
   if (!resolved.ok) {
     return err(resolutionError(resolved.error, target.value));

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CommandContext, CommandInput } from '#src/cli/cli.model';
-import { FakeLockFile, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget } from '#src/cli/cli.fake';
+import { FakeLockFile, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget, fakeProgressOutput } from '#src/cli/cli.fake';
 import { resetCommand } from '#src/cli/commands/reset/reset.command';
 import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
@@ -258,6 +258,23 @@ describe('resetCommand', () => {
 
     expect(result.exitCode).toBe(1);
     expect(n8n.calls).toEqual([]);
+  });
+});
+
+describe('lift reset progress', () => {
+  test('Should name the workflows of its one target without the target name when it resets', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context(instance(), lockFile(), { progressOutput: progress.output });
+
+    await resetCommand.run(DEV_YES, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Reading workflows crm-import (1/2)',
+      'Reading workflows old-report (2/2)',
+      'Removing crm-import (1/2)',
+      'Removing old-report (2/2)',
+    ]);
   });
 });
 

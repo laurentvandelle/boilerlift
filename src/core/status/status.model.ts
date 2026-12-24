@@ -1,3 +1,4 @@
+import { Progress, TargetProgress } from '#src/core/common/progress.model';
 import { CredentialEntry, CredentialsFile } from '#src/core/compile/credential.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { ProjectConfig } from '#src/core/config/config.model';
@@ -98,6 +99,8 @@ export interface StatusInput {
   credentials: readonly CredentialEntry[];
   /** The command that reads the status: the credential hints say which one to run again. */
   command: 'status' | 'publish';
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /** One workflow of the project as status read it: with no recorded id, or with the answer to the GET of its id. */
@@ -138,6 +141,8 @@ export interface StatusPorts {
   loadCredentialsFiles: (dir: string) => Promise<CredentialsFile[]>;
   loadWorkflowFiles: WorkflowFileLoader;
   lock: LockReader;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }
 
 /** A workflow of the project with the n8n id the lock file records for it on the target: none when not deployed there. */

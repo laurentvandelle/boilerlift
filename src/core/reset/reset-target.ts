@@ -1,8 +1,8 @@
+import { targetProgress } from '#src/core/common/progress';
 import { WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { targetsOnInstance } from '#src/core/config/project-config';
 import { lockRemover, managedIds, presentStableNames, readLock } from '#src/core/lock/lock-file';
-import { LockStore } from '#src/core/lock/lock-file.model';
 import { ConnectedTarget } from '#src/core/n8n/n8n.model';
 import { applyRemoval } from '#src/core/removal/removal';
 import { RemovalReport } from '#src/core/removal/removal.model';
@@ -13,14 +13,14 @@ import { OtherTarget, ResetPorts, ResetRun, ResetTargetInput } from '#src/core/r
  * Reads the lock file, the folders of the other targets on the instance and the instance, and says what reset does
  * next on its one target (ADR 0018). Reads only.
  */
-export async function planResetTarget({ config, target, mode }: ResetTargetInput, { loadWorkflowFiles, lock: store }: ResetPorts): Promise<ResetRun> {
+export async function planResetTarget({ config, target, mode }: ResetTargetInput, { loadWorkflowFiles, lock: store, progress }: ResetPorts): Promise<ResetRun> {
   const lock = await readLock(store);
   if (!lock.ok) {
     return { kind: 'invalid-lock-file', error: lock.error };
   }
   const instance = target.connection.url.value;
   const others = await otherTargets(config, target, loadWorkflowFiles);
-  const plan = await planReset({ client: target.client, managed: managedIds(lock.value, instance), others, mode });
+  const plan = await planReset({ client: target.client, managed: managedIds(lock.value, instance), others, mode, progress: targetProgress(progress, target.name) });
   if (plan.kind === 'stopped') {
     return { kind: 'stopped', plan };
   }
@@ -31,9 +31,10 @@ export async function planResetTarget({ config, target, mode }: ResetTargetInput
 export async function applyResetTarget(
   { plan, lock }: Extract<ResetRun, { kind: 'needs-confirmation' }>,
   target: ConnectedTarget,
-  store: LockStore,
+  { lock: store, progress }: Pick<ResetPorts, 'lock' | 'progress'>,
 ): Promise<RemovalReport> {
-  return applyRemoval(plan.workflows, target.client, target.connection.url.value, lockRemover(lock, (text) => store.write(text)));
+  const remover = lockRemover(lock, (text) => store.write(text));
+  return applyRemoval(plan.workflows, target.client, target.connection.url.value, remover, targetProgress(progress, target.name));
 }
 
 /**

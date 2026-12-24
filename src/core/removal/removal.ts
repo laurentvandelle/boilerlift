@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { StableName } from '#src/core/compile/workflow.model';
 import { Result, err, ok } from '#src/core/common/result';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
@@ -23,9 +24,12 @@ export async function readWorkflowsToRemove(
   client: N8nClient,
   entries: ReadonlyMap<StableName, WorkflowId>,
   mode: RemovalMode,
+  progress: TargetProgress,
 ): Promise<Result<WorkflowToRemove[], RemovalReadError>> {
+  const starting = progress.pass('read-workflow', entries.size);
   const found: WorkflowToRemove[] = [];
   for (const [stableName, id] of [...entries].sort(([a], [b]) => a.localeCompare(b))) {
+    starting(stableName);
     const read = await client.getWorkflow(id);
     if (read.ok) {
       const { name, isArchived } = read.value.body;
@@ -52,9 +56,17 @@ export async function readWorkflowsToRemove(
  * not found, through `remover`. A failure fails only that workflow and keeps its entry; the others are still removed,
  * and the outcome is `partial`.
  */
-export async function applyRemoval(workflows: WorkflowToRemove[], client: N8nClient, instance: string, remover: LockRemover): Promise<RemovalReport> {
+export async function applyRemoval(
+  workflows: WorkflowToRemove[],
+  client: N8nClient,
+  instance: string,
+  remover: LockRemover,
+  progress: TargetProgress,
+): Promise<RemovalReport> {
+  const starting = progress.pass('remove', workflows.length);
   const results: RemovalResult[] = [];
   for (const workflow of workflows) {
+    starting(workflow.stableName);
     results.push(await removeOne(workflow, client, instance, remover));
   }
   return { results, outcome: results.some(({ action }) => action === 'failed') ? 'partial' : 'completed' };

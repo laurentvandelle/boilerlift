@@ -10,6 +10,8 @@ lift smoke --all --json --yes # every target, as JSON, for CI and release gates
 lift smoke --timeout 600      # wait up to 10 minutes for each execution whose smoke file sets no timeout
 ```
 
+While it runs, it shows what it is doing on stderr (`Smoke testing orders (2/5)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help smoke` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 > [!WARNING]

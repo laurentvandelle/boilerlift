@@ -4,7 +4,7 @@ import { CleanGroups } from '#src/core/clean/clean.model';
 import { RemovalMode } from '#src/core/removal/removal.model';
 
 /** The needs a run of clean reads. */
-export type CleanDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive'>;
+export type CleanDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive' | 'progress'>;
 
 /**
  * What the command line asks of a run: list only, clean without asking, print JSON, write `--target` in next steps, and

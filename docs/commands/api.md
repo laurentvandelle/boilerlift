@@ -10,6 +10,8 @@ cat body.json | lift api PUT /tags/t1 -         # the body read from stdin
 lift api DELETE /tags/t1 -t prod                # on the target named prod
 ```
 
+While it runs, it shows what it is doing on stderr (`Calling n8n`): one live line in a terminal, one line per step in CI or a pipe.
+
 `lift help api` prints every option and the exit codes.
 
 ## The call

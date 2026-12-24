@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CommandContext, CommandInput } from '#src/cli/cli.model';
-import { FAKE_DEV_URL, FAKE_PROD_URL, FakeLockFile, fakeAnswer, fakeContext, fakeCredentialsFolder, fakeLockFile, fakeSingleTarget, fakeTwoTargets } from '#src/cli/cli.fake';
+import { FAKE_DEV_URL, FAKE_PROD_URL, FakeLockFile, fakeAnswer, fakeContext, fakeCredentialsFolder, fakeLockFile, fakeSingleTarget, fakeTwoTargets, fakeProgressOutput } from '#src/cli/cli.fake';
 import { publishCommand } from '#src/cli/commands/publish/publish.command';
 import { fakeCredentialEntry, fakeLocalWorkflowUsing } from '#src/core/compile/credential.fake';
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
@@ -602,6 +602,29 @@ describe('publishCommand smoke tests', () => {
     const result = await publishCommand.run({ positionals: [], values: { yes: true, 'skip-smoke': true } }, ctx);
 
     expect([result.exitCode, published(n8n)]).toEqual([0, ['POST /api/v1/workflows/rep1/activate', 'POST /api/v1/workflows/wk1/activate']]);
+  });
+});
+
+describe('lift publish progress', () => {
+  test('Should report the reads, the smoke tests, then each published workflow, with no progress while it asks, when it publishes', async () => {
+    const progress = fakeProgressOutput();
+    const { ctx } = smokeContext({}, { progressOutput: progress.output, ask: () => Promise.resolve('').finally(() => progress.events.push('(question)')) });
+
+    await publishCommand.run(TEXT, ctx);
+
+    expect(progress.events).toEqual([
+      'Loading the project',
+      'Reading workflows daily-report (1/2)',
+      'Reading workflows weekly (2/2)',
+      'Planning smoke tests daily-report (1/1)',
+      '(clear)',
+      '(question)',
+      'Listing workflows',
+      'Smoke testing daily-report (1/1)',
+      'Publishing daily-report (1/2)',
+      'Publishing weekly (2/2)',
+      '(clear)',
+    ]);
   });
 });
 

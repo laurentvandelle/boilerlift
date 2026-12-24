@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeCredentialEntry, fakeLocalWorkflowUsing } from '#src/core/compile/credential.fake';
 import { CredentialEntry } from '#src/core/compile/credential.model';
 import { fakeLocalWorkflow, fakeNode } from '#src/core/compile/workflow.fake';
@@ -19,13 +20,13 @@ const LIST = [fakeCredentialEntry('gmail-sales')];
 /** Deploys `workflows` to target `prod` on `n8n`, and returns the ids the lock file then records. */
 async function deployed(workflows: LocalWorkflow[], n8n: FakeN8n, credentials: CredentialEntry[]): Promise<Map<StableName, WorkflowId>> {
   const lock = fakeLockWriter();
-  await deploy({ workflows, target: 'prod', credentials, client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged() }, lock.writer);
+  await deploy({ workflows, target: 'prod', credentials, client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(), progress: NO_PROGRESS }, lock.writer);
   return lock.managed();
 }
 
 /** The status of `workflows` on target `prod`, resolving markers through `credentials`. */
 function status(workflows: LocalWorkflow[], n8n: FakeN8n, credentials: CredentialEntry[], managed = fakeManaged()): Promise<StatusReport> {
-  return readStatus({ workflows, client: n8n.client, managed, removed: fakeManaged(), filter: MANAGED_ONLY, target: 'prod', credentials, command: 'status' });
+  return readStatus({ workflows, client: n8n.client, managed, removed: fakeManaged(), filter: MANAGED_ONLY, target: 'prod', credentials, command: 'status', progress: NO_PROGRESS });
 }
 
 describe('readStatus credentials', () => {

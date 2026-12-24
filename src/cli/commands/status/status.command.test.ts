@@ -8,6 +8,7 @@ import {
   fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
+  fakeProgressOutput,
 } from '#src/cli/cli.fake';
 import { statusCommand } from '#src/cli/commands/status/status.command';
 import { fakeCredentialEntry, fakeLocalWorkflowUsing } from '#src/core/compile/credential.fake';
@@ -328,6 +329,23 @@ describe('statusCommand', () => {
     expect(result.stdout).toContain('── dev (https://dev.example.com)\nlift status · dev (https://dev.example.com)\n\n+ crm-import');
     expect(result.stdout).toContain('  → lift deploy --target dev');
     expect(result.stdout).toContain('No workflow yet in ./prod. Add a workflow file there, then run lift deploy.');
+  });
+});
+
+describe('lift status progress', () => {
+  test('Should count the drafts it reads, then report the list, when it reads the instance', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context(mixedInstance(), { progressOutput: progress.output });
+
+    await statusCommand.run(TEXT, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Reading drafts crm-import (1/3)',
+      'Reading drafts daily-report (2/3)',
+      'Reading drafts weekly (3/3)',
+      'Listing workflows',
+    ]);
   });
 });
 

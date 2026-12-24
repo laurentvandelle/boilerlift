@@ -4,6 +4,7 @@ import {
   CredentialsFile,
   FileCreation,
   PathContents,
+  ProgressOutput,
   ProjectConfigFile,
   TemplateFetchError,
   TemplateFile,
@@ -40,6 +41,7 @@ export function fakeContext(overrides: Partial<CommandContext> = {}): CommandCon
     readStdin: () => Promise.reject(new Error('readStdin was called, but this test does not expect to read stdin')),
     isInteractive: false,
     color: false,
+    progressOutput: fakeProgressOutput().output,
     loadCredentialsFiles: () => Promise.resolve([]),
     writeCredentialsFile: () =>
       Promise.reject(new Error('writeCredentialsFile was called, but this test does not expect a credentials file write')),
@@ -47,6 +49,27 @@ export function fakeContext(overrides: Partial<CommandContext> = {}): CommandCon
     fetchProjectTemplate: () => Promise.reject(new Error('fetchProjectTemplate was called, but this test does not expect a template')),
     createFile: () => Promise.reject(new Error('createFile was called, but this test does not expect a file write')),
     ...overrides,
+  };
+}
+
+/** A progress output for `fakeContext({ progressOutput })` that records what a person would see. */
+export interface FakeProgressOutput {
+  output: ProgressOutput;
+  /** The text of every progress step shown, in order, and `(clear)` each time progress is cleared. */
+  events: string[];
+  /** The texts alone. */
+  steps(): string[];
+}
+
+export function fakeProgressOutput(): FakeProgressOutput {
+  const events: string[] = [];
+  return {
+    output: {
+      show: ({ before, workflow, after }): void => void events.push(`${before}${workflow}${after}`),
+      clear: (): void => void events.push('(clear)'),
+    },
+    events,
+    steps: () => events.filter((event) => event !== '(clear)'),
   };
 }
 

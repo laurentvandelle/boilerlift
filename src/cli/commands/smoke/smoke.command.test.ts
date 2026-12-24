@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CommandContext } from '#src/cli/cli.model';
-import { FAKE_DEV_URL, FAKE_PROD_URL, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget } from '#src/cli/cli.fake';
+import { FAKE_DEV_URL, FAKE_PROD_URL, fakeAnswer, fakeContext, fakeLockFile, fakeProjectConfig, fakeSingleTarget, fakeProgressOutput } from '#src/cli/cli.fake';
 import { smokeCommand } from '#src/cli/commands/smoke/smoke.command';
 import { runCli } from '#src/cli/run-cli';
 import { expect as smokeExpect } from '#src/core/compile/smoke-matchers';
@@ -383,6 +383,44 @@ describe('smokeCommand', () => {
     const result = await smokeCommand.run({ positionals: [], values: { yes: true, timeout: '1.5' } }, context(fakeN8n()));
 
     expect(result).toEqual({ exitCode: 1, stdout: '', stderr: '--timeout takes a whole number of seconds above 0, found "1.5".\n' });
+  });
+});
+
+describe('lift smoke progress', () => {
+  test('Should report the planning, then one step per smoke test, when it runs them', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context(fakeN8n({ workflows: [fakeN8nWorkflow(ORDERS, { id: 'ord1' })] }), { progressOutput: progress.output });
+
+    await smokeCommand.run(YES, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Planning smoke tests orders (1/1)',
+      'Listing workflows',
+      'Smoke testing orders (1/1)',
+    ]);
+  });
+
+  test('Should count per target and name each one when several targets are selected', async () => {
+    const progress = fakeProgressOutput();
+    const n8n = fakeN8nByOrigin({ [FAKE_DEV_URL]: fakeN8n(), [FAKE_PROD_URL]: fakeN8n() });
+    const targets = {
+      dev: { url: FAKE_DEV_URL, apiKey: 'k', workflows: './workflows' },
+      prod: { url: FAKE_PROD_URL, apiKey: 'k', workflows: './workflows' },
+    };
+    const ctx = context(fakeN8n(), { loadProjectConfig: fakeProjectConfig({ targets }), fetch: n8n, progressOutput: progress.output });
+
+    await smokeCommand.run({ positionals: [], values: { yes: true, all: true } }, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Planning smoke tests orders on dev (1/1)',
+      'Planning smoke tests orders on prod (1/1)',
+      'Listing workflows on dev',
+      'Smoke testing orders on dev (1/1)',
+      'Listing workflows on prod',
+      'Smoke testing orders on prod (1/1)',
+    ]);
   });
 });
 

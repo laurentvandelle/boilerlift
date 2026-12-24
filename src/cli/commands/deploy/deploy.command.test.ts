@@ -10,6 +10,7 @@ import {
   fakeProjectConfig,
   fakeSingleTarget,
   fakeTwoTargets,
+  fakeProgressOutput,
 } from '#src/cli/cli.fake';
 import { deployCommand } from '#src/cli/commands/deploy/deploy.command';
 import { fakeCredentialEntry, fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
@@ -1219,6 +1220,50 @@ describe('deployCommand targets', () => {
     const result = await deployCommand.run({ positionals: [], values: { 'skip-node-check': true } }, ctx);
 
     expect([result.exitCode, native.requests]).toEqual([0, []]);
+  });
+});
+
+describe('lift deploy progress', () => {
+  test('Should count apart the drafts it reads, the workflows it writes and the ones it tags when it deploys', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context({ fetch: mixedInstance().fetch, loadWorkflowFiles: () => Promise.resolve(FILES), progressOutput: progress.output }, mixedLock());
+
+    await deployCommand.run(TEXT, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Checking nodes',
+      'Reading drafts crm-import (1/2)',
+      'Reading drafts daily-report (2/2)',
+      'Deploying crm-import (1/2)',
+      'Deploying invoice-sync (2/2)',
+      'Tagging crm-import (1/3)',
+      'Tagging daily-report (2/3)',
+      'Tagging invoice-sync (3/3)',
+    ]);
+  });
+
+  test('Should report the reads only when it is a dry run', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context({ fetch: mixedInstance().fetch, loadWorkflowFiles: () => Promise.resolve(FILES), progressOutput: progress.output }, mixedLock());
+
+    await deployCommand.run(DRY_RUN, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Checking nodes',
+      'Reading drafts crm-import (1/2)',
+      'Reading drafts daily-report (2/2)',
+    ]);
+  });
+
+  test('Should show no progress when --json is given', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context({ fetch: mixedInstance().fetch, loadWorkflowFiles: () => Promise.resolve(FILES), progressOutput: progress.output }, mixedLock());
+
+    await deployCommand.run(JSON_INPUT, ctx);
+
+    expect(progress.events).toEqual([]);
   });
 });
 

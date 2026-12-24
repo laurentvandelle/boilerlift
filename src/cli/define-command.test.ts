@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FAKE_PROD_URL, fakeContext, fakeTwoTargets } from '#src/cli/cli.fake';
+import { FAKE_PROD_URL, fakeContext, fakeProgressOutput, fakeTwoTargets } from '#src/cli/cli.fake';
 import { CliResult } from '#src/cli/cli.model';
 import { defineCommand } from '#src/cli/define-command';
 import { err, ok } from '#src/core/common/result';
@@ -171,5 +171,30 @@ describe('defineCommand', () => {
     const { targets, modes } = command;
 
     expect({ targets, modes }).toEqual({ targets: false, modes: [] });
+  });
+});
+
+describe('defineCommand progress', () => {
+  test('Should clear the progress when the command throws', async () => {
+    const progress = fakeProgressOutput();
+    const command = defineCommand({
+      name: 'crash',
+      summary: 'Crash',
+      help: HELP,
+      allowPositionals: false,
+      options: {},
+      needs: ['progress'],
+      modes: {},
+      default: (_prepared, { progress: report }) => {
+        report({ phase: 'call-api' });
+        return Promise.reject(new Error('boom'));
+      },
+      render: () => printed(''),
+    });
+
+    const run = command.run(NO_FLAGS, fakeContext({ progressOutput: progress.output }));
+
+    await expect(run).rejects.toThrow('boom');
+    expect(progress.events).toEqual(['Calling n8n', '(clear)']);
   });
 });

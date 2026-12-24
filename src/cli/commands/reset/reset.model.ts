@@ -4,7 +4,7 @@ import { RemovalMode } from '#src/core/removal/removal.model';
 import { ResetPlan } from '#src/core/reset/reset.model';
 
 /** The needs a run of reset reads. */
-export type ResetDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive'>;
+export type ResetDeps = Deps<'targets' | 'loadWorkflowFiles' | 'readLockFile' | 'writeLockFile' | 'ask' | 'isInteractive' | 'progress'>;
 
 /** What the command line asks of a run: list only, remove without asking, print JSON, and archive or delete for good. */
 export interface ResetRunOptions {

@@ -1,3 +1,4 @@
+import { Progress } from '#src/core/common/progress.model';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { LoadProblem, WorkflowFile, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { DeployReport } from '#src/core/deliver/deploy.model';
@@ -47,4 +48,6 @@ export type TargetDelivery =
 export interface DeliverPorts {
   lock: LockStore;
   nativeNodes: NativeNodeSource;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }

@@ -1,3 +1,4 @@
+import { Progress, TargetProgress } from '#src/core/common/progress.model';
 import { StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { LockFile, LockFileError, LockStore } from '#src/core/lock/lock-file.model';
@@ -39,6 +40,8 @@ export interface PlanCleanInput {
   files: readonly string[];
   /** `delete` plans every removed workflow still on the instance as `to-delete`, archived or not. */
   mode: RemovalMode;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /** What clean found on one target, from reads only: its groups, or the read that stopped it. */
@@ -75,6 +78,8 @@ export interface CleanTargetsInput {
 export interface CleanPorts {
   loadWorkflowFiles: WorkflowFileLoader;
   lock: LockStore;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }
 
 /** What clean did on one target: its plan and the removal of its removed workflows. */

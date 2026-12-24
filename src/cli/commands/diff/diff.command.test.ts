@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CommandContext } from '#src/cli/cli.model';
-import { FAKE_DEV_URL as DEV_URL, FakeLockFile, fakeContext, fakeCredentialsFolder, fakeLockFile, fakeSingleTarget, fakeTwoTargets } from '#src/cli/cli.fake';
+import { FAKE_DEV_URL as DEV_URL, FakeLockFile, fakeContext, fakeCredentialsFolder, fakeLockFile, fakeSingleTarget, fakeTwoTargets, fakeProgressOutput } from '#src/cli/cli.fake';
 import { diffCommand } from '#src/cli/commands/diff/diff.command';
 import { fakeCredentialEntry } from '#src/core/compile/credential.fake';
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
@@ -172,6 +172,22 @@ describe('diffCommand', () => {
     const result = await diffCommand.run({ positionals: [], values: { all: true } }, ctx);
 
     expect([result.exitCode, result.stdout]).toEqual([15, expect.stringContaining('+ invoice-sync  missing on the instance (workflows/invoice-sync.workflow.ts)\n  → lift deploy --target dev')]);
+  });
+});
+
+describe('lift diff progress', () => {
+  test('Should count the drafts it reads when it compares the workflows', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context(mixedInstance(), { progressOutput: progress.output });
+
+    await diffCommand.run(TEXT, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Reading drafts crm-import (1/3)',
+      'Reading drafts daily-report (2/3)',
+      'Reading drafts weekly (3/3)',
+    ]);
   });
 });
 

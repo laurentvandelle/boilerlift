@@ -9,10 +9,13 @@ import {
   NeedName,
   NeedSources,
   OptionValues,
+  ProgressOutput,
   TargetSelection,
 } from '#src/cli/cli.model';
 import { paint, paintText } from '#src/cli/output.render';
+import { progressText } from '#src/cli/progress.render';
 import { n8nApiFor, nativeNodesFor, resolveTargets } from '#src/cli/targets-need';
+import { Progress } from '#src/core/common/progress.model';
 import { Result, ok } from '#src/core/common/result';
 
 /**
@@ -45,7 +48,30 @@ export function defineCommand(spec: ErasedSpec): CommandDefinition {
     run: async (raw, ctx): Promise<CliResult> => {
       const input = typedInput(raw, spec.options, modes, needsTargets);
       const view = { color: ctx.color, json: input.format.json === true };
-      return paint(await runCommand(spec, input, painted(ctx)), view);
+      const progressOutput = view.json ? NO_OUTPUT : ctx.progressOutput;
+      try {
+        return paint(await runCommand(spec, input, waitingOnStdin({ ...painted(ctx), progressOutput })), view);
+      } finally {
+        progressOutput.clear();
+      }
+    },
+  };
+}
+
+/** With --json, stdout and stderr hold the result only. */
+const NO_OUTPUT: ProgressOutput = { show: () => undefined, clear: () => undefined };
+
+/** The context with progress cleared before it waits on stdin: a question, or a body to read, is not a progress step. */
+function waitingOnStdin(ctx: CommandContext): CommandContext {
+  return {
+    ...ctx,
+    ask: (prompt): Promise<string | undefined> => {
+      ctx.progressOutput.clear();
+      return ctx.ask(prompt);
+    },
+    readStdin: (): Promise<string> => {
+      ctx.progressOutput.clear();
+      return ctx.readStdin();
     },
   };
 }
@@ -124,13 +150,24 @@ async function needSources(
     return ok({
       ...ctx,
       ...built,
+      progress: progressOn(ctx.progressOutput, 1),
       get targets(): never {
         throw new Error("This command reads targets without declaring 'targets' in its needs");
       },
     });
   }
+  // One step for the config and every project file read before the first call to n8n.
+  progressOn(ctx.progressOutput, 1)({ phase: 'load-project' });
   const targets = await resolveTargets(ctx, input.target, { json: input.format.json === true, all: needs.all });
-  return targets.ok ? ok({ ...ctx, ...built, targets: targets.value }) : targets;
+  if (!targets.ok) {
+    return targets;
+  }
+  return ok({ ...ctx, ...built, progress: progressOn(ctx.progressOutput, targets.value.selected.length), targets: targets.value });
+}
+
+/** The progress port of a command that runs on `targets` targets: each step in words, on `output`. */
+function progressOn(output: ProgressOutput, targets: number): Progress {
+  return (step) => output.show(progressText(step, { severalTargets: targets > 1 }));
 }
 
 /**

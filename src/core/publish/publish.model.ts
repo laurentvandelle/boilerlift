@@ -1,3 +1,4 @@
+import { Progress, TargetProgress } from '#src/core/common/progress.model';
 import { CredentialEntry, CredentialsFile } from '#src/core/compile/credential.model';
 import { SmokeFileLoader } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
@@ -57,6 +58,8 @@ export interface PlanPublishInput {
   target: string;
   /** The credential list of the target (`credentials/<target>.ts`), through which `credential()` markers resolve. */
   credentials: readonly CredentialEntry[];
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /**
@@ -151,6 +154,8 @@ export interface PublishPorts {
   loadWorkflowFiles: WorkflowFileLoader;
   loadSmokeFiles: SmokeFileLoader;
   lock: LockReader;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }
 
 /**

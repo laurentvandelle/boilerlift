@@ -16,8 +16,8 @@ import { addTargetTag, previewTargetTag } from '#src/core/deliver/target-tag';
  */
 export async function deploy(input: DeployInput, lock: LockWriter): Promise<DeployReport> {
   const plan = await planDeploy(input);
-  const report = await applyPlan(plan, input.client, lock);
-  return input.targetTag === undefined ? report : addTargetTag(report, plan.tags, input.client, input.targetTag);
+  const report = await applyPlan(plan, input.client, lock, input.progress);
+  return input.targetTag === undefined ? report : addTargetTag(report, plan.tags, input.client, input.targetTag, input.progress);
 }
 
 /** What deploy would do, from reads only: the plan as a report, with how many workflows would receive the target tag. */

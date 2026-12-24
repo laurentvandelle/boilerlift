@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflow } from '#src/core/compile/workflow.fake';
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { planToReport } from '#src/core/deliver/apply-plan';
@@ -24,7 +25,7 @@ function run(
   managed: Map<StableName, WorkflowId> = fakeManaged(),
   lock = fakeLockWriter(),
 ): Promise<DeployReport> {
-  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed }, lock.writer);
+  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed, progress: NO_PROGRESS }, lock.writer);
 }
 
 describe('deploy', () => {
@@ -427,7 +428,7 @@ describe('planDeploy', () => {
     const { workflows, instance, managed } = mixedSeed();
     const n8n = fakeN8n({ workflows: instance });
 
-    await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed });
+    await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed, progress: NO_PROGRESS });
 
     expect(n8n.calls).toEqual([
       'GET /api/v1/openapi.yml',
@@ -442,7 +443,7 @@ describe('planDeploy', () => {
     const { workflows, instance, managed } = mixedSeed();
     const n8n = fakeN8n({ workflows: instance });
 
-    const report = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed }));
+    const report = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed, progress: NO_PROGRESS }));
 
     expect(report.lockFile).toEqual({ path: 'boilerlift.lock.json', changed: true });
   });
@@ -451,14 +452,14 @@ describe('planDeploy', () => {
     const workflow = fakeLocalWorkflow('a');
     const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(workflow, { id: 'ida', name: 'Old name' })] });
 
-    const report = planToReport(await planDeploy({ workflows: [workflow], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'ida' }) }));
+    const report = planToReport(await planDeploy({ workflows: [workflow], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'ida' }), progress: NO_PROGRESS }));
 
     expect(report.lockFile.changed).toBe(false);
   });
 
   test('Should take exactly the planned actions when deploy runs on the same instance', async () => {
     const { workflows, instance, managed } = mixedSeed();
-    const planned = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: fakeN8n({ workflows: instance }).client, nativeNodes: fakeNativeNodes().source, managed }));
+    const planned = planToReport(await planDeploy({ workflows, target: 'dev', credentials: [], client: fakeN8n({ workflows: instance }).client, nativeNodes: fakeNativeNodes().source, managed, progress: NO_PROGRESS }));
 
     const deployed = await run(workflows, fakeN8n({ workflows: instance }), managed);
 
@@ -473,7 +474,7 @@ describe('planDeploy', () => {
   ])('Should stop before planning any workflow when %s', async (_condition, options, kind) => {
     const n8n = fakeN8n({ ...options, workflows: [fakeN8nWorkflow(fakeLocalWorkflow('a'), { id: 'abc' })] });
 
-    const plan = await planDeploy({ workflows: [fakeLocalWorkflow('a'), fakeLocalWorkflow('b')], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'abc' }) });
+    const plan = await planDeploy({ workflows: [fakeLocalWorkflow('a'), fakeLocalWorkflow('b')], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged({ a: 'abc' }), progress: NO_PROGRESS });
 
     expect(plan.steps).toEqual([]);
     expect(plan).toMatchObject({ outcome: 'stopped', error: { kind } });

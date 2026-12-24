@@ -12,6 +12,8 @@ lift publish --skip-smoke          # publish without running any smoke test
 lift publish --json --yes          # the result as JSON, for scripts and AI agents
 ```
 
+While it runs, it shows what it is doing on stderr (`Publishing orders (2/5)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help publish` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 ## Smoke tests

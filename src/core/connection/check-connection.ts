@@ -12,7 +12,8 @@ export const CHECK_LABELS: Record<CheckName, string> = { node: 'Node', url: 'URL
 type Step = () => Promise<Check>;
 
 /** Runs the checks in order. After the first failure, the remaining checks are skipped. Read-only. */
-export async function checkConnection({ nodeVersion, config, client }: CheckConnectionInput): Promise<ConnectionReport> {
+export async function checkConnection({ nodeVersion, config, client, progress }: CheckConnectionInput): Promise<ConnectionReport> {
+  progress.start('check-connection');
   const steps: [CheckName, Step][] = [
     ['node', (): Promise<Check> => Promise.resolve(checkNode(nodeVersion))],
     ['url', (): Promise<Check> => checkUrl(client)],

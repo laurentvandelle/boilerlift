@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflowUsing } from '#src/core/compile/credential.fake';
 import { fakeLocalWorkflow, fakeNode } from '#src/core/compile/workflow.fake';
 import { LocalWorkflow } from '#src/core/compile/workflow.model';
@@ -13,7 +14,7 @@ const NO_SUCH_NODE = fakeLocalWorkflow('typo', { nodes: [fakeNode({ name: 'Typo'
 const PDF = fakeLocalWorkflow('pdf', { nodes: [fakeNode({ name: 'Make PDF', type: 'n8n-nodes-pdf.pdf' })] });
 
 function run(workflows: LocalWorkflow[], n8n: FakeN8n, options: Partial<DeployInput> = {}): Promise<DeployReport> {
-  return deploy({ workflows, target: 'prod', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(), ...options }, fakeLockWriter().writer);
+  return deploy({ workflows, target: 'prod', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(), progress: NO_PROGRESS, ...options }, fakeLockWriter().writer);
 }
 
 describe('deploy node check', () => {

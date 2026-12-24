@@ -1,3 +1,4 @@
+import { Progress } from '#src/core/common/progress.model';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { LocalSmoke, SmokeFileLoader } from '#src/core/compile/smoke.model';
 import { LoadProblem, LocalWorkflow, StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
@@ -152,6 +153,8 @@ export interface SmokePorts {
   loadWorkflowFiles: WorkflowFileLoader;
   loadSmokeFiles: SmokeFileLoader;
   lock: LockReader;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }
 
 /** Time, as smoke reads and waits for it: ms since the epoch, a pause of `ms`, and a wait bounded to `ms`. */
@@ -174,6 +177,8 @@ export interface SmokeRunOptions {
   clock: Clock;
   /** A new run id, unique on the instance: it names the smoke temp workflow and its webhook. */
   runId: () => string;
+  /** Told of each progress step as it starts: one per smoke test, from its `before` hook to its removal. */
+  progress: Progress;
   /**
    * When true, the first smoke test that cannot run stops the whole run: a call that stops its target (the instance is
    * unreachable, or rejects the API key), or a smoke temp workflow that could not be created. No further smoke test

@@ -39,7 +39,7 @@ export const initCommand: CommandDefinition = defineCommand({
   options: {
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['version', 'readPath', 'fetchProjectTemplate', 'createFile'],
+  needs: ['version', 'readPath', 'fetchProjectTemplate', 'createFile', 'progress'],
   prepare: async ({ positionals, format }, { readPath }) => {
     const [path, ...others] = positionals;
     if (path === undefined) {
@@ -62,12 +62,14 @@ export const initCommand: CommandDefinition = defineCommand({
     }
   },
   modes: {},
-  default: async (folder, { version, fetchProjectTemplate, createFile }): Promise<InitOutput> => {
+  default: async (folder, { version, fetchProjectTemplate, createFile, progress }): Promise<InitOutput> => {
+    progress({ phase: 'fetch-template' });
     // The whole template first: a failed fetch leaves no folder and no file behind.
     const template = await fetchProjectTemplate(version);
     if (!template.ok) {
       return { kind: 'template-unavailable', error: template.error };
     }
+    progress({ phase: 'create-files' });
     const files: InitFile[] = [];
     // One at a time, so a failed write never stops the others.
     for (const { path, text } of [...template.value].sort((a, b) => a.path.localeCompare(b.path))) {

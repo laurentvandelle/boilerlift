@@ -1,6 +1,7 @@
 import { SmokeFile } from '#src/core/compile/smoke.model';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { ExitCode } from '#src/cli/exit-codes';
+import { Progress } from '#src/core/common/progress.model';
 import { Result } from '#src/core/common/result';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import {
@@ -32,6 +33,7 @@ export type {
   WorkflowFile,
 };
 
+/** What a command prints when it ends. Its progress is shown apart, during the run (`ProgressOutput`). */
 export interface CliResult {
   exitCode: ExitCode;
   stdout: string;
@@ -124,6 +126,8 @@ export interface NeedSources extends CommandContext {
   n8nApi: (connection: ConnectionConfig, options: { timeoutMs: number }) => N8nApi;
   /** Where the native nodes of an n8n version are read, over `ctx.fetch`: one per command run, which keeps its answers. */
   nativeNodes: NativeNodeSource;
+  /** The progress port: a command hands it to its use case, which reports each progress step. Silent with --json. */
+  progress: Progress;
 }
 
 export type NeedName = keyof NeedSources;
@@ -199,6 +203,21 @@ export interface RenderView<Options, Needs extends NeedName, Prepared> {
   target: TargetSelection;
   prepared: Prepared;
   deps: Deps<Needs>;
+}
+
+/** The text of a progress step, cut around the workflow name (`''` without one), which a narrow terminal shortens. */
+export interface ProgressText {
+  before: string;
+  workflow: string;
+  after: string;
+}
+
+/** Where progress is shown while a command runs: stderr, apart from the CliResult, which is written at the end. */
+export interface ProgressOutput {
+  /** Shows `text` as the current progress step, in place of the one before. */
+  show(text: ProgressText): void;
+  /** Leaves the screen as if nothing had been shown, until the next `show`. Plain lines, without a terminal, stay. */
+  clear(): void;
 }
 
 export interface CommandContext {
@@ -280,6 +299,11 @@ export interface CommandContext {
    * coloured. defineCommand applies it to every result and question (`paint`, `output.render.ts`): commands never read it.
    */
   color: boolean;
+  /**
+   * Shows the progress of the command on stderr: a live line on a terminal, else one plain line per progress step.
+   * defineCommand drives it (`progress` in `NeedSources`): commands never read it.
+   */
+  progressOutput: ProgressOutput;
   /** The time now, in ms since the epoch: `Date.now()` for the real process. */
   now(): number;
   /** Resolves after `ms`: a `setTimeout` for the real process. A command that waits on n8n (smoke) pauses through it. */

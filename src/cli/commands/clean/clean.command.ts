@@ -78,7 +78,7 @@ export const cleanCommand: CommandDefinition = defineCommand({
     'dry-run': { type: 'boolean', description: 'List what clean would archive or delete; change nothing', mode: true },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'ask', 'isInteractive'],
+  needs: ['targets', 'isDirectory', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'ask', 'isInteractive', 'progress'],
   prepare: async ({ format }, { targets: { config, selected }, isDirectory }) => {
     // Every folder on the instance of a selected target: a missing one would make its workflows look removed.
     const onInstances = selected.flatMap((target) => targetsOnInstance(config, target.connection.url.value));
@@ -115,10 +115,10 @@ function modeOf(deleteFlag: boolean): RemovalMode {
 }
 
 /** Reads every target, then lists, asks, archives or deletes, by the options and whether a person can answer. */
-async function run({ targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive }: CleanDeps, { dryRun, yes, json, named, mode }: CleanRunOptions): Promise<CleanOutput> {
+async function run({ targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive, progress }: CleanDeps, { dryRun, yes, json, named, mode }: CleanRunOptions): Promise<CleanOutput> {
   const format: CleanFormat = { named, mode };
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
-  const plan = await planCleanTargets({ config: targets.config, targets: targets.selected, mode }, { loadWorkflowFiles, lock });
+  const plan = await planCleanTargets({ config: targets.config, targets: targets.selected, mode }, { loadWorkflowFiles, lock, progress });
   switch (plan.kind) {
   case 'invalid-lock-file':
     return { kind: 'invalid-lock-file', runs: targets.selected.map((target) => renderInvalidLockFile(placeOf(target), plan.error, INVALID_LOCK_FILE)) };
@@ -140,6 +140,6 @@ async function run({ targets, loadWorkflowFiles, readLockFile, writeLockFile, as
       return { kind: 'declined', mode };
     }
   }
-  const cleaned = await applyCleanTargets(plan, lock);
+  const cleaned = await applyCleanTargets(plan, { lock, progress });
   return { kind: 'runs', runs: cleaned.map(({ plan: ready, report }) => renderReport(plannedOf(ready), report, format)) };
 }
