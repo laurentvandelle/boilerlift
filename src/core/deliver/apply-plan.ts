@@ -50,7 +50,13 @@ export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockW
     }
   }
   const recorded = results.some(({ action }) => action === 'created' || action === 'recreated');
-  return { results, warnings: plan.warnings, lockFile: { path: LOCK_FILE, changed: recorded }, ...runEnd(results, fatal) };
+  return {
+    results,
+    warnings: plan.warnings,
+    lockFile: { path: LOCK_FILE, changed: recorded },
+    ...(plan.nodeCheck === undefined ? {} : { nodeCheck: plan.nodeCheck }),
+    ...runEnd(results, fatal),
+  };
 }
 
 /**

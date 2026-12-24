@@ -6,6 +6,11 @@ export interface DeployFormat {
   named: boolean;
 }
 
+/** How deploy runs on each target: its wording, and whether it leaves out the node check (`--skip-node-check`). */
+export interface DeployRunOptions extends DeployFormat {
+  skipNodeCheck: boolean;
+}
+
 /** The target a deploy runs on: its name, and its url, the instance the lock file records under. */
 export interface DeployTarget {
   name: string;

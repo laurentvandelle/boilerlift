@@ -25,6 +25,8 @@ export interface DeliverInput {
   /** The selected targets, in the order deploy runs them. */
   targets: readonly ConnectedTarget[];
   mode: DeliveryMode;
+  /** Delivers without the node check (`--skip-node-check`). */
+  skipNodeCheck?: boolean;
 }
 
 /**

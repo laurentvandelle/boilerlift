@@ -1,5 +1,5 @@
 import { CommandDefinition, Deps } from '#src/cli/cli.model';
-import { DeployFormat, DeployOutput } from '#src/cli/commands/deploy/deploy.model';
+import { DeployOutput, DeployRunOptions } from '#src/cli/commands/deploy/deploy.model';
 import { renderDelivery, renderSharedEntries } from '#src/cli/commands/deploy/deploy.render';
 import { defineCommand } from '#src/cli/define-command';
 import { renderConfigError, renderTargets } from '#src/cli/targets.render';
@@ -10,6 +10,7 @@ import {
   EXIT_CREDENTIAL_SCOPE_MISSING,
   EXIT_DRAFTS_UNSUPPORTED,
   EXIT_LOCK_WRITE_FAILED,
+  EXIT_NODES_MISSING,
   EXIT_OK,
   EXIT_PARTIAL_FAILURE,
   EXIT_UNREACHABLE,
@@ -21,7 +22,7 @@ import { deliverTargets, loadDeliverySources } from '#src/core/deliver/deliver';
 import { DeliverySources } from '#src/core/deliver/deliver.model';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { LockStore } from '#src/core/lock/lock-file.model';
-import { CREDENTIAL_LIST_SCOPE, MIN_N8N_VERSION } from '#src/core/n8n/n8n-api';
+import { COMMUNITY_PACKAGE_LIST_SCOPE, CREDENTIAL_LIST_SCOPE, MIN_N8N_VERSION } from '#src/core/n8n/n8n-api';
 
 const DESCRIPTION = `Delivers every workflow in the workflows folder of a target of ./${CONFIG_FILE}
 (*.workflow.ts with a default export), pasted from an n8n export, to its n8n instance:
@@ -46,6 +47,14 @@ With --all, every target is checked first (config, API key, folder), and if one 
 is written. Then a failed target does not stop the next ones. Two targets on the same instance
 whose folders hold the same stable name would share one entry of ${LOCK_FILE}: deploy refuses
 them before writing.
+
+When workflows use community nodes (from an npm package installed on the instance), deploy first
+reads the packages installed there, which needs the ${COMMUNITY_PACKAGE_LIST_SCOPE} scope. A node the
+instance cannot run stops that target before anything is written: its package is not installed or
+failed to load, the package does not have the node, or its typeVersion is newer than the installed
+one. A disabled node is only a warning. If the packages cannot be read, deploy goes on with a
+warning. A package installed by hand on the server is not in the list of n8n: use
+--skip-node-check. Native n8n nodes and private CUSTOM.* nodes are not checked.
 
 A node that picks a credential with credential('key') gets the n8n id and name of that key in
 ./${credentialsFilePath('<target>')}, the list lift creds sync writes for the target deployed to.
@@ -75,11 +84,13 @@ export const deployCommand: CommandDefinition = defineCommand({
       [EXIT_LOCK_WRITE_FAILED, `A workflow was created but ${LOCK_FILE} could not be written: the run stopped there`],
       [EXIT_CREDENTIALS_MISSING, 'Workflows use credentials the target does not provide: nothing was written to it'],
       [EXIT_CREDENTIAL_SCOPE_MISSING, `Workflows use credential(), and the API key lacks the ${CREDENTIAL_LIST_SCOPE} scope: nothing was written to the target`],
+      [EXIT_NODES_MISSING, 'Workflows use community nodes the instance cannot run: nothing was written to the target'],
     ],
   },
   allowPositionals: false,
   options: {
     'dry-run': { type: 'boolean', description: 'Show what deploy would do; write nothing', mode: true },
+    'skip-node-check': { type: 'boolean', description: 'Deploy without checking that the instance has the community nodes' },
     json: { type: 'boolean', description: 'Print the report as JSON', format: true },
   },
   needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile'],
@@ -92,19 +103,22 @@ export const deployCommand: CommandDefinition = defineCommand({
     return sources.ok ? sources : err(renderSharedEntries(sources.error, format));
   },
   modes: {
-    'dry-run': (sources, deps, { target }) => eachTarget(sources, deps, { dryRun: true, named: target.kind !== 'default' }),
+    'dry-run': (sources, deps, { target, options }) =>
+      eachTarget(sources, deps, { dryRun: true, named: target.kind !== 'default', skipNodeCheck: options.flag('skip-node-check') }),
   },
-  default: (sources, deps, { target }) => eachTarget(sources, deps, { dryRun: false, named: target.kind !== 'default' }),
+  default: (sources, deps, { target, options }) =>
+    eachTarget(sources, deps, { dryRun: false, named: target.kind !== 'default', skipNodeCheck: options.flag('skip-node-check') }),
   render: (runs, { format, target }) => renderTargets(runs, { json: format.json, all: target.kind === 'all' }),
 });
 
-/** Runs deploy, or the dry run `format.dryRun` names, on each selected target, and renders the run of each one. */
+/** Runs deploy, or the dry run `run.dryRun` names, on each selected target, and renders the run of each one. */
 async function eachTarget(
   sources: DeliverySources,
   { targets, readLockFile, writeLockFile }: Deps<'targets' | 'readLockFile' | 'writeLockFile'>,
-  format: DeployFormat,
+  run: DeployRunOptions,
 ): Promise<DeployOutput> {
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
-  const deliveries = await deliverTargets({ sources, targets: targets.selected, mode: format.dryRun ? 'dry-run' : 'deploy' }, { lock });
+  const { skipNodeCheck, ...format } = run;
+  const deliveries = await deliverTargets({ sources, targets: targets.selected, mode: format.dryRun ? 'dry-run' : 'deploy', skipNodeCheck }, { lock });
   return deliveries.map((delivery) => renderDelivery(delivery, format));
 }

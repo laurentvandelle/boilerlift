@@ -5,7 +5,7 @@ import { Row, SYMBOLS, cause, header, next, rows, sections, stopped, warning } f
 import { TargetRun, missingCredentialLines, missingCredentialsPayload, renderInvalidFiles, renderInvalidLockFile } from '#src/cli/targets.render';
 import { CONFIG_FILE } from '#src/core/config/project-config';
 import { TargetDelivery } from '#src/core/deliver/deliver.model';
-import { DeployAction, DeployError, DeployReport, DeployResult, DeployWarning } from '#src/core/deliver/deploy.model';
+import { CommunityNode, DeployAction, DeployError, DeployReport, DeployResult, DeployWarning, MissingNode, NodeCheck } from '#src/core/deliver/deploy.model';
 import { LOCK_FILE } from '#src/core/lock/lock-file';
 import { SharedEntry } from '#src/core/deliver/shared-entries';
 import { workflowLink } from '#src/core/n8n/n8n-api';
@@ -147,7 +147,7 @@ export function renderDelivery(delivery: TargetDelivery, format: DeployFormat): 
 
 /** No workflow file under `dir`: exit 0, nothing was sent. */
 function renderNothingToDeploy(target: DeployTarget, dir: string, format: DeployFormat): TargetRun {
-  const report: DeployReport = { results: [], warnings: [], lockFile: { path: LOCK_FILE, changed: false }, outcome: 'completed' };
+  const report: DeployReport = { results: [], warnings: [], lockFile: { path: LOCK_FILE, changed: false }, nodeCheck: { status: 'not-needed' }, outcome: 'completed' };
   const message = `Nothing to deploy: no workflow in ${dir}.`;
   return {
     target: target.name,
@@ -262,33 +262,116 @@ function warningText(item: DeployWarning, wording: Wording, separator = ' : '): 
   }
 }
 
+/** A community node as a line names it: its workflow, its name, its type and its `typeVersion`. */
+function nodeLabel({ workflow, node, type, typeVersion }: CommunityNode): string {
+  return `${workflow}: ${node} (${type}, typeVersion ${typeVersion})`;
+}
+
+/** Why a node is missing on the instance. */
+function missingNodeReason(node: MissingNode): string {
+  switch (node.reason) {
+  case 'package-not-installed':
+    return `package ${node.packageName} is not installed`;
+  case 'package-not-loaded':
+    return `package ${node.packageName} is installed but failed to load`;
+  case 'not-in-package':
+    return `the installed package ${node.packageName} does not have this node`;
+  case 'version-too-new':
+    return `typeVersion is newer than ${node.latestVersion}, the latest in the installed package ${node.packageName}`;
+  }
+}
+
+/** The missing nodes that are disabled in their workflow, as sentences: each is a warning, whether or not another node stops the target. */
+function disabledNodes(check: NodeCheck | undefined): string[] {
+  return check?.status === 'checked'
+    ? check.missing.filter(({ disabled }) => disabled).map((node) => `${nodeLabel(node)}: ${missingNodeReason(node)}; the node is disabled, so it does not stop the deploy`)
+    : [];
+}
+
+const NOT_CHECKED = 'Community nodes not checked';
+
+/** The warnings of the node check: the disabled missing nodes, or why the packages could not be read, the fix, then each node not checked. */
+function nodeWarningLines(check: NodeCheck | undefined): string[] {
+  if (check?.status !== 'not-checked') {
+    return disabledNodes(check).map(warning);
+  }
+  const { call, detail, hint } = check.cause;
+  return [warning(`${NOT_CHECKED} (${call} : ${detail})`), `  ${next(hint)}`, ...check.nodes.map((node) => `  ${nodeLabel(node)}`)];
+}
+
+/** The same warnings as sentences, for the --json report. The nodes not checked are in its `nodeCheck`. */
+function nodeWarnings(check: NodeCheck | undefined): string[] {
+  return check?.status === 'not-checked' ? [`${NOT_CHECKED} (${check.cause.call} → ${check.cause.detail}). ${check.cause.hint}`] : disabledNodes(check);
+}
+
+/** One community node in the --json report. `reason` is `not-checked` when the check did not run on it. */
+function nodePayload(node: CommunityNode | MissingNode): Record<string, unknown> {
+  const { workflow, node: name, type, typeVersion, packageName, disabled } = node;
+  return {
+    workflow,
+    node: name,
+    type,
+    typeVersion,
+    package: packageName,
+    disabled,
+    reason: 'reason' in node ? node.reason : 'not-checked',
+    latestVersion: 'latestVersion' in node ? node.latestVersion : null,
+  };
+}
+
+/** The `nodeCheck` of the --json report: its status and the nodes concerned, or null when the run stopped before the check ended. */
+function nodeCheckPayload(check: NodeCheck | undefined): Record<string, unknown> | null {
+  switch (check?.status) {
+  case undefined:
+    return null;
+  case 'not-needed':
+    return { status: check.status, nodes: [] };
+  case 'skipped':
+  case 'not-checked':
+    return { status: check.status, nodes: check.nodes.map(nodePayload) };
+  case 'checked':
+    return { status: check.status, nodes: check.missing.map(nodePayload) };
+  }
+}
+
 function renderText(target: DeployTarget, report: DeployReport, wording: Wording, format: DeployFormat): CliResult {
   const top = [header(wording.command, target.name, target.instance)];
-  const list = [...rows(report.results.map((result) => resultRow(result, target, wording))), ...report.warnings.map((item) => warning(warningText(item, wording)))];
+  const list = [
+    ...rows(report.results.map((result) => resultRow(result, target, wording))),
+    ...nodeWarningLines(report.nodeCheck),
+    ...report.warnings.map((item) => warning(warningText(item, wording))),
+  ];
+  const skippedCheck = report.nodeCheck?.status === 'skipped' ? [`${NOT_CHECKED} (--skip-node-check)`] : [];
   const { error } = report;
   if (error !== undefined && report.results.length === 0) {
     const stop = stopped(error.call, error.detail, [...missingLines(target, error), next(error.hint)]);
-    return { exitCode: runEndExitCode(report), stdout: sections(top, list), stderr: sections(stop, ['Nothing was written to n8n.']) };
+    return { exitCode: runEndExitCode(report), stdout: sections(top, list, skippedCheck), stderr: sections(stop, ['Nothing was written to n8n.']) };
   }
   const counts = summarize(report.results);
   const [summary = '', ...notes] = wording.summary(counts);
   const tag = report.tag !== undefined && report.tag.added > 0 ? [wording.tag(report.tag.name, report.tag.added)] : [];
   const steps = [...wording.next(counts, publishCommand(target, format)), ...(report.lockFile.changed ? [wording.lockFile] : [])];
-  return { exitCode: runEndExitCode(report), stdout: sections(top, list, [summary, ...tag, ...notes], steps), stderr: recap(report, wording) };
+  return { exitCode: runEndExitCode(report), stdout: sections(top, list, [summary, ...tag, ...skippedCheck, ...notes], steps), stderr: recap(report, wording) };
 }
 
-/** One line per missing credential of a `credentials-missing` stop, under the stop: its key, type, reason and workflows. */
+/** One line per missing credential or missing node of the stop, under it. */
 function missingLines(target: DeployTarget, error: DeployError): string[] {
-  return error.kind === 'credentials-missing' ? missingCredentialLines(target.name, error.missing) : [];
+  if (error.kind === 'credentials-missing') {
+    return missingCredentialLines(target.name, error.missing);
+  }
+  return error.kind === 'nodes-missing' ? error.missing.map((node) => `${nodeLabel(node)}  ${missingNodeReason(node)}`) : [];
 }
 
-/** The `error` of the --json report. A `credentials-missing` stop also lists each missing credential. */
+/** The `error` of the --json report. A stop on missing credentials or missing nodes also gives its kind and lists each one. */
 function errorPayload(error: DeployError): Record<string, unknown> {
   const { call, detail, hint } = error;
-  if (error.kind !== 'credentials-missing') {
-    return { call, detail, hint };
+  if (error.kind === 'credentials-missing') {
+    return { kind: error.kind, call, detail, hint, missing: missingCredentialsPayload(error.missing) };
   }
-  return { kind: error.kind, call, detail, hint, missing: missingCredentialsPayload(error.missing) };
+  if (error.kind === 'nodes-missing') {
+    return { kind: error.kind, call, detail, hint, missing: error.missing.map(nodePayload) };
+  }
+  return { call, detail, hint };
 }
 
 /** The stderr recap: which workflows need attention and what to do next. Empty when everything went through. */
@@ -332,7 +415,8 @@ function jsonPayload(target: DeployTarget, report: DeployReport, wording: Wordin
       ...(result.action === 'failed' ? { error: result.error } : {}),
     })),
     summary,
-    warnings: report.warnings.map((item) => warningText(item, wording, ' → ')),
+    warnings: [...nodeWarnings(report.nodeCheck), ...report.warnings.map((item) => warningText(item, wording, ' → '))],
+    nodeCheck: nodeCheckPayload(report.nodeCheck),
     lockFile: report.lockFile,
     tag: report.tag ?? null,
     error: error === undefined ? null : errorPayload(error),

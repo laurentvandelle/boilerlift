@@ -41,15 +41,20 @@ export async function loadDeliverySources(
  * next ones. Each target's `credential()` markers resolve through its own list, and the lock file is read again for each
  * target, so a target sees the ids the one before it recorded.
  */
-export async function deliverTargets({ sources, targets, mode }: DeliverInput, ports: DeliverPorts): Promise<TargetDelivery[]> {
+export async function deliverTargets({ sources, targets, mode, skipNodeCheck = false }: DeliverInput, ports: DeliverPorts): Promise<TargetDelivery[]> {
   const deliveries: TargetDelivery[] = [];
   for (const target of targets) {
-    deliveries.push(await deliverTarget(target, sources, mode === 'dry-run', ports));
+    deliveries.push(await deliverTarget(target, sources, { dryRun: mode === 'dry-run', skipNodeCheck }, ports));
   }
   return deliveries;
 }
 
-async function deliverTarget(target: ConnectedTarget, { files, credentials }: DeliverySources, dryRun: boolean, { lock: store }: DeliverPorts): Promise<TargetDelivery> {
+async function deliverTarget(
+  target: ConnectedTarget,
+  { files, credentials }: DeliverySources,
+  { dryRun, skipNodeCheck }: { dryRun: boolean; skipNodeCheck: boolean },
+  { lock: store }: DeliverPorts,
+): Promise<TargetDelivery> {
   const instance = target.connection.url.value;
   const loaded = loadWorkflows(files.get(target.workflows) ?? []);
   if (!loaded.ok) {
@@ -69,6 +74,7 @@ async function deliverTarget(target: ConnectedTarget, { files, credentials }: De
     managed: managedIds(lock.value, instance),
     target: target.name,
     credentials: targetCredentials(credentials, target.name),
+    skipNodeCheck,
     ...(target.tag ? { targetTag: targetTagName(target.name) } : {}),
   };
   const report = dryRun ? await previewDeploy(input) : await deploy(input, lockWriter(lock.value, instance, (text) => store.write(text)));

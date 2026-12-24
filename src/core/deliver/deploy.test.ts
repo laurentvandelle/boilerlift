@@ -36,6 +36,7 @@ describe('deploy', () => {
       warnings: [],
       outcome: 'completed',
       lockFile: { path: 'boilerlift.lock.json', changed: true },
+      nodeCheck: { status: 'not-needed' },
       results: [
         {
           stableName: 'invoice-sync',

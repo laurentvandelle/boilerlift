@@ -11,7 +11,7 @@ import { fakeStableName } from '#src/core/compile/workflow.fake';
 import { fakeConnectedTarget, fakeN8n, fakeWorkflowId } from '#src/core/n8n/n8n.fake';
 import { TargetSmokeBlocked } from '#src/core/publish/publish.model';
 
-function deployError(kind: Exclude<DeployErrorKind, 'credentials-missing'>): DeployError {
+function deployError(kind: Exclude<DeployErrorKind, 'credentials-missing' | 'nodes-missing'>): DeployError {
   return { kind, call: 'GET /api/v1/workflows', detail: 'boom', hint: 'fix it' };
 }
 
@@ -24,6 +24,7 @@ describe('deployErrorExitCode', () => {
     ['lock-write-failed', 7],
     ['credentials-missing', 8],
     ['credential-scope-missing', 9],
+    ['nodes-missing', 16],
   ])('Should exit %s with %s when deploy stops on that error', (kind, exitCode) => {
     expect(deployErrorExitCode(kind)).toBe(exitCode);
   });
