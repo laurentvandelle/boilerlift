@@ -95,6 +95,21 @@ class RenderTest(unittest.TestCase):
 
         self.assertIn("| npm | not done |\n| tag | not done |\n| GitHub release | not done |\n| boilerlift-template | not done |\n", summary)
 
+    def test_should_mark_npm_published_when_npm_serves_the_version(self):
+        env = {"CHECK_OUTCOME": "success", "TAG": "v0.2.0", "WORK": "true", "NPM_NEEDED": "true", "NPM_OUTCOME": "success", "NPM_AVAILABLE_OUTCOME": "success"}
+
+        summary = render(env)
+
+        self.assertIn("| npm | published |\n", summary)
+
+    def test_should_not_mark_npm_published_when_npm_does_not_serve_the_version_in_time(self):
+        env = {"CHECK_OUTCOME": "success", "TAG": "v0.2.0", "WORK": "true", "NPM_NEEDED": "true", "NPM_OUTCOME": "success", "NPM_AVAILABLE_OUTCOME": "failure", "TEMPLATE_NEEDED": "true", "TEMPLATE_OUTCOME": "skipped"}
+
+        summary = render(env)
+
+        self.assertIn("| npm | accepted by npm, not confirmed available |\n", summary)
+        self.assertIn("| boilerlift-template | not done |\n", summary)
+
     def test_should_mark_only_the_template_published_when_boilerlift_was_already_released(self):
         env = {"CHECK_OUTCOME": "success", "TAG": "v0.2.0", "WORK": "true", "NPM_NEEDED": "false", "TAG_NEEDED": "false", "RELEASE_NEEDED": "false", "TEMPLATE_NEEDED": "true", "TEMPLATE_OUTCOME": "success"}
 

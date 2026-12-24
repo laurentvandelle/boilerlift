@@ -2,6 +2,7 @@
 """Writes the job summary of release.yml (step `summary`, which always runs).
 
 Each of npm, tag, GitHub release and template (the boilerlift-template commit and tag) is `published`, `skipped (already done)` or `not done`.
+npm is `published` only once the `npm_available` step saw the version served, else `accepted by npm, not confirmed available`.
 Reads the outputs of the `check` step, the outcomes of the publish steps and RUN_URL from the environment.
 Also writes the summary to $RUNNER_TEMP/release-summary.md (step output `file`), the comment that the next
 step posts on the merged release pull request.
@@ -23,7 +24,11 @@ def status(env: Mapping[str, str], step: str) -> str:
         return "skipped (already done)" if env.get("REASON", "").endswith("fully released") else "not done"
     if env.get(f"{step}_NEEDED") != "true":
         return "skipped (already done)"
-    return "published" if env.get(f"{step}_OUTCOME") == "success" else "not done"
+    if env.get(f"{step}_OUTCOME") != "success":
+        return "not done"
+    if step == "NPM" and env.get("NPM_AVAILABLE_OUTCOME") != "success":
+        return "accepted by npm, not confirmed available"
+    return "published"
 
 
 def render(env: Mapping[str, str]) -> str:
