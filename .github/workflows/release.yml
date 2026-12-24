@@ -15,8 +15,8 @@ name: Release 🚀
 # docs/adr/0019-boilerlift-release-tags-the-project-template.md.
 #
 # Before `npm publish`, a fresh project from the Template branch of boilerlift-template is checked against
-# the packed boilerlift, and that same .tgz is published. After the boilerlift tag and GitHub release,
-# boilerlift-template main is fast-forwarded to the checked SHA, set to "boilerlift": "^X.Y.Z" and tagged vX.Y.Z.
+# the packed boilerlift, and that same .tgz is published. After the boilerlift tag and GitHub release, the
+# run waits until npm serves the version. Only then, boilerlift-template main is fast-forwarded to the checked SHA, set to "boilerlift": "^X.Y.Z" and tagged vX.Y.Z.
 on:
   pull_request:
     types: [closed]
@@ -161,6 +161,17 @@ jobs:
           --title "${{ steps.check.outputs.tag }}"
           --notes-file "${{ steps.check.outputs.notes_file }}"
 
+      # npm accepts a package before it can be installed. A timeout stops here, before boilerlift-template
+      # depends on the version: a re-run once npm serves it does the rest.
+      - name: Wait until npm serves the version
+        id: npm_available
+        if: >-
+          steps.check.outputs.work == 'true' &&
+          (steps.check.outputs.npm_needed == 'true' || steps.check.outputs.template_needed == 'true')
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: python3 .github/scripts/npm_available.py
+
       # A short-lived token of the GitHub App installed on boilerlift-template only (secrets in the boilerlift:release skill's setup).
       - name: Mint a boilerlift-template token
         id: app
@@ -197,6 +208,7 @@ jobs:
           RELEASE_NEEDED: ${{ steps.check.outputs.release_needed }}
           TEMPLATE_NEEDED: ${{ steps.check.outputs.template_needed }}
           NPM_OUTCOME: ${{ steps.npm.outcome }}
+          NPM_AVAILABLE_OUTCOME: ${{ steps.npm_available.outcome }}
           TAG_OUTCOME: ${{ steps.tag.outcome }}
           RELEASE_OUTCOME: ${{ steps.release.outcome }}
           TEMPLATE_OUTCOME: ${{ steps.template_release.outcome }}
