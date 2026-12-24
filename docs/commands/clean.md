@@ -12,6 +12,8 @@ lift clean --yes         # or -y, -f, --force: no question
 lift clean --json --yes  # the result as JSON, for scripts and AI agents
 ```
 
+While it runs, it shows what it is doing on stderr (`Removing old-report (1/3)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help clean` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 ## Which workflows

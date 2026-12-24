@@ -9,6 +9,8 @@ lift ping --all        # every target, one after the other
 lift ping --json       # the checks as JSON
 ```
 
+While it runs, it shows what it is doing on stderr (`Checking the connection`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help ping` prints every option and the exit codes.
 
 ## What it checks

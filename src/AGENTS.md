@@ -11,7 +11,7 @@
 
 ## Shape
 
-- `bin.ts` is the executable: it hands `process.argv` and `nodeContext(process.cwd())` (`cli/node-context.ts`) to `runCli`, then writes the `CliResult`. An error that escapes a command reaches it and exits 1 with its stack.
+- `bin.ts` is the executable: it hands `process.argv` and `nodeContext(process.cwd())` (`cli/node-context.ts`) to `runCli`, then writes the `CliResult`. Progress alone is written during the run, on stderr, by `cli/progress-output.ts`. An error that escapes a command reaches it and exits 1 with its stack.
 - `index.ts` is the package entry point: what workflow files and `boilerlift.config.ts` import from `'boilerlift'` (`defineWorkflow`, `code` with the Code node types, `defineSmoke` with its `expect` matchers, `defineConfig` and their types). Everything it exports is public API.
 - `testing.ts` is the package subpath `'boilerlift/testing'` (`exports` in `package.json`): `runTemporaryWorkflow`, `TemporaryWorkflowError` and their types, public API too. It wires `core/temporary-test/` to the process (current folder, environment, `fetch`, clock, `console.warn`), and is the one place that throws an expected failure (`docs/adr/0028-temporary-workflow-tests-are-a-public-function-that-throws.md`). Keep it apart from `index.ts`, which loads no n8n client and no file access.
 - Imports across folders use the `#src/` alias (`#src/cli/cli.model`). Relative imports fail lint. Node.js resolves the alias at runtime through `package.json` `imports` (`#src/*` → `./dist/*.js`). `tsconfig.json` `paths` maps it to `src/` for type-checking and lint, and `vitest.config.mts` maps it in tests. The alias must start with `#`: Node.js rejects other prefixes such as `@/`.

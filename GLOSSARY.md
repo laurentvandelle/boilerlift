@@ -77,6 +77,10 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Credential marker**: what `credential('key')` stores in a node, under the type of the key, in place of the n8n `{ id, name }`. `deploy` resolves it to the `{ id, name }` of the key in the credential list of the target it deploys to, under the type of that list, after checking the id on the instance.
 - **Missing credential**: a key that the workflows of a target use and that the target does not provide: its credential list does not have it, or, for `deploy`, the instance no longer has its id or has it under another type.
 
+### Command output
+
+- **Progress step**: one thing a command is doing while it runs, named by its phase, and by its workflow and target when it has them. _Avoid_: step alone (it already describes a node and a planned deploy action).
+
 ### Project setup
 
 - **Agent kit**: the agent instructions, skills and guard hook that `lift init` writes into a project: `AGENTS.md` and its routed docs; the `boilerlift-` skills in `.agents/skills/`, with their copy for Claude Code in `.claude/skills/`, which take a workflow request from interview to a deployed draft on `prod`; and the guard hook in `.agents/hooks/`, which refuses to read `.env` and, where the agent's hooks can ask, asks before each Guarded command. The skills work in Claude Code, Codex, GitHub Copilot, Gemini CLI and opencode; the guard hook runs in all of them but opencode. _Avoid_: AI kit, Boilerlift skill.

@@ -9,6 +9,8 @@ lift creds sync --all        # every target, one after the other
 lift creds sync --json       # the lists and the missing keys as JSON
 ```
 
+While it runs, it shows what it is doing on stderr (`Reading credentials`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help creds sync` prints every option and the exit codes.
 
 ## The credentials file

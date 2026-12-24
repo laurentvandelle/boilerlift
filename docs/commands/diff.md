@@ -11,6 +11,8 @@ lift diff --all          # every target, one after the other
 lift diff --json         # each workflow and each change, for scripts and AI agents
 ```
 
+While it runs, it shows what it is doing on stderr (`Reading drafts orders (2/5)`): one live line in a terminal, one line per step in CI or a pipe. With `--json`, it shows none.
+
 `lift help diff` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 ## What it compares
