@@ -8,7 +8,7 @@ lift deploy -t prod    # the target named prod
 lift deploy --all      # every target, one after the other
 lift deploy --dry-run  # show what deploy would do, write nothing
 lift deploy --json     # the report as JSON, for scripts and AI agents
-lift deploy --skip-node-check  # do not check the community nodes
+lift deploy --skip-node-check  # do not check the community and native nodes
 ```
 
 `lift help deploy` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)). With `--all`, every target is checked first (config, API key, folder): if one is broken, nothing is written. Then each target is deployed in turn; a failed target does not stop the next ones, and the exit code is the highest of them.
@@ -49,14 +49,14 @@ Nothing was written to n8n.
 ```
 
 - **Packages installed by hand on the server** are not in n8n's list, so their nodes are reported as not installed. Run `lift deploy --skip-node-check`: it does not read the packages, and says `Community nodes not checked (--skip-node-check)` when a workflow uses a community node.
-- **Private nodes** (`CUSTOM.*`, loaded from a folder of the server) and native n8n nodes are never checked: no error, no warning.
+- **Private nodes** (`CUSTOM.*`, loaded from a folder of the server) are never checked: no error, no warning. Native nodes have [their own check](#native-nodes).
 - A missing node that is disabled in the workflow is a warning, and does not stop the target.
 - An older `typeVersion` is not reported: n8n gives only the latest one.
 - The AI tool variant of a node (its type with `Tool` or `HitlTool` at the end) is looked up under its own type, then under the type of the node.
 - When both nodes and credentials are missing, only the nodes are reported: fix them, then run again.
 - With `--all`, a missing node stops only the target that lacks it; the other targets still deploy.
 
-Reading the packages needs the `communityPackage:list` scope on the API key. When they cannot be read (scope missing, community packages turned off, server error), the deploy goes on with a warning that gives the reason, the fix and each node not checked, and the exit code does not change. A rejected key (401) or an unreachable instance stops the target as any other call does (exit 4 or 3).
+Reading the packages needs the `communityPackage:list` scope on the API key. When they cannot be read (scope missing, community packages turned off, server error), the deploy goes on with a warning that gives the reason, the fix and each community node not checked, and the exit code does not change. A rejected key (401) or an unreachable instance stops the target as any other call does (exit 4 or 3).
 
 With `--json`, a stop on missing nodes gives `error` `"kind": "nodes-missing"` and a `missing` array. The report always has a `nodeCheck`: its `status` and its `nodes`, or `null` when the run stopped before the check ended.
 
@@ -68,6 +68,32 @@ With `--json`, a stop on missing nodes gives `error` `"kind": "nodes-missing"` a
 | `skipped` | every community node: `--skip-node-check` |
 
 Each node of `missing` and `nodes` has its `workflow`, `node` (its name), `type`, `typeVersion`, `package`, `disabled`, `reason` (`package-not-installed`, `package-not-loaded`, `not-in-package`, `version-too-new`, or `not-checked`) and `latestVersion` (`null` unless the reason is `version-too-new`).
+
+## Native nodes
+
+A native node ships with n8n itself: the types of `n8n-nodes-base` and `@n8n/n8n-nodes-langchain` (the AI nodes). `deploy` checks each one against the n8n version of the target, right after the community nodes. A native node is **missing** on the target when that version has no node of its type, or does not have its `typeVersion`, too new or too old.
+
+```text
+lift deploy · prod (https://your-n8n.example.com)
+
+✗ GET /api/v1/openapi.yml : 2 native nodes missing on target prod (n8n 2.50.20)
+  invoice-sync: Wait here (n8n-nodes-base.noOp, typeVersion 99)  typeVersion is unknown in n8n 2.50.20 (nodes of n8n-nodes-base 2.50.18), which has 1
+  lead-scoring: Typo (n8n-nodes-base.doesNotExist, typeVersion 1)  type is unknown in n8n 2.50.20 (nodes of n8n-nodes-base 2.50.18)
+  → Fix the type or typeVersion of the native node in the workflow file, or upgrade n8n on the target, then run deploy again
+
+Nothing was written to n8n.
+```
+
+A missing native node stops the target like a missing community node: before any write, exit 16, a warning only when the node is disabled, and the AI tool variant (`slackTool`) counts as its node (`slack`). When nodes of both kinds are missing, one error lists them all.
+
+- **Where the nodes come from.** The n8n version is in the API spec `deploy` already reads. The nodes of that version come from jsDelivr, a public CDN of npm packages: `https://cdn.jsdelivr.net/npm/<package>@<version>/dist/types/nodes.json`, for both packages. Only the package name and the version are sent: never workflow content, the url of the instance or the API key. With `--all`, targets on the same n8n version share one download ([ADR 0027](../adr/0027-native-nodes-are-read-from-jsdelivr.md)).
+- **The version of the list.** n8n and its packages do not always share a patch number. When a package has no version equal to the one of n8n, the newest patch of the same minor is used, and the error names it, as above.
+- **When it cannot check.** If the instance does not give its n8n version (older versions do not), or jsDelivr cannot be read, one warning says `Native nodes not checked` and why, the deploy goes on, and the exit code does not change. The community nodes are still checked.
+- **Limit: nodes hidden on the server.** A node that a setting of the server turns off, such as Execute Command, exists in the n8n version, so it passes with no message even though the instance does not run it.
+- `lift deploy --skip-node-check` turns off both checks, never contacts jsDelivr, and says `Native nodes not checked (--skip-node-check)`.
+- The nodes n8n builds from its MCP registry (`@n8n/mcp-registry`) are not checked.
+
+With `--json`, missing native nodes are in the same `error.missing` array, and the report has a `nativeNodeCheck` next to `nodeCheck`, or `null` when the run stopped before the check ended. It holds its `status` (`not-needed`, `checked`, `not-checked` or `skipped`), the `n8nVersion` checked against (`null` when not read) and its `nodes`: the missing native nodes, disabled ones included, and always empty when the check did not run. Each one has its `workflow`, `node`, `type`, `typeVersion`, `package`, `disabled`, `reason` (`unknown-type` or `unknown-version`), `availableVersions` (`null` for an unknown type), `n8nVersion` and `listVersion`, the version of the package whose list was read.
 
 ## Credentials
 
@@ -181,7 +207,7 @@ Why ids and not names: [ADR 0009](../adr/0009-lock-file-identity.md).
 
 ## Dry run
 
-`lift deploy --dry-run` reads the instance and shows what `deploy` would do, without writing anything: each workflow is listed as `would create`, `would recreate`, `would update`, `would restore`, `would skip` or `would fail`, and blockers (unreachable instance, rejected key, n8n too old, missing community nodes, missing credentials) show as they would on a real deploy. The exit codes are the same. A real deploy does the same reads first, so the preview is what it would do right after.
+`lift deploy --dry-run` reads the instance and shows what `deploy` would do, without writing anything: each workflow is listed as `would create`, `would recreate`, `would update`, `would restore`, `would skip` or `would fail`, and blockers (unreachable instance, rejected key, n8n too old, missing community or native nodes, missing credentials) show as they would on a real deploy. The exit codes are the same. A real deploy does the same reads first, so the preview is what it would do right after.
 
 ```text
 lift deploy --dry-run · prod (https://your-n8n.example.com)
