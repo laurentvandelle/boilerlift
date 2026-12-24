@@ -1,6 +1,6 @@
 {
   "name": "boilerlift",
-  "description": "Boilerlift is an open source CLI that builds your n8n workflows with your AI agent, versions them in Git and deploys them to every environment and client.",
+  "description": "Lightweight workflow as code for n8n: write it in TypeScript, test it before it goes live, deploy it from Git.",
   "author": "laurentvandelle",
   "version": "0.7.1",
   "main": "dist/index.js",
