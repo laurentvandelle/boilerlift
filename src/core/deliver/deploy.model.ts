@@ -206,8 +206,8 @@ export type CredentialError =
   | (WorkflowError & { kind: 'credential-scope-missing' })
   | (WorkflowError & { kind: 'credentials-missing'; missing: UnresolvedCredential[] });
 
-/** The command that resolves the markers: its hints say which one to run again. */
-export type ResolvingCommand = 'deploy' | 'status' | 'publish' | 'diff' | 'smoke';
+/** What resolves the markers, a command or a temporary workflow test: its hints say what to run again. */
+export type ResolvingCommand = 'deploy' | 'status' | 'publish' | 'diff' | 'smoke' | 'the test';
 
 /** What `resolveCredentials` reads the markers of one target through. */
 export interface CredentialResolution {

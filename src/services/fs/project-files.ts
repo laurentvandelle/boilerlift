@@ -153,6 +153,12 @@ export function loadWorkflowFiles(cwd: string, dir: string): Promise<WorkflowFil
   return importModules(cwd, dir, isWorkflowFilePath);
 }
 
+/** One workflow file, by its path from `cwd`, for a temporary workflow test. A file that does not exist is an error of it. */
+export async function loadWorkflowFile(cwd: string, path: string): Promise<WorkflowFile> {
+  const absolute = resolve(cwd, path);
+  return (await isFile(absolute)) ? readWorkflowFile(cwd, absolute) : { path, error: 'no such file' };
+}
+
 /** `CommandContext.loadSmokeFiles`, with `dir` resolved from `cwd` and the paths relative to `cwd`. */
 export function loadSmokeFiles(cwd: string, dir: string): Promise<SmokeFile[]> {
   return importModules(cwd, dir, isSmokeFilePath);

@@ -11,6 +11,7 @@ import {
   loadCredentialsFiles,
   loadProjectConfig,
   loadSmokeFiles,
+  loadWorkflowFile,
   loadWorkflowFiles,
   readLockFile,
   readPath,
@@ -54,6 +55,26 @@ describe('loadSmokeFiles', () => {
       { path: 'workflows/billing.workflow.smoke.ts', content: smoke },
       { path: 'workflows/crm/import.workflow.smoke.ts', content: smoke },
     ]);
+  });
+});
+
+describe('loadWorkflowFile', () => {
+  test('Should read only that file, with its path from the folder, when another workflow file is broken', async () => {
+    const cwd = await tempFolder();
+    await write(cwd, 'workflows/crm/import.workflow.ts', workflowModule(WORKFLOW));
+    await write(cwd, 'workflows/broken.workflow.ts', "throw new Error('boom');\n");
+
+    const file = await loadWorkflowFile(cwd, './workflows/crm/import.workflow.ts');
+
+    expect(file).toEqual({ path: 'workflows/crm/import.workflow.ts', content: WORKFLOW });
+  });
+
+  test('Should return an error of the file when it does not exist', async () => {
+    const cwd = await tempFolder();
+
+    const file = await loadWorkflowFile(cwd, 'workflows/nope.workflow.ts');
+
+    expect(file).toEqual({ path: 'workflows/nope.workflow.ts', error: 'no such file' });
   });
 });
 
