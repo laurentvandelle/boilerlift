@@ -60,9 +60,9 @@ Developer, or no AI agent? See the [manual install](https://github.com/laurentva
 
 Each Boilerlift release supports n8n from its minimum version on. On an instance older than the minimum, `lift deploy` stops before writing anything and exits 6.
 
-| boilerlift    | Minimum n8n version | Needs a newer n8n |
-| ------------- | ------------------- | ----------------- |
-| 0.1.0 – 0.6.x | 2.35.0              | none              |
+| boilerlift    | Minimum n8n version | Needs a newer n8n                                  |
+| ------------- | ------------------- | -------------------------------------------------- |
+| 0.1.0 – 0.7.x | 2.35.0              | Native node check of `lift deploy` (0.7.0): 2.49.0 |
 
 ## Docs
 
