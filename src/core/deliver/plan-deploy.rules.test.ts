@@ -33,27 +33,33 @@ function names(...stableNames: string[]): LocalWorkflow[] {
 
 describe('decideSpec', () => {
   test('Should let the plan go on when the spec has publishIfActive', () => {
-    const error = decideSpec(ok({ call: SPEC, status: 200, body: 'paths:\n  publishIfActive: {}\n' }));
+    const decided = decideSpec(ok({ call: SPEC, status: 200, body: 'paths:\n  publishIfActive: {}\n' }));
 
-    expect(error).toBeUndefined();
+    expect(decided).toEqual(ok({ call: SPEC, n8nVersion: undefined }));
+  });
+
+  test('Should keep the n8n version when the spec gives it', () => {
+    const decided = decideSpec(ok({ call: SPEC, status: 200, body: 'info:\n  version: 1.1.1\n  x-n8n-version: 3.4.4\npaths:\n  publishIfActive: {}\n' }));
+
+    expect(decided).toEqual(ok({ call: SPEC, n8nVersion: '3.4.4' }));
   });
 
   test('Should stop with drafts unsupported when the spec has no publishIfActive', () => {
-    const error = decideSpec(ok({ call: SPEC, status: 200, body: 'paths: {}\n' }));
+    const decided = decideSpec(ok({ call: SPEC, status: 200, body: 'paths: {}\n' }));
 
-    expect(error).toMatchObject({ kind: 'drafts-unsupported', call: SPEC, detail: 'the API spec has no publishIfActive: n8n 2.35.0 or later is required' });
+    expect(decided).toMatchObject({ ok: false, error: { kind: 'drafts-unsupported', call: SPEC, detail: 'the API spec has no publishIfActive: n8n 2.35.0 or later is required' } });
   });
 
   test.each([[404], [500]])('Should stop with drafts unsupported when the spec answers HTTP %s', (status) => {
-    const error = decideSpec(err(httpError(SPEC, status)));
+    const decided = decideSpec(err(httpError(SPEC, status)));
 
-    expect(error).toMatchObject({ kind: 'drafts-unsupported', detail: `HTTP ${status}: n8n 2.35.0 or later is required` });
+    expect(decided).toMatchObject({ ok: false, error: { kind: 'drafts-unsupported', detail: `HTTP ${status}: n8n 2.35.0 or later is required` } });
   });
 
   test('Should stop as unreachable with the ping hint when the spec cannot be reached', () => {
-    const error = decideSpec(err(unreachable(SPEC, 'connection reset')));
+    const decided = decideSpec(err(unreachable(SPEC, 'connection reset')));
 
-    expect(error).toMatchObject({ kind: 'unreachable', hint: PING_HINT });
+    expect(decided).toMatchObject({ ok: false, error: { kind: 'unreachable', hint: PING_HINT } });
   });
 });
 

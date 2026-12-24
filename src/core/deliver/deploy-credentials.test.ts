@@ -8,12 +8,13 @@ import { deploy, previewDeploy } from '#src/core/deliver/deploy';
 import { DeployReport } from '#src/core/deliver/deploy.model';
 import { fakeLockWriter, fakeManaged } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeCredential, fakeN8n, fakeN8nWorkflow, httpError } from '#src/core/n8n/n8n.fake';
+import { fakeNativeNodes } from '#src/core/native-nodes/native-nodes.fake';
 
 const LIST_CALL = 'GET /api/v1/credentials';
 
 /** Deploys `workflows` to target `prod` on `n8n`, resolving markers through `credentials`. */
 function run(workflows: LocalWorkflow[], n8n: FakeN8n, credentials: CredentialEntry[], managed = fakeManaged()): Promise<DeployReport> {
-  return deploy({ workflows, target: 'prod', credentials, client: n8n.client, managed }, fakeLockWriter().writer);
+  return deploy({ workflows, target: 'prod', credentials, client: n8n.client, nativeNodes: fakeNativeNodes().source, managed }, fakeLockWriter().writer);
 }
 
 /** The `credentials` of the first node of the workflow named `name` on the instance. */
@@ -69,7 +70,7 @@ describe('deploy credentials', () => {
   test('Should report the same missing credentials when a dry run plans the deploy', async () => {
     const n8n = fakeN8n();
 
-    const report = await previewDeploy({ workflows: [fakeLocalWorkflowUsing('a', ['slack'])], target: 'prod', credentials: [], client: n8n.client, managed: fakeManaged() });
+    const report = await previewDeploy({ workflows: [fakeLocalWorkflowUsing('a', ['slack'])], target: 'prod', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged() });
 
     expect(report).toMatchObject({ outcome: 'stopped', error: { kind: 'credentials-missing', missing: [{ key: 'slack', reason: 'not-listed' }] } });
   });

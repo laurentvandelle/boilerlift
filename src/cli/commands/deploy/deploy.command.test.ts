@@ -16,6 +16,7 @@ import { fakeCredentialEntry, fakeWorkflowFileUsing } from '#src/core/compile/cr
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeCommunityPackage, fakeCredential, fakeN8n, fakeN8nByOrigin, fakeN8nWorkflow, httpError, invalidResponse, unreachable } from '#src/core/n8n/n8n.fake';
+import { FakeNativeNodes, fakeNativeNodes } from '#src/core/native-nodes/native-nodes.fake';
 import { runCli } from '#src/cli/run-cli';
 
 const TEXT = { positionals: [], values: {} };
@@ -30,14 +31,27 @@ const NEW = fakeLocalWorkflow('new', { name: 'New' });
 const FILES = [INVOICE, CRM, REPORT].map(fakeWorkflowFile);
 /** A workflow file with one community node, `Make PDF`, of package n8n-nodes-pdf in version 2. */
 const PDF_FILE = fakeWorkflowFile({ ...INVOICE, nodes: [fakeNode({ name: 'Make PDF', type: 'n8n-nodes-pdf.pdf', typeVersion: 2 })] });
+/** A workflow file with two native nodes n8n 2.50.20 lacks: `No op`, whose typeVersion is unknown, and `Old`, disabled, whose type is. */
+const NATIVE_FILE = fakeWorkflowFile({
+  ...INVOICE,
+  nodes: [
+    fakeNode({ name: 'No op', type: 'n8n-nodes-base.noOp', typeVersion: 99 }),
+    fakeNode({ name: 'Old', type: 'n8n-nodes-base.old', typeVersion: 99, disabled: true }),
+  ],
+});
 const HAND_ADDED = { id: 'h', name: 'hand-added' };
 
 const KEY_HINT = 'Create a key in n8n → Settings → n8n API, then set it as the apiKey of the target in boilerlift.config.ts, through the environment variable it reads';
 const RETRY_HINT = 'Check the workflow file and the n8n instance (n8n 2.35.0 or later), then run deploy again';
 
+/** `overrides` with `native` answering for jsDelivr in front of its `fetch`. */
+function withNativeNodes(overrides: Partial<CommandContext>, native: FakeNativeNodes): Partial<CommandContext> {
+  return overrides.fetch === undefined ? overrides : { ...overrides, fetch: native.over(overrides.fetch) };
+}
+
 /** A deploy context on the single target `dev`, with `lock` as the lock file: an empty one unless the test seeds it. */
-function context(overrides: Partial<CommandContext>, lock: FakeLockFile = fakeLockFile()): CommandContext {
-  return fakeContext({ registry: [deployCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+function context(overrides: Partial<CommandContext>, lock: FakeLockFile = fakeLockFile(), native = fakeNativeNodes()): CommandContext {
+  return fakeContext({ registry: [deployCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...withNativeNodes(overrides, native) });
 }
 
 /** The single target `dev` of fakeSingleTarget, with `tag: false`. */
@@ -197,6 +211,7 @@ Tag boilerlift:dev added to 3 workflows
       summary: { created: 1, recreated: 0, updated: 0, restored: 0, skipped: 1, failed: 0, notProcessed: 0 },
       warnings: [],
       nodeCheck: { status: 'not-needed', nodes: [] },
+      nativeNodeCheck: { status: 'checked', n8nVersion: '2.50.20', nodes: [] },
       lockFile: { path: 'boilerlift.lock.json', changed: true },
       tag: { name: 'boilerlift:dev', added: 2 },
       error: null,
@@ -381,6 +396,7 @@ Nothing was written to n8n.
       summary: { created: 0, recreated: 0, updated: 0, restored: 0, skipped: 0, failed: 0, notProcessed: 0 },
       warnings: [],
       nodeCheck: null,
+      nativeNodeCheck: null,
       lockFile: { path: 'boilerlift.lock.json', changed: false },
       tag: { name: 'boilerlift:dev', added: 0 },
       error: {
@@ -551,6 +567,7 @@ n8n can still reject a write; this preview covers what reads can show.
       summary: { created: 1, recreated: 0, updated: 0, restored: 1, skipped: 0, failed: 0, notProcessed: 0 },
       warnings: ['daily-report: workflow rep1 was archived in n8n; deploy would bring it back as an unpublished draft'],
       nodeCheck: { status: 'not-needed', nodes: [] },
+      nativeNodeCheck: { status: 'checked', n8nVersion: '2.50.20', nodes: [] },
       lockFile: { path: 'boilerlift.lock.json', changed: true },
       tag: { name: 'boilerlift:dev', added: 2 },
       error: null,
@@ -898,8 +915,8 @@ function twoFolders(dir: string): Promise<ReturnType<typeof fakeWorkflowFile>[]>
   return Promise.resolve(dir === './dev' ? DEV_FILES : dir === './prod' ? PROD_FILES : []);
 }
 
-function targetsContext(overrides: Partial<CommandContext>, lock: FakeLockFile = fakeLockFile()): CommandContext {
-  return context({ loadProjectConfig: fakeTwoTargets(), loadWorkflowFiles: twoFolders, ...overrides }, lock);
+function targetsContext(overrides: Partial<CommandContext>, lock: FakeLockFile = fakeLockFile(), native = fakeNativeNodes()): CommandContext {
+  return context({ loadProjectConfig: fakeTwoTargets(), loadWorkflowFiles: twoFolders, ...overrides }, lock, native);
 }
 
 const ALL: CommandInput = { positionals: [], values: { all: true } };
@@ -1154,6 +1171,55 @@ describe('deployCommand targets', () => {
 
     expect([result.exitCode, dev.workflows.length, prod.workflows.length]).toEqual([16, 0, 1]);
   });
+
+  test('Should list each missing native node with its facts in the JSON report when the n8n version lacks its typeVersion', async () => {
+    const ctx = context({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE]) }, fakeLockFile(), fakeNativeNodes({ version: '2.50.18' }));
+
+    const result = await deployCommand.run(JSON_INPUT, ctx);
+
+    const facts = { workflow: 'invoice-sync', typeVersion: 99, package: 'n8n-nodes-base', n8nVersion: '2.50.20', listVersion: '2.50.18' };
+    const noOp = { ...facts, node: 'No op', type: 'n8n-nodes-base.noOp', disabled: false, reason: 'unknown-version', availableVersions: [1] };
+    const old = { ...facts, node: 'Old', type: 'n8n-nodes-base.old', disabled: true, reason: 'unknown-type', availableVersions: null };
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      error: { kind: 'nodes-missing', missing: [noOp] },
+      nodeCheck: { status: 'not-needed', nodes: [] },
+      nativeNodeCheck: { status: 'checked', n8nVersion: '2.50.20', nodes: [noOp, old] },
+      exitCode: 16,
+    });
+  });
+
+  test('Should give one warning sentence and no node in the JSON report when the native nodes cannot be read', async () => {
+    const native = fakeNativeNodes({ failure: { kind: 'http-error', call: '', status: 503 } });
+    const ctx = context({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE]) }, fakeLockFile(), native);
+
+    const result = await deployCommand.run(JSON_INPUT, ctx);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      warnings: [
+        'Native nodes not checked (GET https://cdn.jsdelivr.net/npm/n8n-nodes-base@2.50.20/dist/types/nodes.json → HTTP 503). Check that this machine can reach https://cdn.jsdelivr.net, where the native nodes of each n8n version are read',
+      ],
+      nativeNodeCheck: { status: 'not-checked', n8nVersion: '2.50.20', nodes: [] },
+      exitCode: 0,
+    });
+  });
+
+  test('Should download the native nodes once when --all deploys to targets on the same n8n version', async () => {
+    const native = fakeNativeNodes();
+    const ctx = targetsContext({ fetch: fakeN8nByOrigin({ [DEV_URL]: fakeN8n(), [PROD_URL]: fakeN8n() }) }, fakeLockFile(), native);
+
+    const result = await deployCommand.run(ALL, ctx);
+
+    expect([result.exitCode, native.requests.length]).toEqual([0, 2]);
+  });
+
+  test('Should never contact jsDelivr when --skip-node-check is set', async () => {
+    const native = fakeNativeNodes();
+    const ctx = context({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE]) }, fakeLockFile(), native);
+
+    const result = await deployCommand.run({ positionals: [], values: { 'skip-node-check': true } }, ctx);
+
+    expect([result.exitCode, native.requests]).toEqual([0, []]);
+  });
 });
 
 // The whole output through runCli: exit code, stdout and stderr, byte for byte.
@@ -1161,8 +1227,8 @@ describe('deployCommand targets', () => {
 const REFUSED = 'connect ECONNREFUSED 127.0.0.1:5678';
 
 /** A context of deployCommand on the single target `dev` at https://n8n.example.com, with an empty lock file. */
-function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile()): CommandContext {
-  return fakeContext({ registry: [deployCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...overrides });
+function runCliContext(overrides: Partial<CommandContext> = {}, lock: FakeLockFile = fakeLockFile(), native = fakeNativeNodes()): CommandContext {
+  return fakeContext({ registry: [deployCommand], loadProjectConfig: fakeSingleTarget(), ...lock.context, ...withNativeNodes(overrides, native) });
 }
 
 /** An instance that cannot be reached on `call`, the first call of the command. */
@@ -1238,6 +1304,11 @@ Tag boilerlift:dev added to 1 workflows
   "warnings": [],
   "nodeCheck": {
     "status": "not-needed",
+    "nodes": []
+  },
+  "nativeNodeCheck": {
+    "status": "checked",
+    "n8nVersion": "2.50.20",
     "nodes": []
   },
   "lockFile": {
@@ -1329,6 +1400,62 @@ n8n can still reject a write; this preview covers what reads can show.
     });
   });
 
+  test('Should list the missing nodes of both kinds with the hint of each when community and native nodes are missing', async () => {
+    const ctx = runCliContext(
+      { fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE, fakeWorkflowFile({ ...CRM, nodes: [fakeNode({ name: 'Make PDF', type: 'n8n-nodes-pdf.pdf' }), fakeNode({ name: 'Typo', type: 'n8n-nodes-base.doesNotExist' })] })]) },
+      fakeLockFile(),
+      fakeNativeNodes({ version: '2.50.18' }),
+    );
+
+    const result = await runCli(['deploy'], ctx);
+
+    expect(result).toEqual({
+      exitCode: 16,
+      stdout: `lift deploy · dev (https://n8n.example.com)
+
+! invoice-sync: Old (n8n-nodes-base.old, typeVersion 99): type is unknown in n8n 2.50.20 (nodes of n8n-nodes-base 2.50.18); the node is disabled, so it does not stop the deploy
+`,
+      stderr: `✗ GET /api/v1/community-packages, GET /api/v1/openapi.yml : 1 community node missing on target dev, from n8n-nodes-pdf; 2 native nodes missing on target dev (n8n 2.50.20)
+  crm-import: Make PDF (n8n-nodes-pdf.pdf, typeVersion 1)  package n8n-nodes-pdf is not installed
+  crm-import: Typo (n8n-nodes-base.doesNotExist, typeVersion 1)  type is unknown in n8n 2.50.20 (nodes of n8n-nodes-base 2.50.18)
+  invoice-sync: No op (n8n-nodes-base.noOp, typeVersion 99)  typeVersion is unknown in n8n 2.50.20 (nodes of n8n-nodes-base 2.50.18), which has 1
+  → Install or update the package in n8n → Settings → Community nodes, then run deploy again, or use --skip-node-check if it was installed by hand on the server
+  → Fix the type or typeVersion of the native node in the workflow file, or upgrade n8n on the target, then run deploy again
+
+Nothing was written to n8n.
+`,
+    });
+  });
+
+  test('Should warn once for the target, without listing nodes, when jsDelivr cannot be reached', async () => {
+    const native = fakeNativeNodes({ failure: { kind: 'unreachable', call: '', reason: 'connection refused' } });
+
+    const result = await runCli(['deploy'], runCliContext({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE]) }, fakeLockFile(), native));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: `lift deploy · dev (https://n8n.example.com)
+
++ invoice-sync  created  https://n8n.example.com/workflow/w1
+! Native nodes not checked (GET https://cdn.jsdelivr.net/npm/n8n-nodes-base@2.50.20/dist/types/nodes.json : connection refused)
+  → Check that this machine can reach https://cdn.jsdelivr.net, where the native nodes of each n8n version are read
+
+1 created, 0 updated, 0 restored, 0 skipped, 0 failed.
+Tag boilerlift:dev added to 1 workflows
+
+→ lift publish  publishes the drafts
+→ commit boilerlift.lock.json  it was updated
+`,
+      stderr: '',
+    });
+  });
+
+  test('Should say in one line that the native nodes were not checked when --skip-node-check is given', async () => {
+    const result = await runCli(['deploy', '--dry-run', '--skip-node-check'], runCliContext({ fetch: fakeN8n().fetch, loadWorkflowFiles: () => Promise.resolve([NATIVE_FILE]) }));
+
+    expect(result.stdout).toContain('Tag boilerlift:dev would be added to 1 workflows\nNative nodes not checked (--skip-node-check)\nDry run: nothing was written.\n');
+  });
+
   test('Should print the usage error when an option is unknown', async () => {
     const ctx = runCliContext();
 
@@ -1373,7 +1500,13 @@ instance cannot run stops that target before anything is written: its package is
 failed to load, the package does not have the node, or its typeVersion is newer than the installed
 one. A disabled node is only a warning. If the packages cannot be read, deploy goes on with a
 warning. A package installed by hand on the server is not in the list of n8n: use
---skip-node-check. Native n8n nodes and private CUSTOM.* nodes are not checked.
+--skip-node-check. Private CUSTOM.* nodes are not checked.
+
+Native nodes, the ones n8n ships itself, are checked against the n8n version of the instance. Its
+nodes are read from https://cdn.jsdelivr.net, which gets that version only: never your workflows,
+the url or the API key. An unknown type or typeVersion stops the target as above. If the version
+or its nodes cannot be read, deploy goes on with a warning. A node that a setting of the server
+hides is not reported. --skip-node-check turns this check off too.
 
 A node that picks a credential with credential('key') gets the n8n id and name of that key in
 ./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
@@ -1395,7 +1528,7 @@ or run on every one in turn with --all.
 
 Options:
       --dry-run          Show what deploy would do; write nothing
-      --skip-node-check  Deploy without checking that the instance has the community nodes
+      --skip-node-check  Deploy without checking that the instance has the nodes
       --json             Print the report as JSON
   -t, --target <name>    Run on this target of boilerlift.config.ts
       --all              Run on every target, in the order boilerlift.config.ts declares them
@@ -1411,7 +1544,7 @@ Exit codes:
   7   A workflow was created but boilerlift.lock.json could not be written: the run stopped there
   8   Workflows use credentials the target does not provide: nothing was written to it
   9   Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
-  16  Workflows use community nodes the instance cannot run: nothing was written to the target
+  16  Workflows use community or native nodes the instance cannot run: nothing was written to the target
 With --all, the exit code is the highest of the targets.
 `,
     });
@@ -1521,6 +1654,7 @@ Nothing was written to n8n.
   },
   "warnings": [],
   "nodeCheck": null,
+  "nativeNodeCheck": null,
   "lockFile": {
     "path": "boilerlift.lock.json",
     "changed": false

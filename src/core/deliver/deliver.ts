@@ -53,7 +53,7 @@ async function deliverTarget(
   target: ConnectedTarget,
   { files, credentials }: DeliverySources,
   { dryRun, skipNodeCheck }: { dryRun: boolean; skipNodeCheck: boolean },
-  { lock: store }: DeliverPorts,
+  { lock: store, nativeNodes }: DeliverPorts,
 ): Promise<TargetDelivery> {
   const instance = target.connection.url.value;
   const loaded = loadWorkflows(files.get(target.workflows) ?? []);
@@ -74,6 +74,7 @@ async function deliverTarget(
     managed: managedIds(lock.value, instance),
     target: target.name,
     credentials: targetCredentials(credentials, target.name),
+    nativeNodes,
     skipNodeCheck,
     ...(target.tag ? { targetTag: targetTagName(target.name) } : {}),
   };

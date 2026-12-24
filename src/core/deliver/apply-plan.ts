@@ -55,6 +55,7 @@ export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockW
     warnings: plan.warnings,
     lockFile: { path: LOCK_FILE, changed: recorded },
     ...(plan.nodeCheck === undefined ? {} : { nodeCheck: plan.nodeCheck }),
+    ...(plan.nativeNodeCheck === undefined ? {} : { nativeNodeCheck: plan.nativeNodeCheck }),
     ...runEnd(results, fatal),
   };
 }

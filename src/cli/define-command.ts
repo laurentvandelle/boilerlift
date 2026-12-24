@@ -12,7 +12,7 @@ import {
   TargetSelection,
 } from '#src/cli/cli.model';
 import { paint, paintText } from '#src/cli/output.render';
-import { n8nApiFor, resolveTargets } from '#src/cli/targets-need';
+import { n8nApiFor, nativeNodesFor, resolveTargets } from '#src/cli/targets-need';
 import { Result, ok } from '#src/core/common/result';
 
 /**
@@ -119,18 +119,18 @@ async function needSources(
   needs: { targets: boolean; all: boolean },
   input: ErasedInput,
 ): Promise<Result<NeedSources, CliResult>> {
-  const n8nApi = n8nApiFor(ctx);
+  const built = { n8nApi: n8nApiFor(ctx), nativeNodes: nativeNodesFor(ctx) };
   if (!needs.targets) {
     return ok({
       ...ctx,
-      n8nApi,
+      ...built,
       get targets(): never {
         throw new Error("This command reads targets without declaring 'targets' in its needs");
       },
     });
   }
   const targets = await resolveTargets(ctx, input.target, { json: input.format.json === true, all: needs.all });
-  return targets.ok ? ok({ ...ctx, n8nApi, targets: targets.value }) : targets;
+  return targets.ok ? ok({ ...ctx, ...built, targets: targets.value }) : targets;
 }
 
 /**

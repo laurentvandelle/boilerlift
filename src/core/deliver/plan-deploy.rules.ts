@@ -1,22 +1,23 @@
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
-import { Result } from '#src/core/common/result';
+import { Result, err, ok } from '#src/core/common/result';
 import { describeFailure, draftsUnsupported, isFatal, runEnd } from '#src/core/deliver/deploy-failure';
-import { DeployError, DeployPlan, DeployWarning, PlannedStep } from '#src/core/deliver/deploy.model';
+import { ApiSpec, DeployError, DeployPlan, DeployWarning, PlannedStep } from '#src/core/deliver/deploy.model';
 import { isSameContent, isSamePinData } from '#src/core/deliver/normalize';
-import { DRAFT_PARAM } from '#src/core/n8n/n8n-api';
+import { DRAFT_PARAM, n8nVersionOf } from '#src/core/n8n/n8n-api';
 import { ApiAnswer, ApiFailure, N8nTag, N8nWorkflow, WorkflowId } from '#src/core/n8n/n8n.model';
 
 /**
- * What the API spec read means for deploy: nothing when the instance supports drafts, or the error that stops the plan
+ * What the API spec read means for deploy: the n8n version it gives when the instance supports drafts, or the error that stops the plan
  * before any workflow (ADR 0003). An HTTP error on the spec counts as no draft support; any other failure keeps its own
  * meaning (`describeFailure`).
  */
-export function decideSpec(spec: Result<ApiAnswer<string>, ApiFailure>): DeployError | undefined {
+export function decideSpec(spec: Result<ApiAnswer<string>, ApiFailure>): Result<ApiSpec, DeployError> {
   if (!spec.ok) {
     const failure = spec.error;
-    return failure.kind === 'http-error' ? draftsUnsupported(failure.call, failure.status) : describeFailure(failure);
+    return err(failure.kind === 'http-error' ? draftsUnsupported(failure.call, failure.status) : describeFailure(failure));
   }
-  return spec.value.body.includes(DRAFT_PARAM) ? undefined : draftsUnsupported(spec.value.call);
+  const { call, body } = spec.value;
+  return body.includes(DRAFT_PARAM) ? ok({ call, n8nVersion: n8nVersionOf(body) }) : err(draftsUnsupported(call));
 }
 
 /** A plan that stopped on `error` before any workflow. */

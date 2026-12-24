@@ -15,6 +15,7 @@ import {
 } from '#src/core/config/config.model';
 import { ConnectionConfig } from '#src/core/config/config.model';
 import { ConnectedTarget, N8nApi } from '#src/core/n8n/n8n.model';
+import { NativeNodeSource } from '#src/core/native-nodes/native-nodes.model';
 import { Bounded } from '#src/core/smoke/smoke.model';
 
 export type {
@@ -121,6 +122,8 @@ export interface NeedSources extends CommandContext {
    * Every other command reaches n8n through the `N8nClient` of its targets.
    */
   n8nApi: (connection: ConnectionConfig, options: { timeoutMs: number }) => N8nApi;
+  /** Where the native nodes of an n8n version are read, over `ctx.fetch`: one per command run, which keeps its answers. */
+  nativeNodes: NativeNodeSource;
 }
 
 export type NeedName = keyof NeedSources;

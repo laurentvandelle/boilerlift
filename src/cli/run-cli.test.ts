@@ -537,7 +537,13 @@ instance cannot run stops that target before anything is written: its package is
 failed to load, the package does not have the node, or its typeVersion is newer than the installed
 one. A disabled node is only a warning. If the packages cannot be read, deploy goes on with a
 warning. A package installed by hand on the server is not in the list of n8n: use
---skip-node-check. Native n8n nodes and private CUSTOM.* nodes are not checked.
+--skip-node-check. Private CUSTOM.* nodes are not checked.
+
+Native nodes, the ones n8n ships itself, are checked against the n8n version of the instance. Its
+nodes are read from https://cdn.jsdelivr.net, which gets that version only: never your workflows,
+the url or the API key. An unknown type or typeVersion stops the target as above. If the version
+or its nodes cannot be read, deploy goes on with a warning. A node that a setting of the server
+hides is not reported. --skip-node-check turns this check off too.
 
 A node that picks a credential with credential('key') gets the n8n id and name of that key in
 ./credentials/<target>.ts, the list lift creds sync writes for the target deployed to.
@@ -559,7 +565,7 @@ or run on every one in turn with --all.
 
 Options:
       --dry-run          Show what deploy would do; write nothing
-      --skip-node-check  Deploy without checking that the instance has the community nodes
+      --skip-node-check  Deploy without checking that the instance has the nodes
       --json             Print the report as JSON
   -t, --target <name>    Run on this target of boilerlift.config.ts
       --all              Run on every target, in the order boilerlift.config.ts declares them
@@ -575,7 +581,7 @@ Exit codes:
   7   A workflow was created but boilerlift.lock.json could not be written: the run stopped there
   8   Workflows use credentials the target does not provide: nothing was written to it
   9   Workflows use credential(), and the API key lacks the credential:list scope: nothing was written to the target
-  16  Workflows use community nodes the instance cannot run: nothing was written to the target
+  16  Workflows use community or native nodes the instance cannot run: nothing was written to the target
 With --all, the exit code is the highest of the targets.
 `,
       stderr: '',
