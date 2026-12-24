@@ -45,6 +45,18 @@ test('fails on an order without an email', { timeout: TEST_TIMEOUT_MS }, async (
 
 The test imports the workflow file, so it can be in any folder: next to the workflow, or in a `tests/` folder of its own.
 
+To import it the same way from any folder, without `../` and `.ts`, add an alias to the `package.json` of your project. Node.js, TypeScript and Vitest read it without a plugin:
+
+```json
+"imports": { "#workflows/*": "./workflows/*.ts" }
+```
+
+```ts
+import orders from '#workflows/orders.workflow';
+```
+
+In a project created by [`lift init`](commands/init.md), the folder is `./src/workflows/*.ts`, and the alias goes next to `#common/*`.
+
 Run the tests from the project root: `boilerlift.config.ts`, `.env` and `credentials/` are read in the current folder, as `lift` does.
 
 ## Raise the timeout of the test runner
