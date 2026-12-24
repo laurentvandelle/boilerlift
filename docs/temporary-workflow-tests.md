@@ -1,6 +1,6 @@
 # Test a workflow from your own tests
 
-`runTemporaryWorkflow` runs a workflow file on your n8n instance from a test and returns the data of the run. Your test then checks that data with its own assertions, so one workflow can have as many cases as you need, the ones that must fail included. It works in Vitest and `node:test`, and depends on no test runner.
+`runTemporaryWorkflow` runs a workflow of your project on your n8n instance from a test and returns the data of the run. Your test then checks that data with its own assertions, so one workflow can have as many cases as you need, the ones that must fail included. It works in Vitest and `node:test`, and depends on no test runner.
 
 Use it next to [`lift smoke`](commands/smoke.md): a smoke file holds the one check that runs before a publish, and a temporary workflow test covers the other cases.
 
@@ -13,12 +13,13 @@ Use it next to [`lift smoke`](commands/smoke.md): a smoke file holds the one che
 // tests/orders.test.ts
 import { expect, test } from 'vitest';
 import { runTemporaryWorkflow } from 'boilerlift/testing';
+import orders from '../workflows/orders.workflow.ts';
 
 // The test runner waits in milliseconds, runTemporaryWorkflow in seconds.
 const TEST_TIMEOUT_MS = 120_000;
 
 test('formats the order', { timeout: TEST_TIMEOUT_MS }, async () => {
-  const run = await runTemporaryWorkflow('workflows/orders.workflow.ts', {
+  const run = await runTemporaryWorkflow(orders, {
     trigger: 'New order',
     input: [{ orderId: 42, email: 'ada@example.com' }],
     mocks: { 'Send mail': [{ sent: true }] },
@@ -30,7 +31,7 @@ test('formats the order', { timeout: TEST_TIMEOUT_MS }, async () => {
 });
 
 test('fails on an order without an email', { timeout: TEST_TIMEOUT_MS }, async () => {
-  const run = await runTemporaryWorkflow('workflows/orders.workflow.ts', {
+  const run = await runTemporaryWorkflow(orders, {
     trigger: 'New order',
     input: [{ orderId: 42 }],
     mocks: { 'Send mail': [{ sent: true }] },
@@ -41,6 +42,8 @@ test('fails on an order without an email', { timeout: TEST_TIMEOUT_MS }, async (
   expect(run.error?.node).toBe('Check email');
 });
 ```
+
+The test imports the workflow file, so it can be in any folder: next to the workflow, or in a `tests/` folder of its own.
 
 Run the tests from the project root: `boilerlift.config.ts`, `.env` and `credentials/` are read in the current folder, as `lift` does.
 
@@ -57,7 +60,7 @@ Without `timeout`, a run may take 300 seconds, so the test needs more than `300_
 
 ## Options
 
-The first argument is the path of the workflow file, from the project root.
+The first argument is the workflow: the default export of its `.workflow.ts` file.
 
 | Option | What it is |
 | --- | --- |
@@ -89,11 +92,13 @@ With no finished run, the call throws a `TemporaryWorkflowError`. Its `kind` tel
 | `invalid-options` | An option is missing, has the wrong shape, or does not exist |
 | `no-config-file`, `invalid-config`, `missing-api-key` | `boilerlift.config.ts` is not in the current folder, is not valid, or has no API key for the target |
 | `target-required`, `unknown-target` | The config declares several targets and the test names none, or names one that does not exist |
-| `invalid-workflow` | The workflow file does not load |
+| `invalid-workflow` | The first argument is not a valid workflow: a path, or an export with a missing field |
 | `unknown-node`, `not-a-trigger`, `mocked-trigger` | A name in `trigger` or `mocks` is not a node, `trigger` is not a trigger node, or `mocks` has the trigger |
 | `credentials-missing`, `credential-scope-missing` | A `credential()` does not resolve on the target (see [`lift creds sync`](commands/creds.md)) |
 | `unreachable`, `key-rejected`, `call-failed` | The instance cannot be reached, rejects the API key, or fails another call. The message names its URL |
 | `timed-out` | The run did not end within its maximum wait. Its execution may still finish on n8n |
+
+A workflow file that cannot be imported fails the `import` of the test, before any call.
 
 ```ts
 import { TemporaryWorkflowError } from 'boilerlift/testing';
@@ -108,6 +113,10 @@ Each call builds a temporary workflow from the local file, the way [`lift smoke`
 
 It is named `[lift test] <workflow name> <run id> expires <time>`. The expiry is the maximum wait plus 10 minutes. Each call first removes the `[lift test]` workflows whose expiry has passed, left by a test that was interrupted, and no other, so tests can run in parallel, on one workflow too. A temporary workflow that cannot be removed gives a warning on the console with its link, and does not change the result of the test.
 
+## Code nodes and the test runner
+
+[`code()`](workflows.md#code-nodes) sends the source text of its function. A test runner that transforms the files it imports, as Vitest does, changes that text: the layout and the quotes can differ from what `lift deploy` sends, and the function does the same. A coverage tool that adds its counters to the source, such as Istanbul, breaks the function on n8n: leave the workflow files and their functions out of its coverage.
+
 ## Edited workflow files
 
-Node.js imports a file once per process, so a workflow file edited while a process runs is not read again there. Vitest starts a new process for each test file by default, in watch mode too, and reads the edit at the next run. In watch mode, an edit of the workflow file alone does not start that run: press Enter in the terminal, or add the workflow files to `forceRerunTriggers`. With `isolate: false`, or in a runner that keeps one process, restart it after an edit.
+In watch mode, Vitest runs a test again when the workflow file it imports changes. Node.js imports a file once per process, so a runner that keeps one process must restart to read an edit.
