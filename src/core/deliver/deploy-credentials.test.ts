@@ -28,7 +28,7 @@ describe('deploy credentials', () => {
     const n8n = fakeN8n({ credentials: [fakeCredential('gmail-sales', { id: 'g1', type: 'gmailOAuth2' })] });
     const list = [fakeCredentialEntry('gmail-sales', { id: 'g1', type: 'gmailOAuth2' })];
 
-    await run([fakeLocalWorkflowUsing('invoice-sync', ['gmail-sales'], 'unknown')], n8n, list);
+    await run([fakeLocalWorkflowUsing('invoice-sync', ['gmail-sales'], 'unknown:gmail-sales')], n8n, list);
 
     expect(credentialsOnInstance(n8n, 'Workflow invoice-sync')).toEqual({ gmailOAuth2: { id: 'g1', name: 'gmail-sales' } });
   });

@@ -1,4 +1,4 @@
-import { LoadProblem, LocalWorkflow, StableName, WorkflowFile, WorkflowNode } from '#src/core/compile/workflow.model';
+import { LoadProblem, LocalWorkflow, StableName, WorkflowContent, WorkflowFile, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
 
@@ -66,12 +66,12 @@ export function loadWorkflows(files: WorkflowFile[]): Result<LocalWorkflow[], Lo
       problems.push({ kind: 'unreadable', path: file.path, detail: `cannot be read: ${file.error}` });
       continue;
     }
-    const workflow = toWorkflow(stableName, file.path, file.content);
+    const workflow = parseWorkflow(file.content);
     if (!workflow.ok) {
       problems.push({ kind: 'invalid-shape', path: file.path, detail: workflow.error });
       continue;
     }
-    workflows.push(workflow.value);
+    workflows.push({ stableName, path: file.path, ...workflow.value });
   }
 
   if (problems.length > 0) {
@@ -80,8 +80,8 @@ export function loadWorkflows(files: WorkflowFile[]): Result<LocalWorkflow[], Lo
   return ok(workflows.sort((a, b) => a.stableName.localeCompare(b.stableName)));
 }
 
-/** The workflow, or a sentence saying what is missing. */
-function toWorkflow(stableName: StableName, path: string, content: unknown): Result<LocalWorkflow, string> {
+/** The checked workflow of the default export of a workflow file, or a sentence saying what is wrong with it. */
+export function parseWorkflow(content: unknown): Result<WorkflowContent, string> {
   if (!isRecord(content)) {
     return err('must hold an n8n workflow export (an object with name, nodes and connections)');
   }
@@ -105,7 +105,7 @@ function toWorkflow(stableName: StableName, path: string, content: unknown): Res
     return err(problems.join('; '));
   }
   const pinData = pins.value === undefined ? {} : { pinData: pins.value };
-  return ok({ stableName, path, name, nodes: graph.value, connections, settings, ...pinData });
+  return ok({ name, nodes: graph.value, connections, settings, ...pinData });
 }
 
 /**

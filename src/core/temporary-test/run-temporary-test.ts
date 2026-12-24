@@ -1,6 +1,6 @@
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
-import { isWorkflowFilePath, loadWorkflows } from '#src/core/compile/load-workflows';
-import { LocalWorkflow } from '#src/core/compile/workflow.model';
+import { parseWorkflow } from '#src/core/compile/load-workflows';
+import { WorkflowContent } from '#src/core/compile/workflow.model';
 import { Result, err, ok } from '#src/core/common/result';
 import { describeConfigError } from '#src/core/config/config-error';
 import { ConfigError, Target } from '#src/core/config/config.model';
@@ -23,13 +23,13 @@ import {
 import { EXPIRY_MARGIN_MS, checkNodes, isExpired, parseOptions, readRun, testTempName } from '#src/core/temporary-test/temporary-test.rules';
 
 /**
- * One temporary workflow test: runs the workflow file at `path` (from the project root) on the instance of its target,
- * as a temporary workflow built from the local file, and returns the data of the run. Everything local is checked
+ * One temporary workflow test: runs `exported`, the default export of a workflow file the test imported, on the instance
+ * of its target, as a temporary workflow, and returns the data of the run. Everything local is checked
  * before the first call. Then it removes the expired temporary workflows of earlier tests, resolves the `credential()`
  * markers as deploy does, creates the temporary workflow, runs it and removes it, whatever happens. The draft and the
  * published version of the workflow are never read, changed or run. A run that ended in error is a value, not an error.
  */
-export async function runTemporaryTest(path: unknown, options: unknown, ports: TemporaryTestPorts): Promise<Result<TemporaryWorkflowRun, TemporaryTestError>> {
+export async function runTemporaryTest(exported: unknown, options: unknown, ports: TemporaryTestPorts): Promise<Result<TemporaryWorkflowRun, TemporaryTestError>> {
   const parsed = parseOptions(options);
   if (!parsed.ok) {
     return parsed;
@@ -39,11 +39,9 @@ export async function runTemporaryTest(path: unknown, options: unknown, ports: T
   if (!target.ok) {
     return target;
   }
-  // Before the workflow file, which may call credential().
-  const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
-  const workflow = await loadWorkflow(path, ports);
+  const workflow = parseWorkflow(exported);
   if (!workflow.ok) {
-    return workflow;
+    return err({ kind: 'invalid-workflow', message: `The first argument of runTemporaryWorkflow must be the default export of a .workflow.ts file: ${workflow.error}` });
   }
   const checked = checkNodes(workflow.value, input);
   if (!checked.ok) {
@@ -58,8 +56,10 @@ export async function runTemporaryTest(path: unknown, options: unknown, ports: T
   for (const left of swept.value.failed) {
     ports.warn(leftoverWarning(left, left.name, target.value));
   }
+  const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
   const resolved = await resolveCredentials({
-    workflows: [workflow.value],
+    // An imported workflow has no path: its name stands for it.
+    workflows: [{ ...workflow.value, path: workflow.value.name }],
     client,
     target: target.value.name,
     credentials: targetCredentials(credentials, target.value.name),
@@ -75,7 +75,7 @@ export async function runTemporaryTest(path: unknown, options: unknown, ports: T
 /** The temporary workflow, from its creation to its removal. */
 async function runOnInstance(
   client: N8nClient,
-  workflow: LocalWorkflow,
+  workflow: WorkflowContent,
   input: TemporaryTestInput,
   target: Target,
   ports: TemporaryTestPorts,
@@ -156,18 +156,6 @@ function configError(error: ConfigError, cwd: string): TemporaryTestError {
   }
 }
 
-async function loadWorkflow(path: unknown, { cwd, loadWorkflowFile }: TemporaryTestPorts): Promise<Result<LocalWorkflow, TemporaryTestError>> {
-  if (typeof path !== 'string' || !isWorkflowFilePath(path)) {
-    return err({ kind: 'invalid-workflow', message: 'The first argument of runTemporaryWorkflow must be the path of a .workflow.ts file, from the project root' });
-  }
-  const loaded = loadWorkflows([await loadWorkflowFile(path)]);
-  if (!loaded.ok) {
-    return err({ kind: 'invalid-workflow', message: `Cannot load the workflow file in ${cwd}: ${loaded.error.map((problem) => `${problem.path}: ${problem.detail}`).join('; ')}` });
-  }
-  const [workflow] = loaded.value;
-  return workflow === undefined ? err({ kind: 'invalid-workflow', message: `No workflow in ${path}` }) : ok(workflow);
-}
-
 function resolutionError(error: ResolutionError, target: Target): TemporaryTestError {
   return error.kind === 'list-failed' ? failedCall(error.failure, target) : { kind: error.kind, message: `${error.detail}. ${error.hint}` };
 }
@@ -189,7 +177,7 @@ function callError({ kind, call, detail }: StatusReadError, { name, connection }
   }
 }
 
-function timedOut({ path }: LocalWorkflow, { timeoutMs }: TemporaryTestInput, { name }: Target, executionId: string | null): TemporaryTestError {
+function timedOut({ name: workflow }: WorkflowContent, { timeoutMs }: TemporaryTestInput, { name }: Target, executionId: string | null): TemporaryTestError {
   const execution = executionId === null ? '' : ` (execution ${executionId})`;
-  return { kind: 'timed-out', message: `The run of ${path} on target ${name}${execution} did not end within ${timeoutMs / 1_000} s: a longer timeout, in seconds, waits longer` };
+  return { kind: 'timed-out', message: `The run of workflow "${workflow}" on target ${name}${execution} did not end within ${timeoutMs / 1_000} s: a longer timeout, in seconds, waits longer` };
 }

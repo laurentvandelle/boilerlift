@@ -1,5 +1,5 @@
 import { isItemList } from '#src/core/compile/load-smokes';
-import { LocalWorkflow } from '#src/core/compile/workflow.model';
+import { WorkflowContent } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
 import { N8nExecution, N8nListedWorkflow } from '#src/core/n8n/n8n.model';
@@ -74,18 +74,18 @@ function itemsByNode(value: unknown): Record<string, TemporaryWorkflowItem[]> | 
 }
 
 /** The first node name of the test that does not fit `workflow`, if any: nothing is created then. */
-export function checkNodes(workflow: LocalWorkflow, { trigger, mocks }: Pick<TemporaryTestInput, 'trigger' | 'mocks'>): Result<void, TemporaryTestError> {
+export function checkNodes(workflow: WorkflowContent, { trigger, mocks }: Pick<TemporaryTestInput, 'trigger' | 'mocks'>): Result<void, TemporaryTestError> {
   const nodes = new Map(workflow.nodes.map((node) => [node.name, node]));
   const start = nodes.get(trigger);
   if (start === undefined) {
-    return err({ kind: 'unknown-node', message: `trigger "${trigger}": no node named "${trigger}" in ${workflow.path}` });
+    return err({ kind: 'unknown-node', message: `trigger "${trigger}": no node named "${trigger}" in workflow "${workflow.name}"` });
   }
   if (!isTriggerNode(start)) {
-    return err({ kind: 'not-a-trigger', message: `trigger "${trigger}" is not a trigger node (${start.type}) in ${workflow.path}` });
+    return err({ kind: 'not-a-trigger', message: `trigger "${trigger}" is not a trigger node (${start.type}) in workflow "${workflow.name}"` });
   }
   for (const name of Object.keys(mocks)) {
     if (!nodes.has(name)) {
-      return err({ kind: 'unknown-node', message: `mocks on "${name}": no node named "${name}" in ${workflow.path}` });
+      return err({ kind: 'unknown-node', message: `mocks on "${name}": no node named "${name}" in workflow "${workflow.name}"` });
     }
     if (name === trigger) {
       return err({ kind: 'mocked-trigger', message: `mocks on "${name}": it is the trigger, whose output is input` });

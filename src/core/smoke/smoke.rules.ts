@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isItemList } from '#src/core/compile/load-smokes';
 import { isSmokeMatcher, matches } from '#src/core/compile/smoke-matchers';
 import { LocalSmoke, SmokeItem, SmokeNodeItems } from '#src/core/compile/smoke.model';
-import { LoadProblem, LocalWorkflow, StableName, WorkflowNode } from '#src/core/compile/workflow.model';
+import { LoadProblem, LocalWorkflow, StableName, WorkflowContent, WorkflowNode } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 import { Result, err, ok } from '#src/core/common/result';
 import { N8nListedWorkflow, N8nNodeRun, N8nWorkflowBody } from '#src/core/n8n/n8n.model';
@@ -119,7 +119,7 @@ export interface TempNaming {
  * - the settings keep every value but the error workflow, and save the data of every execution so it can be read;
  * - the pin data of the file is not sent.
  */
-export function buildTemp(workflow: LocalWorkflow, start: TempStart, { name, webhookPath, webhookNode }: TempNaming): SmokeTemp {
+export function buildTemp(workflow: WorkflowContent, start: TempStart, { name, webhookPath, webhookNode }: TempNaming): SmokeTemp {
   const removed = new Set(workflow.nodes.filter((node) => node.name !== start.trigger && isTriggerNode(node)).map((node) => node.name));
   const nodes: WorkflowNode[] = [];
   for (const node of workflow.nodes) {

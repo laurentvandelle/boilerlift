@@ -1,4 +1,4 @@
-import { fakeNode, fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
+import { fakeNode, fakeLocalWorkflow } from '#src/core/compile/workflow.fake';
 import { LocalWorkflow } from '#src/core/compile/workflow.model';
 import { N8nClient } from '#src/core/n8n/n8n.model';
 import { fakeClock } from '#src/core/smoke/smoke.fake';
@@ -33,7 +33,7 @@ export function fakeOrders(overrides: Partial<Omit<LocalWorkflow, 'stableName'>>
   });
 }
 
-/** Ports over `client`: a project with the target `dev` and the workflow file of `fakeOrders`, a fake clock, and run ids `run1`, `run2`… */
+/** Ports over `client`: a project with the target `dev`, a fake clock, and run ids `run1`, `run2`… */
 export function fakeTemporaryTestPorts(client: N8nClient, overrides: Partial<TemporaryTestPorts> = {}): FakeTemporaryTestPorts {
   const warnings: string[] = [];
   let lastRun = 0;
@@ -41,7 +41,6 @@ export function fakeTemporaryTestPorts(client: N8nClient, overrides: Partial<Tem
     cwd: '/project',
     loadProjectConfig: () => Promise.resolve({ kind: 'loaded', content: { targets: { dev: fakeTestTarget() } } }),
     loadCredentialsFiles: () => Promise.resolve([]),
-    loadWorkflowFile: (path) => Promise.resolve({ ...fakeWorkflowFile(fakeOrders()), path }),
     connect: () => client,
     clock: fakeClock(),
     runId: () => `run${(lastRun += 1)}`,

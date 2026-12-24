@@ -1,5 +1,4 @@
 import { CredentialsFile } from '#src/core/compile/credential.model';
-import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { ConnectionConfig, ProjectConfigFile } from '#src/core/config/config.model';
 import { N8nClient } from '#src/core/n8n/n8n.model';
 import { Clock } from '#src/core/smoke/smoke.model';
@@ -7,7 +6,7 @@ import { Clock } from '#src/core/smoke/smoke.model';
 /** One item of n8n data: the `json` of the item, `{ email: 'ada@example.com' }`. Binary data is not included. */
 export type TemporaryWorkflowItem = Record<string, unknown>;
 
-/** What `runTemporaryWorkflow` takes besides the workflow file. Every node is named as in the workflow. */
+/** What `runTemporaryWorkflow` takes besides the workflow. Every node is named as in the workflow. */
 export interface TemporaryWorkflowOptions {
   /** The trigger node the run starts from. Its output is `input`, so `$json` and `$('Trigger')` read it. */
   trigger: string;
@@ -56,7 +55,7 @@ export type TemporaryWorkflowRun = {
  * - `target-required`: the config declares several targets, and the test names none.
  * - `unknown-target`: the config does not declare the target the test names.
  * - `missing-api-key`: the API key of the target is empty.
- * - `invalid-workflow`: the workflow file does not load.
+ * - `invalid-workflow`: the first argument is not a valid workflow.
  * - `unknown-node`: `trigger` or a key of `mocks` is not a node of the workflow.
  * - `not-a-trigger`: `trigger` is a node that is not a trigger node.
  * - `mocked-trigger`: `mocks` has the trigger, whose output is `input`.
@@ -105,10 +104,8 @@ export interface TemporaryTestPorts {
   /** The project root, for the messages. */
   cwd: string;
   loadProjectConfig: () => Promise<ProjectConfigFile>;
-  /** Imports the credential lists of a folder. Called before `loadWorkflowFile`: the lists give `credential()` its types. */
+  /** Imports the credential lists of a folder. */
   loadCredentialsFiles: (dir: string) => Promise<CredentialsFile[]>;
-  /** Imports one workflow file, by its path from the project root. */
-  loadWorkflowFile: (path: string) => Promise<WorkflowFile>;
   /** The client of the instance of a target. */
   connect: (connection: ConnectionConfig) => N8nClient;
   clock: Pick<Clock, 'now' | 'sleep'>;

@@ -9,8 +9,16 @@ import { baseNameOf } from '#src/core/compile/load-workflows';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { isRecord } from '#src/core/common/is-record';
 
-/** The type a marker is stored under when no list loaded in this process holds its key. */
-export const UNKNOWN_CREDENTIAL_TYPE = 'unknown';
+/** The start of the type a marker is stored under when no list loaded in this process holds its key. */
+const UNKNOWN_TYPE_PREFIX = 'unknown:';
+
+/**
+ * True when `type` stands for a key no loaded list holds. It ends with the key, so two such markers in one node keep
+ * their own entry: a test imports its workflow file before any list loads.
+ */
+export function isUnknownCredentialType(type: string): boolean {
+  return type.startsWith(UNKNOWN_TYPE_PREFIX);
+}
 
 /**
  * The type of each key, from the lists `defineCredentials` registered in this process. The CLI imports the generated
@@ -45,7 +53,7 @@ export function defineCredentials<const List extends readonly CredentialEntry[]>
  */
 export function credential<const Key extends CredentialKey>(key: Key): CredentialSlot<Key>;
 export function credential(key: string): Record<string, CredentialMarker> {
-  return { [registeredTypes.get(key) ?? UNKNOWN_CREDENTIAL_TYPE]: { boilerlift: 'credential', key } };
+  return { [registeredTypes.get(key) ?? `${UNKNOWN_TYPE_PREFIX}${key}`]: { boilerlift: 'credential', key } };
 }
 
 /** True when `value` is what `credential()` stores in a node. */
