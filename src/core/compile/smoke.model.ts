@@ -20,7 +20,7 @@ export interface SmokeDefinition<Context = undefined> {
    */
   input?: readonly SmokeItem[];
   /** Node name → the items it outputs instead of running: those nodes never run. */
-  samples?: Readonly<Record<string, readonly SmokeItem[]>>;
+  mocks?: Readonly<Record<string, readonly SmokeItem[]>>;
   /**
    * Node name → the items it must output: the same number of items, and each field listed equal to the one received
    * (fields not listed are ignored, nested objects too). A field set to an `expect` matcher only has to match it.
@@ -100,7 +100,7 @@ export interface LocalSmoke {
   trigger: string;
   /** The static input; undefined only when `before` is set, which then has to return one. */
   input?: SmokeItem[];
-  samples: Record<string, SmokeItem[]>;
+  mocks: Record<string, SmokeItem[]>;
   expected: Record<string, SmokeItem[]>;
   /** The maximum wait of this smoke test, in ms, from the `timeout` of its smoke file; undefined when it sets none. */
   timeoutMs?: number;

@@ -33,7 +33,7 @@ const DEFAULT_TIMEOUT_SECONDS = DEFAULT_TIMEOUT_MS / 1_000;
 const DESCRIPTION = `Runs the smoke test of each workflow file that has a smoke file, on the n8n instance of a
 target, and checks the output of the nodes it names. The smoke file of workflows/orders.workflow.ts
 is workflows/orders.workflow.smoke.ts, next to it: export default defineSmoke({ trigger, input,
-samples, expected }) from 'boilerlift'.
+mocks, expected }) from 'boilerlift'.
 With --id, smoke tests only the workflow whose n8n id ./${LOCK_FILE} records for the target
 (lift status shows it). Without it, smoke tests every workflow that has a smoke file, and lists
 the others as not smoke tested.
@@ -41,7 +41,7 @@ the others as not smoke tested.
 Each smoke test runs a smoke temp workflow built from the local file, with its credential()
 markers resolved as lift deploy resolves them, named "${SMOKE_NAME_PREFIX}<workflow name> <run id>".
 The trigger of the smoke file outputs its input; the other triggers are removed; the nodes with
-samples output their sample and do not run; a Respond to Webhook node does nothing; the error
+mocks output their mock and do not run; a Respond to Webhook node does nothing; the error
 workflow is not called. Smoke creates it, publishes it, calls its webhook, waits for its
 execution to end (the timeout of the smoke file, else --timeout, else ${DEFAULT_TIMEOUT_SECONDS} s at most), then
 removes it, passed or failed. At the start, it removes the smoke temp workflows earlier runs left

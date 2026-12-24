@@ -31,7 +31,7 @@ const REPORT = fakeLocalWorkflow('report', { path: 'workflows/report.workflow.ts
 const SMOKE: SmokeDefinition = {
   trigger: 'Every morning',
   input: [{}],
-  samples: { 'Get mail': [{ subject: 'Order 1' }] },
+  mocks: { 'Get mail': [{ subject: 'Order 1' }] },
   expected: { Format: [{ subject: 'Order 1' }] },
 };
 
@@ -118,7 +118,7 @@ describe('smokeCommand', () => {
     });
   });
 
-  test('Should send no email and give the next node the sample output when the smoke file has a sample for a Gmail node', async () => {
+  test('Should send no email and give the next node its mock when the smoke file has a mock for a Gmail node', async () => {
     const n8n = fakeN8n();
 
     await smokeCommand.run(YES, context(n8n));
@@ -157,7 +157,7 @@ describe('smokeCommand', () => {
           '',
           'dev (https://n8n.example.com)\n– orders  workflows/orders.workflow.ts',
           '',
-          'Their nodes run for real, except the nodes with samples: they can send messages or write data. Run 1 smoke test? [y/N] ',
+          'Their nodes run for real, except the nodes with mocks: they can send messages or write data. Run 1 smoke test? [y/N] ',
         ].join('\n'),
       ],
       { exitCode: 1, stdout: '', stderr: 'Nothing ran: the answer was not yes.\n' },
@@ -227,6 +227,26 @@ describe('smokeCommand', () => {
         stdout: '',
         stderr: [
           '✗ workflows/orders.workflow.smoke.ts  expected on "Nope": no node named "Nope" in workflows/orders.workflow.ts',
+          '',
+          'Invalid smoke files. Smoke runs nothing.',
+          '',
+        ].join('\n'),
+      },
+      [],
+    ]);
+  });
+
+  test('Should exit 1 before anything runs and say to rename samples when the smoke file still uses samples', async () => {
+    const n8n = fakeN8n();
+
+    const result = await smokeCommand.run({ positionals: [], values: { yes: true } }, context(n8n, {}, { ...SMOKE, samples: {} }));
+
+    expect([result, n8n.calls]).toEqual([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr: [
+          '✗ workflows/orders.workflow.smoke.ts  samples is now called mocks: rename samples to mocks',
           '',
           'Invalid smoke files. Smoke runs nothing.',
           '',

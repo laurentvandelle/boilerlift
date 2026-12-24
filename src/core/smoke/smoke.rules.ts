@@ -35,8 +35,8 @@ export function isTriggerNode(node: WorkflowNode): boolean {
 
 /**
  * Pairs each smoke file with the workflow file next to it (same folder, `<stable name>.workflow.ts`), and checks every
- * node name it uses: `trigger` must be a trigger node of the workflow, and each key of `samples` and `expected` a node
- * of it (`samples` never on the trigger: its output is `input`). A smoke file with no workflow file next to it, or a
+ * node name it uses: `trigger` must be a trigger node of the workflow, and each key of `mocks` and `expected` a node
+ * of it (`mocks` never on the trigger: its output is `input`). A smoke file with no workflow file next to it, or a
  * name the workflow does not have, is a problem: nothing runs while one is left.
  */
 export function pairSmokes(workflows: readonly LocalWorkflow[], smokes: readonly LocalSmoke[]): Result<Map<StableName, LocalSmoke>, LoadProblem[]> {
@@ -70,11 +70,11 @@ function nodeProblems(workflow: LocalWorkflow, smoke: LocalSmoke): string[] {
   } else if (!isTriggerNode(trigger)) {
     problems.push(`trigger "${smoke.trigger}" is not a trigger node (${trigger.type})`);
   }
-  for (const name of Object.keys(smoke.samples)) {
+  for (const name of Object.keys(smoke.mocks)) {
     if (!nodes.has(name)) {
-      problems.push(unknown('samples on', name));
+      problems.push(unknown('mocks on', name));
     } else if (name === smoke.trigger) {
-      problems.push(`samples on "${name}": it is the trigger, whose output is the input of the smoke file`);
+      problems.push(`mocks on "${name}": it is the trigger, whose output is the input of the smoke file`);
     }
   }
   for (const name of Object.keys(smoke.expected)) {
@@ -97,12 +97,12 @@ export interface SmokeTemp {
  * The smoke temp workflow of `workflow` (its `credential()` markers resolved) for `smoke`, named after `runId`:
  * - the trigger of the smoke file becomes a node of the same name that outputs `input`, started by a webhook that
  *   answers at once (`responseMode: onReceived`); every other trigger is removed with its connections;
- * - each node of `samples` becomes a node of the same name that outputs its sample, on its first output, and never runs;
+ * - each node of `mocks` becomes a node of the same name that outputs its mock, on its first output, and never runs;
  * - each Respond to Webhook node becomes a node that passes its input on and answers nothing;
  * - the settings keep every value but the error workflow, and save the data of every execution so it can be read;
  * - the pin data of the file is not sent.
  */
-export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 'trigger' | 'samples'> & { input: readonly SmokeItem[] }, runId: string): SmokeTemp {
+export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 'trigger' | 'mocks'> & { input: readonly SmokeItem[] }, runId: string): SmokeTemp {
   const webhookPath = `lift-smoke-${runId}`;
   const removed = new Set(workflow.nodes.filter((node) => node.name !== smoke.trigger && isTriggerNode(node)).map((node) => node.name));
   const nodes: WorkflowNode[] = [];
@@ -110,9 +110,9 @@ export function buildSmokeTemp(workflow: LocalWorkflow, smoke: Pick<LocalSmoke, 
     if (removed.has(node.name)) {
       continue;
     }
-    const sample = node.name === smoke.trigger ? smoke.input : smoke.samples[node.name];
-    if (sample !== undefined) {
-      nodes.push(outputNode(node, sample));
+    const items = node.name === smoke.trigger ? smoke.input : smoke.mocks[node.name];
+    if (items !== undefined) {
+      nodes.push(outputNode(node, items));
     } else if (node.type === RESPOND_TO_WEBHOOK) {
       nodes.push(passThroughNode(node));
     } else {

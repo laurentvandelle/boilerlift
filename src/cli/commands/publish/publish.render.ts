@@ -30,7 +30,7 @@ const DECLINED = 'Nothing published.';
 const NEXT_RUN_REMOVES = 'the next lift publish or lift smoke removes it';
 
 /** The line before the question when smoke tests will run. */
-const SMOKE_WARNING = 'The smoke tests run their nodes for real, except the nodes with samples: they can send messages or write data.';
+const SMOKE_WARNING = 'The smoke tests run their nodes for real, except the nodes with mocks: they can send messages or write data.';
 
 const SYMBOL_OF: Record<PublishResult['action'], Row['symbol']> = {
   published: SYMBOLS.published,

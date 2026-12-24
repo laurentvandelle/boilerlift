@@ -13,7 +13,7 @@ lift smoke --timeout 600      # wait up to 10 minutes for each execution whose s
 `lift help smoke` prints every option and the exit codes. The targets come from `boilerlift.config.ts` (see [Configure your targets](../configuration.md)).
 
 > [!WARNING]
-> A smoke test runs for real on the instance. Every node runs, except the nodes with samples in the smoke file: a node that sends an email, posts a message, writes to a database or calls an API does it. A node that calls a sub-workflow runs the real sub-workflow, with its own side effects. Give a sample to each node you do not want to run, and run smoke tests on a target meant for tests when you can.
+> A smoke test runs for real on the instance. Every node runs, except the nodes with mocks in the smoke file: a node that sends an email, posts a message, writes to a database or calls an API does it. A node that calls a sub-workflow runs the real sub-workflow, with its own side effects. Give a mock to each node you do not want to run, and run smoke tests on a target meant for tests when you can.
 
 ## The smoke file
 
@@ -27,8 +27,8 @@ export default defineSmoke({
   trigger: 'Every morning',
   // The items that trigger outputs, in the shape the real trigger gives.
   input: [{ timestamp: '2026-12-17T08:00:00.000Z' }],
-  // Nodes that do not run: each outputs its sample instead.
-  samples: {
+  // Nodes that do not run: each outputs its mock instead.
+  mocks: {
     'Get orders': [{ id: 1, total: 30, customer: { email: 'ada@example.com' } }],
   },
   // The output each named node must give.
@@ -42,7 +42,7 @@ export default defineSmoke({
 
 `timeout`, when set, is a number of seconds above 0: the maximum wait of this smoke test, in `lift smoke` and in [`lift publish`](publish.md#smoke-tests). It wins over `--timeout`, which only sets the wait of the smoke tests whose smoke file sets none.
 
-An item is the `json` of an n8n item. Every key of `trigger`, `samples` and `expected` is a node name of the workflow: an unknown name, a `trigger` that is not a trigger node, or a sample on the trigger stops smoke before anything runs, with exit 1.
+An item is the `json` of an n8n item. Every key of `trigger`, `mocks` and `expected` is a node name of the workflow: an unknown name, a `trigger` that is not a trigger node, or a mock on the trigger stops smoke before anything runs, with exit 1.
 
 A node of `expected` passes when it output the same number of items (every run of the node, every output, in order) and each field the smoke file lists is equal to the field received. A field the smoke file does not list, such as an id or a date, is ignored, in nested objects too. A list, a text or a number must be equal as a whole. A field whose value cannot be known, such as a random id or the time of the run, takes a matcher of `expect`, imported from `'boilerlift'` with `defineSmoke` and named as in Vitest:
 
@@ -112,7 +112,7 @@ The draft and the published version of the workflow are never changed, published
 
 - its `credential()` markers are resolved for the target, as `lift deploy` resolves them;
 - the trigger of the smoke file is replaced by a webhook that answers at once, followed by a node of the trigger's name that outputs `input`, so `$json` and `$('Every morning')` work unchanged; the other triggers are removed;
-- each node with a sample is replaced by a node of its name that outputs the sample, on its first output;
+- each node with a mock is replaced by a node of its name that outputs the mock, on its first output;
 - a Respond to Webhook node does nothing: the data it receives can be checked, not the response it builds;
 - the settings drop the error workflow, so a failed smoke test sends no alert, and save the data of every execution; the pin data of the file is not sent.
 

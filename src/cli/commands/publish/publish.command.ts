@@ -38,7 +38,7 @@ that key in ./${credentialsFilePath('<target>')}, as deploy sends it. A key that
 stops publish before anything is published, as it stops deploy.
 Before publishing, publish runs the smoke test of each workflow it is about to publish that has
 a smoke file (<stable name>.workflow.smoke.ts, as lift smoke runs it), on every selected target,
-one after another. The nodes run for real, except the nodes with samples: they can send messages
+one after another. The nodes run for real, except the nodes with mocks: they can send messages
 or write data. A smoke test waits the timeout of its smoke file, or ${DEFAULT_TIMEOUT_MS / 60_000} minutes. If one fails or
 times out, the others still run, then nothing is published, on any target. If one cannot run
 (the instance cannot be reached, or the smoke temp workflow is not created), the smoke tests stop

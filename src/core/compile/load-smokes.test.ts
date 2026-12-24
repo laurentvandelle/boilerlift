@@ -25,7 +25,7 @@ describe('loadSmokes', () => {
           workflowPath: 'workflows/crm/orders.workflow.ts',
           trigger: 'Start',
           input: [{ day: 'monday' }],
-          samples: {},
+          mocks: {},
           expected: { Format: [{ text: 'ok' }] },
         },
       ]),
@@ -33,17 +33,29 @@ describe('loadSmokes', () => {
   });
 
   test('Should report every missing or invalid field when the default export is not a smoke test', () => {
-    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { trigger: '', input: [1], samples: [], expected: { Format: 'ok' } } }]);
+    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { trigger: '', input: [1], mocks: [], expected: { Format: 'ok' } } }]);
 
     expect(loaded).toEqual(
       err([
         {
           kind: 'invalid-shape',
           path: 'workflows/orders.workflow.smoke.ts',
-          detail: 'missing or invalid trigger (a node name), input (a list of items), samples (node names to lists of items, when set), expected (node names to lists of items)',
+          detail: 'missing or invalid trigger (a node name), input (a list of items), mocks (node names to lists of items, when set), expected (node names to lists of items)',
         },
       ]),
     );
+  });
+
+  test.each([
+    ['a mock', { samples: { Format: [{}] } }],
+    ['an empty object', { samples: {} }],
+    ['undefined', { samples: undefined }],
+    ['set next to mocks', { samples: {}, mocks: {} }],
+    ['set next to another invalid field', { samples: {}, trigger: '' }],
+  ])('Should report only that samples is now called mocks when samples is %s', (_case, fields) => {
+    const loaded = loadSmokes([{ path: 'workflows/orders.workflow.smoke.ts', content: { ...SMOKE, ...fields } }]);
+
+    expect(loaded).toEqual(err([{ kind: 'invalid-shape', path: 'workflows/orders.workflow.smoke.ts', detail: 'samples is now called mocks: rename samples to mocks' }]));
   });
 
   test('Should keep the timeout of the smoke file in ms when it sets one', () => {

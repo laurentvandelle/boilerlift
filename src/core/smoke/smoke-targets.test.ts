@@ -29,7 +29,7 @@ const REPORT = fakeLocalWorkflow('report', { name: 'Report' });
 const SMOKE: SmokeDefinition = {
   trigger: 'Every morning',
   input: [{}],
-  samples: { 'Get mail': [{ subject: 'Order 1' }] },
+  mocks: { 'Get mail': [{ subject: 'Order 1' }] },
   expected: { Format: [{ subject: 'Order 1' }] },
 };
 
@@ -146,7 +146,7 @@ describe('runSmokeTargets', () => {
     }));
   });
 
-  test('Should never run a node with a sample, and pass its sample to the next node, when the smoke file gives one', async () => {
+  test('Should never run a node with a mock, and pass its mock to the next node, when the smoke file gives one', async () => {
     const n8n = instance();
 
     await smokeRun(n8n);
