@@ -10,11 +10,12 @@ import { RemovalReadError } from '#src/core/removal/removal.model';
  * are decided by `decideCleanGroups` (`clean.rules.ts`); the removal itself is `applyRemoval` (`core/removal/`).
  */
 export async function planClean(input: PlanCleanInput): Promise<CleanPlan> {
-  const { client, removed, mode } = input;
-  const found = await readWorkflowsToRemove(client, removed, mode);
+  const { client, removed, mode, progress } = input;
+  const found = await readWorkflowsToRemove(client, removed, mode, progress);
   if (!found.ok) {
     return stopped(found.error);
   }
+  progress.start('list-workflows');
   const listed = await client.listWorkflows();
   if (!listed.ok) {
     return stopped(describeReadFailure(listed.error));

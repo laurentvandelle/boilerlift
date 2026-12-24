@@ -251,7 +251,7 @@ export default tseslint.config(
           policies: [
             // 1. npm packages and Node core: allowed unless a later policy says otherwise.
             { allow: { to: { module: { origin: ['external', 'core'] } } } },
-            // 2. core/common/ holds what several folders use: the one Result type and the shared type guards (isRecord).
+            // 2. core/common/ holds what several folders use: the one Result type, the shared type guards (isRecord), the Progress port.
             // Every folder may import it.
             { allow: { to: { element: { type: 'common' } } } },
             // 3. One allow per layer: itself plus the layers it may use (src/core/AGENTS.md).

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { planClean } from '#src/core/clean/clean';
 import { CleanPlan } from '#src/core/clean/clean.model';
 import { fakeLocalWorkflow, fakeStableName } from '#src/core/compile/workflow.fake';
@@ -39,7 +40,7 @@ describe('planClean', () => {
   test('Should list the removed workflows by where they stand on n8n when the lock file records them without a file', async () => {
     const n8n = instance();
 
-    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'archive' });
+    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(removedOf(plan)).toEqual([
       { stableName: 'gone', id: 'gone1', state: 'not-found' },
@@ -52,7 +53,7 @@ describe('planClean', () => {
     const n8n = instance();
     const files = [CRM.path, NEW.path];
 
-    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(), files, mode: 'archive' });
+    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(), files, mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toMatchObject({ kind: 'ready', notDeployed: [NEW] });
   });
@@ -60,7 +61,7 @@ describe('planClean', () => {
   test('Should plan every removed workflow still on the instance as to-delete, archived or not, when the mode is delete', async () => {
     const n8n = instance();
 
-    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'delete' });
+    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'delete', progress: NO_PROGRESS });
 
     expect(removedOf(plan)).toEqual([
       { stableName: 'gone', id: 'gone1', state: 'not-found' },
@@ -72,7 +73,7 @@ describe('planClean', () => {
   test('Should only read when it plans', async () => {
     const n8n = instance();
 
-    await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'archive' });
+    await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged(REMOVED), files: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(n8n.calls.every((call) => call.startsWith('GET '))).toBe(true);
   });
@@ -80,7 +81,7 @@ describe('planClean', () => {
   test('Should stop with unreachable when a read cannot reach the instance', async () => {
     const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/workflows/old1', 'connection refused')] });
 
-    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged({ 'old-report': 'old1' }), files: [], mode: 'archive' });
+    const plan = await planClean({ client: n8n.client, managed: fakeManaged(MANAGED), removed: fakeManaged({ 'old-report': 'old1' }), files: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toEqual({
       kind: 'stopped',
@@ -91,7 +92,7 @@ describe('planClean', () => {
   test('Should stop with key-rejected when the instance rejects the API key', async () => {
     const n8n = fakeN8n({ failures: [httpError('GET /api/v1/workflows', 401)] });
 
-    const plan = await planClean({ client: n8n.client, managed: fakeManaged(), removed: fakeManaged(), files: [], mode: 'archive' });
+    const plan = await planClean({ client: n8n.client, managed: fakeManaged(), removed: fakeManaged(), files: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toMatchObject({ kind: 'stopped', error: { kind: 'key-rejected' } });
   });

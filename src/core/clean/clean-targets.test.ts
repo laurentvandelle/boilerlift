@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { applyCleanTargets, isCleanConfirmed, planCleanTargets } from '#src/core/clean/clean-targets';
 import { fakeLocalWorkflow, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
 import { ProjectConfig } from '#src/core/config/config.model';
@@ -33,7 +34,7 @@ describe('planCleanTargets', () => {
     const dev = fakeConnectedTarget('dev', instance().client, { workflows: './dev' });
     const loadWorkflowFiles = fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)], './staging': [fakeWorkflowFile(OLD)] });
 
-    const run = await planCleanTargets({ config: sharedInstance(), targets: [dev], mode: 'archive' }, { loadWorkflowFiles, lock: fakeLockStore({ text: lockText() }).store });
+    const run = await planCleanTargets({ config: sharedInstance(), targets: [dev], mode: 'archive' }, { loadWorkflowFiles, lock: fakeLockStore({ text: lockText() }).store, progress: fakeProgress().progress });
 
     expect(run.kind).toBe('nothing-to-remove');
   });
@@ -42,7 +43,7 @@ describe('planCleanTargets', () => {
     const dev = fakeConnectedTarget('dev', instance().client, { workflows: './dev' });
     const loadWorkflowFiles = fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)] });
 
-    const run = await planCleanTargets({ config: sharedInstance(), targets: [dev], mode: 'archive' }, { loadWorkflowFiles, lock: fakeLockStore({ text: lockText() }).store });
+    const run = await planCleanTargets({ config: sharedInstance(), targets: [dev], mode: 'archive' }, { loadWorkflowFiles, lock: fakeLockStore({ text: lockText() }).store, progress: fakeProgress().progress });
 
     expect(run.kind === 'needs-confirmation' ? run.ready.flatMap(({ groups }) => groups.removed.map(({ stableName }) => stableName)) : run.kind).toEqual(['old-report']);
   });
@@ -52,7 +53,7 @@ describe('planCleanTargets', () => {
 
     const run = await planCleanTargets(
       { config: sharedInstance(), targets: [fakeConnectedTarget('dev', n8n.client, { workflows: './dev' })], mode: 'archive' },
-      { loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: '{ not json' }).store },
+      { loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: '{ not json' }).store, progress: fakeProgress().progress },
     );
 
     expect([run.kind, n8n.calls]).toEqual(['invalid-lock-file', []]);
@@ -65,7 +66,7 @@ describe('planCleanTargets', () => {
 
     const run = await planCleanTargets(
       { config, targets: [dev, other], mode: 'archive' },
-      { loadWorkflowFiles: fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)] }), lock: fakeLockStore({ text: lockText() }).store },
+      { loadWorkflowFiles: fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)] }), lock: fakeLockStore({ text: lockText() }).store, progress: fakeProgress().progress },
     );
 
     expect(run.kind === 'held-back' ? run.plans.map(({ kind }) => kind) : run.kind).toEqual(['ready', 'stopped']);
@@ -78,10 +79,10 @@ describe('applyCleanTargets', () => {
     const lock = fakeLockStore({ text: lockText() });
     const run = await planCleanTargets(
       { config: sharedInstance(), targets: [fakeConnectedTarget('dev', n8n.client, { workflows: './dev' })], mode: 'archive' },
-      { loadWorkflowFiles: fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)] }), lock: lock.store },
+      { loadWorkflowFiles: fakeWorkflowLoader({ './dev': [fakeWorkflowFile(CRM)] }), lock: lock.store, progress: fakeProgress().progress },
     );
 
-    const cleaned = run.kind === 'needs-confirmation' ? await applyCleanTargets(run, lock.store) : [];
+    const cleaned = run.kind === 'needs-confirmation' ? await applyCleanTargets(run, { lock: lock.store, progress: fakeProgress().progress }) : [];
 
     expect([cleaned.flatMap(({ report }) => report.results.map(({ action }) => action)), lock.recorded()]).toEqual([['archived'], { 'crm-import': 'crm1' }]);
   });

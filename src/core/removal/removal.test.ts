@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflow, fakeStableName } from '#src/core/compile/workflow.fake';
 import { err, ok } from '#src/core/common/result';
 import { lockRemover, managedIds, parseLockFile } from '#src/core/lock/lock-file';
@@ -49,7 +50,7 @@ const REMOVED = { 'old-report': 'old1', legacy: 'leg1', gone: 'gone1' };
 
 /** The workflows of REMOVED, read from `n8n` in `mode`. */
 async function planned(n8n: FakeN8n, mode: RemovalMode): Promise<WorkflowToRemove[]> {
-  const read = await readWorkflowsToRemove(n8n.client, fakeManaged(REMOVED), mode);
+  const read = await readWorkflowsToRemove(n8n.client, fakeManaged(REMOVED), mode, NO_PROGRESS);
   if (!read.ok) {
     throw new Error(`the read stopped: ${read.error.detail}`);
   }
@@ -60,7 +61,7 @@ describe('readWorkflowsToRemove', () => {
   test('Should read each entry by its recorded id, in stable-name order, when the mode is archive', async () => {
     const n8n = instance();
 
-    const read = await readWorkflowsToRemove(n8n.client, fakeManaged(REMOVED), 'archive');
+    const read = await readWorkflowsToRemove(n8n.client, fakeManaged(REMOVED), 'archive', NO_PROGRESS);
 
     expect(read).toEqual(ok([
       { stableName: 'gone', id: 'gone1', state: 'not-found' },
@@ -73,7 +74,7 @@ describe('readWorkflowsToRemove', () => {
   test('Should stop with the error of the first read when it cannot reach the instance', async () => {
     const n8n = fakeN8n({ failures: [unreachable('GET /api/v1/workflows/old1', 'connection refused')] });
 
-    const read = await readWorkflowsToRemove(n8n.client, fakeManaged({ 'old-report': 'old1' }), 'archive');
+    const read = await readWorkflowsToRemove(n8n.client, fakeManaged({ 'old-report': 'old1' }), 'archive', NO_PROGRESS);
 
     expect(read).toEqual(err({ kind: 'unreachable', call: 'GET /api/v1/workflows/old1', detail: 'unreachable: connection refused' }));
   });
@@ -85,7 +86,7 @@ describe('applyRemoval', () => {
     const lock = memoryLock(MANAGED);
     const removed = await planned(n8n, 'archive');
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover, NO_PROGRESS);
 
     expect(report).toEqual({
       results: [
@@ -103,7 +104,7 @@ describe('applyRemoval', () => {
     const n8n = instance();
     const removed = await planned(n8n, 'archive');
 
-    await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover);
+    await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover, NO_PROGRESS);
 
     expect(n8n.calls.filter((call) => call.startsWith('POST '))).toEqual(['POST /api/v1/workflows/old1/archive']);
   });
@@ -119,7 +120,7 @@ describe('applyRemoval', () => {
       { stableName: fakeStableName('old-report'), id: fakeWorkflowId('old1'), name: 'Old report', state: 'to-archive' },
     ];
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover, NO_PROGRESS);
 
     expect(report).toEqual({
       results: [
@@ -142,7 +143,7 @@ describe('applyRemoval', () => {
     const lock = memoryLock({ 'old-report': 'old1' });
     const removed: WorkflowToRemove[] = [{ stableName: fakeStableName('old-report'), id: fakeWorkflowId('old1'), name: 'Old report', state: 'to-archive' }];
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover, NO_PROGRESS);
 
     expect(report.results).toEqual([{ stableName: 'old-report', id: 'old1', name: 'Old report', action: 'not-found' }]);
     expect(lock.recorded()).toEqual({});
@@ -152,7 +153,7 @@ describe('applyRemoval', () => {
     const n8n = instance();
     const removed: WorkflowToRemove[] = [{ stableName: fakeStableName('old-report'), id: fakeWorkflowId('old1'), name: 'Old report', state: 'to-archive' }];
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock({ 'old-report': 'old1' }, 'disk full').remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock({ 'old-report': 'old1' }, 'disk full').remover, NO_PROGRESS);
 
     expect(report).toEqual({
       results: [
@@ -178,7 +179,7 @@ describe('applyRemoval in delete mode', () => {
     const n8n = instance();
     const lock = memoryLock(MANAGED);
 
-    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, lock.remover);
+    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, lock.remover, NO_PROGRESS);
 
     expect(report.results).toContainEqual({ stableName: 'old-report', id: 'old1', name: 'Old report', action: 'deleted' });
     expect(n8n.calls.filter((call) => !call.startsWith('GET ') && call.includes('old1'))).toEqual([
@@ -192,7 +193,7 @@ describe('applyRemoval in delete mode', () => {
   test('Should delete a workflow already archived on the instance without archiving it again when the mode is delete', async () => {
     const n8n = instance();
 
-    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover);
+    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover, NO_PROGRESS);
 
     expect(report.results).toContainEqual({ stableName: 'legacy', id: 'leg1', name: 'Legacy', action: 'deleted' });
     expect(n8n.calls.filter((call) => !call.startsWith('GET ') && call.includes('leg1'))).toEqual(['DELETE /api/v1/workflows/leg1']);
@@ -201,7 +202,7 @@ describe('applyRemoval in delete mode', () => {
   test('Should only drop the entry as not found when the recorded id answers 404 in delete mode', async () => {
     const n8n = instance();
 
-    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover);
+    const report = await applyRemoval(await planned(n8n, 'delete'), n8n.client, FAKE_INSTANCE, memoryLock(MANAGED).remover, NO_PROGRESS);
 
     expect(report.results).toContainEqual({ stableName: 'gone', id: 'gone1', name: null, action: 'not-found' });
     expect(n8n.calls.filter((call) => call.includes('gone1') && !call.startsWith('GET '))).toEqual([]);
@@ -217,7 +218,7 @@ describe('applyRemoval in delete mode', () => {
       { stableName: fakeStableName('old-report'), id: fakeWorkflowId('old1'), name: 'Old report', state: 'to-delete', isArchived: false },
     ];
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, lock.remover, NO_PROGRESS);
 
     expect(report).toEqual({
       results: [
@@ -241,7 +242,7 @@ describe('applyRemoval in delete mode', () => {
       { stableName: fakeStableName('old-report'), id: fakeWorkflowId('old1'), name: 'Old report', state: 'to-delete', isArchived: false },
     ];
 
-    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock({ 'old-report': 'old1' }, 'disk full').remover);
+    const report = await applyRemoval(removed, n8n.client, FAKE_INSTANCE, memoryLock({ 'old-report': 'old1' }, 'disk full').remover, NO_PROGRESS);
 
     expect(report.results).toEqual([
       {

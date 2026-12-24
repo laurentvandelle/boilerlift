@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
 import { fakeLocalWorkflow, fakeNode, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
@@ -24,7 +25,7 @@ describe('readDiffTargets', () => {
 
     const [diff] = await readDiffTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)] },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store, progress: fakeProgress().progress },
     );
 
     expect([diff?.kind === 'report' ? diff.report.workflows.map(({ state }) => state) : diff?.kind, n8n.calls.every((call) => call.startsWith('GET '))]).toEqual([['differs', 'identical'], true]);
@@ -35,7 +36,7 @@ describe('readDiffTargets', () => {
 
     const [diff] = await readDiffTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)], name: 'rep1' },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store, progress: fakeProgress().progress },
     );
 
     expect(diff?.kind === 'report' ? diff.report.workflows.map(({ stableName }) => stableName) : diff?.kind).toEqual(['report']);
@@ -46,7 +47,7 @@ describe('readDiffTargets', () => {
 
     const [diff] = await readDiffTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)], name: 'nope' },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, lock: fakeLockStore({ text: LOCK }).store, progress: fakeProgress().progress },
     );
 
     expect([diff?.kind === 'unknown-workflow' ? diff.available : diff?.kind, n8n.calls]).toEqual([['crm', 'report'], []]);
@@ -57,7 +58,7 @@ describe('readDiffTargets', () => {
 
     const [diff] = await readDiffTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)] },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFileUsing('workflows/crm.workflow.ts', ['gmail'])] }), lock: fakeLockStore({ text: LOCK }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFileUsing('workflows/crm.workflow.ts', ['gmail'])] }), lock: fakeLockStore({ text: LOCK }).store, progress: fakeProgress().progress },
     );
 
     expect(diff?.kind === 'report' ? diff.report.error?.kind : diff?.kind).toBe('credentials-missing');

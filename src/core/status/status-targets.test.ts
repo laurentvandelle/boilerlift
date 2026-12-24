@@ -1,5 +1,6 @@
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { fakeLocalWorkflow, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { FAKE_INSTANCE, fakeLockStore, fakeLockText } from '#src/core/lock/lock-file.fake';
@@ -33,7 +34,7 @@ describe('readStatusTargets', () => {
 
     const [status] = await readStatusTargets(
       { config: sharedInstance(), targets: [devTarget()], filter: FILTER },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, lock: fakeLockStore({ text: fakeLockText({ weekly: 'wk1' }) }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, lock: fakeLockStore({ text: fakeLockText({ weekly: 'wk1' }) }).store, progress: fakeProgress().progress },
     );
 
     expect(status?.kind === 'report' ? status.report.workflows.map(({ state }) => state) : status?.kind).toEqual([]);
@@ -42,7 +43,7 @@ describe('readStatusTargets', () => {
   test('Should show a workflow as removed when no folder on its instance has its file any more', async () => {
     const [status] = await readStatusTargets(
       { config: sharedInstance(), targets: [devTarget()], filter: FILTER },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: fakeLockText({ weekly: 'wk1' }) }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: fakeLockText({ weekly: 'wk1' }) }).store, progress: fakeProgress().progress },
     );
 
     expect(status?.kind === 'report' ? [status.report.workflows.map(({ state }) => state), status.empty] : status?.kind).toEqual([['removed'], true]);
@@ -53,7 +54,7 @@ describe('readStatusTargets', () => {
 
     const statuses = await readStatusTargets(
       { config: sharedInstance(), targets: [fakeConnectedTarget('dev', n8n.client, { workflows: './dev' })], filter: FILTER },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: '{ not json' }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({}), lock: fakeLockStore({ text: '{ not json' }).store, progress: fakeProgress().progress },
     );
 
     expect([statuses.map(({ kind }) => kind), n8n.calls]).toEqual([['invalid-lock-file'], []]);
@@ -65,7 +66,7 @@ describe('readStatusTargets', () => {
 
     const statuses = await readStatusTargets(
       { config: sharedInstance(), targets: [devTarget(), staging], filter: FILTER },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, lock: fakeLockStore().store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, lock: fakeLockStore().store, progress: fakeProgress().progress },
     );
 
     expect(statuses.map(({ kind }) => kind)).toEqual(['invalid-files', 'report']);

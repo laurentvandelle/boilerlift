@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflow } from '#src/core/compile/workflow.fake';
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { deploy, previewDeploy } from '#src/core/deliver/deploy';
@@ -42,7 +43,7 @@ function run(
   n8n: FakeN8n,
   { workflows = [CRM, REPORT, ARCHIVED, NEW], managed = fakeManaged(MIXED_IDS), tagOff = false, lock = fakeLockWriter({ entries: MIXED_IDS }) }: RunOptions = {},
 ): Promise<DeployReport> {
-  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed, ...(tagOff ? {} : { targetTag: 'boilerlift:sales-prod' }) }, lock.writer);
+  return deploy({ workflows, target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed, ...(tagOff ? {} : { targetTag: 'boilerlift:sales-prod' }), progress: NO_PROGRESS }, lock.writer);
 }
 
 function tagsOf(n8n: FakeN8n): Record<string, string[]> {
@@ -195,7 +196,7 @@ describe('target tag in a dry run', () => {
   test('Should count the workflows that would receive the target tag and write nothing when it previews a deploy', async () => {
     const n8n = mixedInstance({ workflows: [fakeN8nWorkflow(REPORT, { id: 'rep1', tags: [SALES_PROD] }), fakeN8nWorkflow(CRM, { id: 'crm1' })] });
 
-    const report = await previewDeploy({ workflows: [CRM, REPORT, NEW], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(MIXED_IDS), targetTag: 'boilerlift:sales-prod' });
+    const report = await previewDeploy({ workflows: [CRM, REPORT, NEW], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(MIXED_IDS), targetTag: 'boilerlift:sales-prod', progress: NO_PROGRESS });
 
     expect({ tag: report.tag, readOnly: n8n.calls.every((call) => call.startsWith('GET ')), tagCalls: n8n.calls.filter((call) => call.includes('/tags')) }).toEqual({
       tag: { name: 'boilerlift:sales-prod', added: 2 },
@@ -207,7 +208,7 @@ describe('target tag in a dry run', () => {
   test('Should report no target tag when it previews a deploy to a target that turns the tag off', async () => {
     const n8n = mixedInstance();
 
-    const report = await previewDeploy({ workflows: [CRM], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(MIXED_IDS) });
+    const report = await previewDeploy({ workflows: [CRM], target: 'dev', credentials: [], client: n8n.client, nativeNodes: fakeNativeNodes().source, managed: fakeManaged(MIXED_IDS), progress: NO_PROGRESS });
 
     expect(report.tag).toBeUndefined();
   });

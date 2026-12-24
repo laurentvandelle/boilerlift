@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflow } from '#src/core/compile/workflow.fake';
 import { fakeManaged } from '#src/core/lock/lock-file.fake';
 import { fakeN8n, fakeN8nWorkflow, httpError } from '#src/core/n8n/n8n.fake';
@@ -15,7 +16,7 @@ describe('readStatus', () => {
   test('Should report a workflow missing with its recorded id when that id answers 404', async () => {
     const n8n = fakeN8n();
 
-    const report = await readStatus({ workflows: [CRM], client: n8n.client, managed: fakeManaged({ 'crm-import': 'gone' }), removed: fakeManaged(), filter: ALL, ...PROD });
+    const report = await readStatus({ workflows: [CRM], client: n8n.client, managed: fakeManaged({ 'crm-import': 'gone' }), removed: fakeManaged(), filter: ALL, ...PROD, progress: NO_PROGRESS });
 
     expect(report.workflows).toEqual([expect.objectContaining({ stableName: 'crm-import', state: 'missing', previousId: 'gone' })]);
   });
@@ -29,6 +30,7 @@ describe('readStatus', () => {
       managed: fakeManaged({ 'crm-import': 'crm1' }),
       removed: fakeManaged(),
       filter: { ...ALL, unmanaged: false }, ...PROD,
+      progress: NO_PROGRESS,
     });
 
     expect(report.workflows).toEqual([expect.objectContaining({ stableName: 'crm-import' })]);
@@ -44,6 +46,7 @@ describe('readStatus', () => {
       managed: fakeManaged({ 'crm-import': 'crm1' }),
       removed: fakeManaged(),
       filter: { ...ALL, managed: false }, ...PROD,
+      progress: NO_PROGRESS,
     });
 
     expect(report.workflows).toEqual([expect.objectContaining({ state: 'unmanaged', id: 'h1' })]);
@@ -59,6 +62,7 @@ describe('readStatus', () => {
       managed: fakeManaged({ 'crm-import': 'crm1', 'daily-report': 'old1' }),
       removed: fakeManaged({ 'daily-report': 'old1' }),
       filter: ALL, ...PROD,
+      progress: NO_PROGRESS,
     });
 
     expect(report.workflows).toEqual([
@@ -71,7 +75,7 @@ describe('readStatus', () => {
   test('Should only read when it reports where every workflow stands', async () => {
     const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(CRM, { id: 'crm1', isArchived: true }), fakeN8nWorkflow(REPORT, { id: 'rep1' })] });
 
-    await readStatus({ workflows: [CRM, REPORT], client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1', 'daily-report': 'gone' }), removed: fakeManaged(), filter: ALL, ...PROD });
+    await readStatus({ workflows: [CRM, REPORT], client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1', 'daily-report': 'gone' }), removed: fakeManaged(), filter: ALL, ...PROD, progress: NO_PROGRESS });
 
     expect(n8n.calls.every((call) => call.startsWith('GET '))).toBe(true);
   });
@@ -79,7 +83,7 @@ describe('readStatus', () => {
   test('Should stop reading, without listing the workflows, with key-rejected when the instance rejects the API key', async () => {
     const n8n = fakeN8n({ workflows: [fakeN8nWorkflow(CRM, { id: 'crm1' })], failures: [httpError('GET /api/v1/workflows/crm1', 401)] });
 
-    const report = await readStatus({ workflows: [CRM], client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1' }), removed: fakeManaged(), filter: ALL, ...PROD });
+    const report = await readStatus({ workflows: [CRM], client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1' }), removed: fakeManaged(), filter: ALL, ...PROD, progress: NO_PROGRESS });
 
     expect(report).toEqual({
       workflows: [],

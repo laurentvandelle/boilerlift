@@ -1,3 +1,5 @@
+import { targetProgress } from '#src/core/common/progress';
+import { loadOnce } from '#src/core/common/load-once';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { loadSmokes, workflowPathOf } from '#src/core/compile/load-smokes';
@@ -30,9 +32,12 @@ import { pairSmokes } from '#src/core/smoke/smoke.rules';
 export async function planPublishTargets({ targets, names, skipSmoke }: PublishTargetsInput, ports: PublishPorts): Promise<PublishRun> {
   // Read once, before the workflow files: the lists give `credential()` its types.
   const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
+  const folders = targets.map(({ workflows }) => workflows);
+  const loadWorkflowFiles = await loadOnce(folders, ports.loadWorkflowFiles);
+  const loadSmokeFiles = await loadOnce(folders, ports.loadSmokeFiles);
   const plans: TargetPublishPlan[] = [];
   for (const target of targets) {
-    plans.push(await planTarget(target, names, skipSmoke, credentials, ports));
+    plans.push(await planTarget(target, names, skipSmoke, credentials, { ...ports, loadWorkflowFiles, loadSmokeFiles }));
   }
   const ready = everyTargetReady(plans);
   if (!ready.ok) {
@@ -72,7 +77,7 @@ export async function applyPublishTargets(ready: readonly ReadyPublish[], option
   }
   const published: TargetPublished[] = [];
   for (const plan of ready) {
-    published.push({ target: plan.target, report: await applyPublish(plan.workflows, plan.target.client, smokesOf(plan)), smoke: runOf(plan) });
+    published.push({ target: plan.target, report: await applyPublish(plan.workflows, plan.target.client, smokesOf(plan), targetProgress(options.progress, plan.target.name)), smoke: runOf(plan) });
   }
   return { kind: 'published', targets: published };
 }
@@ -99,7 +104,7 @@ async function planTarget(
   names: string[],
   skipSmoke: boolean,
   credentials: readonly CredentialsFile[],
-  { loadWorkflowFiles, loadSmokeFiles, lock: store }: PublishPorts,
+  { loadWorkflowFiles, loadSmokeFiles, lock: store, progress }: PublishPorts,
 ): Promise<TargetPublishPlan> {
   const loaded = loadWorkflows(await loadWorkflowFiles(target.workflows));
   if (!loaded.ok) {
@@ -122,6 +127,7 @@ async function planTarget(
     names,
     target: target.name,
     credentials: targetCredentials(credentials, target.name),
+    progress: targetProgress(progress, target.name),
   });
   if (plan.kind !== 'ready') {
     return { kind: 'not-ready', target, plan };
@@ -133,7 +139,7 @@ async function planTarget(
     const withFile = new Set(smokeFiles.map(({ path }) => workflowPathOf(path)));
     return { kind: 'ready', target, workflows: plan.workflows, smokes: [], skipped: toPublish.filter(({ path }) => withFile.has(path)).map(({ stableName }) => stableName) };
   }
-  const planned = await planSmokeTests(target, toPublish, paired.value, credentials);
+  const planned = await planSmokeTests(target, toPublish, paired.value, credentials, targetProgress(progress, target.name));
   if (!planned.ok) {
     return { kind: 'not-ready', target, plan: { kind: 'stopped', error: planned.error } };
   }

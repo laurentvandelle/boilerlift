@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { fakeLocalWorkflow, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { FAKE_INSTANCE, fakeLockStore, fakeLockText } from '#src/core/lock/lock-file.fake';
@@ -31,7 +32,7 @@ describe('planResetTarget', () => {
 
     const run = await planResetTarget(
       { config: sharedInstance(), target: dev, mode: 'archive' },
-      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: fakeLockText({ 'crm-import': 'crm1', shared: 'sh1' }) }).store },
+      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: fakeLockText({ 'crm-import': 'crm1', shared: 'sh1' }) }).store, progress: fakeProgress().progress },
     );
 
     expect(run.kind === 'needs-confirmation' ? [run.plan.workflows.map(({ stableName }) => stableName), run.plan.kept] : run.kind).toEqual([
@@ -45,7 +46,7 @@ describe('planResetTarget', () => {
 
     const run = await planResetTarget(
       { config: sharedInstance(), target: dev, mode: 'archive' },
-      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: fakeLockText({ shared: 'sh1' }) }).store },
+      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: fakeLockText({ shared: 'sh1' }) }).store, progress: fakeProgress().progress },
     );
 
     expect(run.kind).toBe('nothing-to-remove');
@@ -56,7 +57,7 @@ describe('planResetTarget', () => {
 
     const run = await planResetTarget(
       { config: sharedInstance(), target: fakeConnectedTarget('dev', n8n.client, { workflows: './dev' }), mode: 'archive' },
-      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: '{ not json' }).store },
+      { loadWorkflowFiles: FILES, lock: fakeLockStore({ text: '{ not json' }).store, progress: fakeProgress().progress },
     );
 
     expect([run.kind, n8n.calls]).toEqual(['invalid-lock-file', []]);
@@ -67,9 +68,9 @@ describe('applyResetTarget', () => {
   test('Should archive each workflow and drop its entry from the lock file when it applies the plan', async () => {
     const dev = fakeConnectedTarget('dev', instance().client, { workflows: './dev' });
     const lock = fakeLockStore({ text: fakeLockText({ 'crm-import': 'crm1', shared: 'sh1' }) });
-    const run = await planResetTarget({ config: sharedInstance(), target: dev, mode: 'archive' }, { loadWorkflowFiles: FILES, lock: lock.store });
+    const run = await planResetTarget({ config: sharedInstance(), target: dev, mode: 'archive' }, { loadWorkflowFiles: FILES, lock: lock.store, progress: fakeProgress().progress });
 
-    const report = run.kind === 'needs-confirmation' ? await applyResetTarget(run, dev, lock.store) : undefined;
+    const report = run.kind === 'needs-confirmation' ? await applyResetTarget(run, dev, { lock: lock.store, progress: fakeProgress().progress }) : undefined;
 
     expect([report?.results.map(({ action }) => action), lock.recorded()]).toEqual([['archived'], { shared: 'sh1' }]);
   });

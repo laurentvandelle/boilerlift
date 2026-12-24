@@ -1,5 +1,6 @@
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { fakeLocalWorkflow, fakeWorkflowFile, fakeWorkflowLoader } from '#src/core/compile/workflow.fake';
 import { fakeLockStore, fakeLockText } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeConnectedTarget, fakeN8n, fakeN8nWorkflow, httpError } from '#src/core/n8n/n8n.fake';
@@ -17,7 +18,7 @@ const NO_LISTS = (): Promise<CredentialsFile[]> => Promise.resolve([]);
 const NO_SMOKES = fakeSmokeLoader({});
 
 /** The run options of the smoke tests: the default timeout, a clock that takes no real time. */
-const OPTIONS = { timeoutMs: DEFAULT_TIMEOUT_MS, clock: fakeClock(), runId: (): string => 'run1' };
+const OPTIONS = { timeoutMs: DEFAULT_TIMEOUT_MS, clock: fakeClock(), runId: (): string => 'run1', progress: fakeProgress().progress };
 
 const DEV_URL = 'https://dev.example.com';
 const PROD_URL = 'https://prod.example.com';
@@ -38,7 +39,7 @@ describe('planPublishTargets', () => {
   test('Should ask for a confirmation when a draft is waiting on a target', async () => {
     const target = fakeConnectedTarget('dev', pending('rep1').client);
 
-    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store });
+    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store, progress: fakeProgress().progress });
 
     expect(run.kind).toBe('needs-confirmation');
   });
@@ -46,7 +47,7 @@ describe('planPublishTargets', () => {
   test('Should not ask when no draft is waiting on any target', async () => {
     const target = fakeConnectedTarget('dev', fakeN8n({ workflows: [fakeN8nWorkflow(REPORT, { id: 'rep1' })] }).client);
 
-    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store });
+    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store, progress: fakeProgress().progress });
 
     expect(run.kind).toBe('ready');
   });
@@ -55,7 +56,7 @@ describe('planPublishTargets', () => {
     const dev = pending('rep1');
     const targets = [fakeConnectedTarget('dev', dev.client, { url: DEV_URL }), fakeConnectedTarget('prod', fakeN8n().client, { url: PROD_URL })];
 
-    const run = await planPublishTargets({ targets, names: ['daily-report'], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: twoInstanceLock() }).store });
+    const run = await planPublishTargets({ targets, names: ['daily-report'], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: twoInstanceLock() }).store, progress: fakeProgress().progress });
 
     expect([run.kind === 'held-back' ? run.plans.map(({ kind }) => kind) : run.kind, dev.calls.filter((call) => call.endsWith('/activate'))]).toEqual([
       ['ready', 'not-ready'],
@@ -66,7 +67,7 @@ describe('planPublishTargets', () => {
   test('Should hold the target back with the lock file error when the lock file is invalid', async () => {
     const target = fakeConnectedTarget('dev', pending('rep1').client);
 
-    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: '{ not json' }).store });
+    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: '{ not json' }).store, progress: fakeProgress().progress });
 
     expect(run.kind === 'held-back' ? run.plans.map(({ kind }) => kind) : run.kind).toEqual(['invalid-lock-file']);
   });
@@ -75,7 +76,7 @@ describe('planPublishTargets', () => {
     const target = fakeConnectedTarget('dev', pending('rep1').client);
     const loadWorkflowFiles = fakeWorkflowLoader({ './workflows': [{ path: 'workflows/broken.workflow.ts', error: 'unexpected token' }] });
 
-    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore().store });
+    const run = await planPublishTargets({ targets: [target], names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore().store, progress: fakeProgress().progress });
 
     expect(run.kind === 'held-back' ? run.plans.map(({ kind }) => kind) : run.kind).toEqual(['invalid-files']);
   });
@@ -86,7 +87,7 @@ describe('applyPublishTargets', () => {
     const dev = pending('rep1');
     const prod = pending('rep2');
     const targets = [fakeConnectedTarget('dev', dev.client, { url: DEV_URL }), fakeConnectedTarget('prod', prod.client, { url: PROD_URL })];
-    const run = await planPublishTargets({ targets, names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: twoInstanceLock() }).store });
+    const run = await planPublishTargets({ targets, names: [], skipSmoke: false }, { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: twoInstanceLock() }).store, progress: fakeProgress().progress });
 
     const applied = await applyPublishTargets(run.kind === 'held-back' ? [] : run.ready, OPTIONS);
 
@@ -109,6 +110,7 @@ function smokePorts(smoke: SmokeDefinition | Record<string, unknown>): PublishPo
     loadWorkflowFiles: FILES,
     loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(REPORT.path, smoke)] }),
     lock: fakeLockStore({ text: twoInstanceLock() }).store,
+    progress: fakeProgress().progress,
   };
 }
 
@@ -202,7 +204,7 @@ describe('publish smoke tests', () => {
     const dev = pending('rep1');
     const run = await planPublishTargets(
       { targets: [fakeConnectedTarget('dev', dev.client)], names: [], skipSmoke: false },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: FILES, loadSmokeFiles: NO_SMOKES, lock: fakeLockStore({ text: fakeLockText({ 'daily-report': 'rep1' }) }).store, progress: fakeProgress().progress },
     );
 
     const applied = await applyPublishTargets(run.kind === 'held-back' ? [] : run.ready, OPTIONS);

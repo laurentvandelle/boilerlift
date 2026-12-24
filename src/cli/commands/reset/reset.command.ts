@@ -77,7 +77,7 @@ export const resetCommand: CommandDefinition = defineCommand({
     'dry-run': { type: 'boolean', description: 'List what reset would archive or delete; change nothing', mode: true },
     json: { type: 'boolean', description: 'Print the result as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'ask', 'isInteractive'],
+  needs: ['targets', 'isDirectory', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'ask', 'isInteractive', 'progress'],
   prepare: async ({ format, target: selection }, { targets: { config, selected }, isDirectory }) => {
     const [target] = selected;
     if (selection.kind !== 'one' || target === undefined) {
@@ -111,12 +111,12 @@ function modeOf(deleteFlag: boolean): RemovalMode {
 /** Reads the target, then lists, asks, archives or deletes, by the options and whether a person can answer. */
 async function run(
   target: ConnectedTarget,
-  { targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive }: ResetDeps,
+  { targets, loadWorkflowFiles, readLockFile, writeLockFile, ask, isInteractive, progress }: ResetDeps,
   { dryRun, yes, json, mode }: ResetRunOptions,
 ): Promise<ResetOutput> {
   const place = placeOf(target);
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
-  const plan = await planResetTarget({ config: targets.config, target, mode }, { loadWorkflowFiles, lock });
+  const plan = await planResetTarget({ config: targets.config, target, mode }, { loadWorkflowFiles, lock, progress });
   switch (plan.kind) {
   case 'invalid-lock-file':
     return { kind: 'run', run: renderInvalidLockFile(place, plan.error, INVALID_LOCK_FILE) };
@@ -139,5 +139,5 @@ async function run(
       return { kind: 'declined', mode };
     }
   }
-  return { kind: 'run', run: renderReport(planned, await applyResetTarget(plan, target, lock), mode) };
+  return { kind: 'run', run: renderReport(planned, await applyResetTarget(plan, target, { lock, progress }), mode) };
 }

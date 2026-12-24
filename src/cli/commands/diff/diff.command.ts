@@ -60,7 +60,7 @@ export const diffCommand: CommandDefinition = defineCommand({
   options: {
     json: { type: 'boolean', description: 'Print the diff as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'progress'],
   prepare: async ({ format, positionals }, { targets: { config, selected }, isDirectory }) => {
     if (positionals.length > 1) {
       return err(renderTooManyNames(positionals, format));
@@ -69,11 +69,11 @@ export const diffCommand: CommandDefinition = defineCommand({
     return folders.ok ? ok(positionals[0]) : err(renderConfigError(folders.error, format));
   },
   modes: {},
-  default: async (name, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile }, { target: selection }): Promise<DiffOutput> => {
+  default: async (name, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile, progress }, { target: selection }): Promise<DiffOutput> => {
     const format: DiffFormat = { named: selection.kind !== 'default' };
     const diffs = await readDiffTargets(
       { targets: targets.selected, ...(name === undefined ? {} : { name }) },
-      { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) } },
+      { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) }, progress },
     );
     return diffs.map((diff) => renderTargetDiff(diff, format));
   },

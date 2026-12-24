@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CommandContext, CommandInput } from '#src/cli/cli.model';
-import { FakeLockFile, fakeAnswer, fakeContext, fakeLockFile, fakeSingleTarget } from '#src/cli/cli.fake';
+import { FakeLockFile, fakeAnswer, fakeContext, fakeLockFile, fakeSingleTarget, fakeProgressOutput } from '#src/cli/cli.fake';
 import { cleanCommand } from '#src/cli/commands/clean/clean.command';
 import { fakeLocalWorkflow, fakeWorkflowFile } from '#src/core/compile/workflow.fake';
 import { fakeLockText } from '#src/core/lock/lock-file.fake';
@@ -400,6 +400,24 @@ describe('cleanCommand', () => {
         '  → The workflow stays archived. Give the API key the workflow:delete scope (n8n → Settings → n8n API), then run lift clean --delete again',
       ].join('\n'),
     );
+  });
+});
+
+describe('lift clean progress', () => {
+  test('Should report the reads, the list, then each removal when it cleans', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context(instance(), lockFile(), { progressOutput: progress.output });
+
+    await cleanCommand.run(YES, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Reading workflows legacy (1/2)',
+      'Reading workflows old-report (2/2)',
+      'Listing workflows',
+      'Removing legacy (1/2)',
+      'Removing old-report (2/2)',
+    ]);
   });
 });
 

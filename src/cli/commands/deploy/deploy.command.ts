@@ -99,7 +99,7 @@ export const deployCommand: CommandDefinition = defineCommand({
     'skip-node-check': { type: 'boolean', description: 'Deploy without checking that the instance has the nodes' },
     json: { type: 'boolean', description: 'Print the report as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'nativeNodes'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'writeLockFile', 'nativeNodes', 'progress'],
   prepare: async ({ format }, { targets: { config, selected }, isDirectory, loadCredentialsFiles, loadWorkflowFiles }) => {
     const folders = await checkWorkflowFolders(config, [...selected], isDirectory);
     if (!folders.ok) {
@@ -120,11 +120,11 @@ export const deployCommand: CommandDefinition = defineCommand({
 /** Runs deploy, or the dry run `run.dryRun` names, on each selected target, and renders the run of each one. */
 async function eachTarget(
   sources: DeliverySources,
-  { targets, readLockFile, writeLockFile, nativeNodes }: Deps<'targets' | 'readLockFile' | 'writeLockFile' | 'nativeNodes'>,
+  { targets, readLockFile, writeLockFile, nativeNodes, progress }: Deps<'targets' | 'readLockFile' | 'writeLockFile' | 'nativeNodes' | 'progress'>,
   run: DeployRunOptions,
 ): Promise<DeployOutput> {
   const lock: LockStore = { read: () => readLockFile(LOCK_FILE), write: (text) => writeLockFile(LOCK_FILE, text) };
   const { skipNodeCheck, ...format } = run;
-  const deliveries = await deliverTargets({ sources, targets: targets.selected, mode: format.dryRun ? 'dry-run' : 'deploy', skipNodeCheck }, { lock, nativeNodes });
+  const deliveries = await deliverTargets({ sources, targets: targets.selected, mode: format.dryRun ? 'dry-run' : 'deploy', skipNodeCheck }, { lock, nativeNodes, progress });
   return deliveries.map((delivery) => renderDelivery(delivery, format));
 }

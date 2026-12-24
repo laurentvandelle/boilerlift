@@ -14,23 +14,26 @@ export async function readStatus(input: StatusInput): Promise<StatusReport> {
   if (!input.filter.managed) {
     return decideStatus(input, await readInstance(input));
   }
-  const { workflows, client, target, credentials, command } = input;
-  const resolved = await resolveCredentials({ workflows, client, target, credentials, command });
+  const { workflows, client, target, credentials, command, progress } = input;
+  const resolved = await resolveCredentials({ workflows, client, target, credentials, command, progress });
   if (!resolved.ok) {
     return credentialStop(resolved.error);
   }
   return decideStatus(input, await readInstance({ ...input, workflows: resolved.value }));
 }
 
-async function readInstance({ workflows, client, managed, filter }: StatusInput): Promise<StatusReads> {
+async function readInstance({ workflows, client, managed, filter, command, progress }: StatusInput): Promise<StatusReads> {
   const reads: ManagedRead[] = [];
   if (filter.managed) {
+    const recorded = workflows.filter(({ stableName }) => managed.has(stableName)).length;
+    const starting = progress.pass(command === 'publish' ? 'read-workflow' : 'read-draft', recorded);
     for (const workflow of readOrder(workflows)) {
       const id = managed.get(workflow.stableName);
       if (id === undefined) {
         reads.push({ workflow });
         continue;
       }
+      starting(workflow.stableName);
       const draft = await client.getWorkflow(id);
       reads.push({ workflow, id, draft });
       if (!draft.ok && stopsStatus(draft.error)) {
@@ -38,5 +41,9 @@ async function readInstance({ workflows, client, managed, filter }: StatusInput)
       }
     }
   }
-  return filter.unmanaged ? { managed: reads, listed: await client.listWorkflows() } : { managed: reads };
+  if (!filter.unmanaged) {
+    return { managed: reads };
+  }
+  progress.start('list-workflows');
+  return { managed: reads, listed: await client.listWorkflows() };
 }

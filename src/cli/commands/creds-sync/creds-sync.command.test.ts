@@ -9,6 +9,7 @@ import {
   fakeLockFile,
   fakeSingleTarget,
   fakeTwoTargets,
+  fakeProgressOutput,
 } from '#src/cli/cli.fake';
 import { credsSyncCommand } from '#src/cli/commands/creds-sync/creds-sync.command';
 import { fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
@@ -186,6 +187,20 @@ describe('credsSyncCommand', () => {
     await credsSyncCommand.run(INPUT, ctx);
 
     expect(order).toEqual(['lists credentials', 'workflows ./workflows']);
+  });
+});
+
+describe('lift creds sync progress', () => {
+  test('Should report the credentials it reads when it syncs', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = context({ fetch: fakeN8n().fetch, progressOutput: progress.output });
+
+    await credsSyncCommand.run(INPUT, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Loading the project',
+      'Reading credentials',
+    ]);
   });
 });
 

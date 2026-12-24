@@ -1,3 +1,4 @@
+import { targetProgress } from '#src/core/common/progress';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { loadWorkflows } from '#src/core/compile/load-workflows';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
@@ -53,7 +54,7 @@ async function deliverTarget(
   target: ConnectedTarget,
   { files, credentials }: DeliverySources,
   { dryRun, skipNodeCheck }: { dryRun: boolean; skipNodeCheck: boolean },
-  { lock: store, nativeNodes }: DeliverPorts,
+  { lock: store, nativeNodes, progress }: DeliverPorts,
 ): Promise<TargetDelivery> {
   const instance = target.connection.url.value;
   const loaded = loadWorkflows(files.get(target.workflows) ?? []);
@@ -76,6 +77,7 @@ async function deliverTarget(
     credentials: targetCredentials(credentials, target.name),
     nativeNodes,
     skipNodeCheck,
+    progress: targetProgress(progress, target.name),
     ...(target.tag ? { targetTag: targetTagName(target.name) } : {}),
   };
   const report = dryRun ? await previewDeploy(input) : await deploy(input, lockWriter(lock.value, instance, (text) => store.write(text)));

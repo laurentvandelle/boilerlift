@@ -99,3 +99,49 @@ describe('nodeContext color', () => {
     expect(ctx.color).toBe(false);
   });
 });
+
+/** Makes stderr a terminal, or not, with `TERM`, for one test, stdout never being one, and records what stderr gets. */
+function stderrOnly(terminal: boolean, term: string): string[] {
+  const written: string[] = [];
+  const before = { stdout: process.stdout.isTTY, stderr: process.stderr.isTTY };
+  process.stdout.isTTY = false;
+  process.stderr.isTTY = terminal;
+  vi.stubEnv('TERM', term);
+  vi.stubEnv('NO_COLOR', '1');
+  vi.stubEnv('FORCE_COLOR', undefined);
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation((text) => written.push(String(text)) > 0);
+  onTestFinished(() => {
+    write.mockRestore();
+    process.stdout.isTTY = before.stdout;
+    process.stderr.isTTY = before.stderr;
+    vi.unstubAllEnvs();
+  });
+  return written;
+}
+
+const LOADING = { before: 'Loading the project', workflow: '', after: '' };
+
+describe('nodeContext progressOutput', () => {
+  test('Should draw a live line when stderr is a terminal, even if stdout is not', async () => {
+    const written = stderrOnly(true, 'xterm-256color');
+    const { progressOutput } = nodeContext(await tempFolder());
+
+    progressOutput.show(LOADING);
+    progressOutput.clear();
+
+    expect(written.join('')).toBe('\x1b[?25l\r⠋ Loading the project 0s\x1b[K\r\x1b[2K\x1b[?25h');
+  });
+
+  test.each([
+    ['stderr is not a terminal', false, 'xterm-256color'],
+    ['TERM is dumb', true, 'dumb'],
+  ])('Should write plain lines when %s', async (_case, terminal, term) => {
+    const written = stderrOnly(terminal, term);
+    const { progressOutput } = nodeContext(await tempFolder());
+
+    progressOutput.show(LOADING);
+    progressOutput.clear();
+
+    expect(written.join('')).toBe('Loading the project\n');
+  });
+});

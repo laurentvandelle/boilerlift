@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { LocalWorkflow } from '#src/core/compile/workflow.model';
 import { describeFailure, isFatal, runEnd } from '#src/core/deliver/deploy-failure';
 import { DeployError, DeployPlan, DeployReport, DeployResult, PlannedStep, ResultAction } from '#src/core/deliver/deploy.model';
@@ -21,11 +22,12 @@ interface WriteFailure {
  * recorded with `lock` right away; a record that fails stops the run. Each write returns its failure, so a throw from
  * here is a bug.
  */
-export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockWriter): Promise<DeployReport> {
+export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockWriter, progress: TargetProgress): Promise<DeployReport> {
   if (plan.error !== undefined) {
     const steps = plan.steps.map((step): PlannedStep => (isWrite(step) ? { workflow: step.workflow, action: 'not-processed' } : step));
     return planToReport({ ...plan, steps });
   }
+  const starting = progress.pass('deploy', plan.steps.filter(isWrite).length);
   const results: DeployResult[] = [];
   let fatal: DeployError | undefined;
   for (const step of plan.steps) {
@@ -37,6 +39,7 @@ export async function applyPlan(plan: DeployPlan, client: N8nClient, lock: LockW
       results.push(resultOf(step));
       continue;
     }
+    starting(step.workflow.stableName);
     const written = await write(client, lock, step, plan.keptPinData.get(step.workflow.stableName));
     if (written.ok) {
       results.push(written.value);

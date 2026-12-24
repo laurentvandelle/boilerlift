@@ -1,3 +1,4 @@
+import { Progress, TargetProgress } from '#src/core/common/progress.model';
 import { StableName, WorkflowFileLoader } from '#src/core/compile/workflow.model';
 import { ProjectConfig } from '#src/core/config/config.model';
 import { LockFile, LockFileError, LockStore } from '#src/core/lock/lock-file.model';
@@ -31,6 +32,8 @@ export interface PlanResetInput {
   others: readonly OtherTarget[];
   /** `delete` plans every workflow still on the instance as `to-delete`, archived or not. */
   mode: RemovalMode;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /**
@@ -71,4 +74,6 @@ export interface ResetTargetInput {
 export interface ResetPorts {
   loadWorkflowFiles: WorkflowFileLoader;
   lock: LockStore;
+  /** Told of each progress step as it starts. */
+  progress: Progress;
 }

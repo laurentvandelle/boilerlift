@@ -12,6 +12,8 @@ import {
   EXIT_UNREACHABLE,
   EXIT_USAGE,
 } from '#src/cli/exit-codes';
+import { loadOnce } from '#src/core/common/load-once';
+import { targetProgress } from '#src/core/common/progress';
 import { err, ok } from '#src/core/common/result';
 import { CONFIG_FILE, checkWorkflowFolders } from '#src/core/config/project-config';
 import { CREDENTIALS_DIR, knownCredentialTypes } from '#src/core/compile/credential-lists';
@@ -52,19 +54,20 @@ export const credsSyncCommand: CommandDefinition = defineCommand({
   options: {
     json: { type: 'boolean', description: 'Print the report as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'writeCredentialsFile'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'writeCredentialsFile', 'progress'],
   prepare: async ({ format }, { targets: { config, selected }, isDirectory }) => {
     const folders = await checkWorkflowFolders(config, [...selected], isDirectory);
     return folders.ok ? ok(undefined) : err(renderConfigError(folders.error, format));
   },
   modes: {},
-  default: async (_prepared, { targets, loadCredentialsFiles, loadWorkflowFiles, writeCredentialsFile }): Promise<CredsSyncOutput> => {
+  default: async (_prepared, { targets, loadCredentialsFiles, loadWorkflowFiles: load, writeCredentialsFile, progress }): Promise<CredsSyncOutput> => {
     // The lists first: importing them gives credential() its types when the workflow files run it.
     const knownTypes = knownCredentialTypes(await loadCredentialsFiles(CREDENTIALS_DIR));
+    const loadWorkflowFiles = await loadOnce(targets.selected.map(({ workflows }) => workflows), load);
     const runs: CredsSyncOutput = [];
     for (const target of targets.selected) {
       const files = await loadWorkflowFiles(target.workflows);
-      const report = await syncCredentials({ target: target.name, client: target.client, files, knownTypes }, writeCredentialsFile);
+      const report = await syncCredentials({ target: target.name, client: target.client, files, knownTypes, progress: targetProgress(progress, target.name) }, writeCredentialsFile);
       runs.push(renderSync({ name: target.name, instance: target.connection.url.value }, report));
     }
     return runs;

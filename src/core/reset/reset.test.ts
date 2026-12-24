@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeLocalWorkflow } from '#src/core/compile/workflow.fake';
 import { fakeManaged } from '#src/core/lock/lock-file.fake';
 import { FakeN8n, fakeN8n, fakeN8nWorkflow, httpError } from '#src/core/n8n/n8n.fake';
@@ -26,7 +27,7 @@ describe('planReset', () => {
   test('Should plan the entries of the target and the removed workflows when no other target is on the instance', async () => {
     const n8n = instance();
 
-    const plan = await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [], mode: 'archive' });
+    const plan = await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toEqual({
       kind: 'ready',
@@ -42,7 +43,7 @@ describe('planReset', () => {
   test('Should keep and count the entries of another target on the same instance when its folder has their files', async () => {
     const n8n = instance();
 
-    const plan = await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [STAGING], mode: 'archive' });
+    const plan = await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [STAGING], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toMatchObject({
       kind: 'ready',
@@ -54,7 +55,7 @@ describe('planReset', () => {
   test('Should plan every workflow still on the instance as to-delete when the mode is delete', async () => {
     const n8n = instance();
 
-    const plan = await planReset({ client: n8n.client, managed: fakeManaged({ 'old-report': 'old1' }), others: [], mode: 'delete' });
+    const plan = await planReset({ client: n8n.client, managed: fakeManaged({ 'old-report': 'old1' }), others: [], mode: 'delete', progress: NO_PROGRESS });
 
     expect(plan).toMatchObject({ kind: 'ready', workflows: [{ stableName: 'old-report', state: 'to-delete', isArchived: true }] });
   });
@@ -62,7 +63,7 @@ describe('planReset', () => {
   test('Should plan nothing and make no call when the lock file records nothing for the instance', async () => {
     const n8n = instance();
 
-    const plan = await planReset({ client: n8n.client, managed: fakeManaged(), others: [STAGING], mode: 'archive' });
+    const plan = await planReset({ client: n8n.client, managed: fakeManaged(), others: [STAGING], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toEqual({ kind: 'ready', workflows: [], kept: [{ target: 'staging', count: 0 }] });
     expect(n8n.calls).toEqual([]);
@@ -71,7 +72,7 @@ describe('planReset', () => {
   test('Should only read when it plans', async () => {
     const n8n = instance();
 
-    await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [], mode: 'delete' });
+    await planReset({ client: n8n.client, managed: fakeManaged(MANAGED), others: [], mode: 'delete', progress: NO_PROGRESS });
 
     expect(n8n.calls.every((call) => call.startsWith('GET '))).toBe(true);
   });
@@ -79,7 +80,7 @@ describe('planReset', () => {
   test('Should stop on the read when the instance rejects the API key', async () => {
     const n8n = fakeN8n({ failures: [httpError('GET /api/v1/workflows/crm1', 401)] });
 
-    const plan = await planReset({ client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1' }), others: [], mode: 'archive' });
+    const plan = await planReset({ client: n8n.client, managed: fakeManaged({ 'crm-import': 'crm1' }), others: [], mode: 'archive', progress: NO_PROGRESS });
 
     expect(plan).toMatchObject({ kind: 'stopped', error: { kind: 'key-rejected' } });
   });

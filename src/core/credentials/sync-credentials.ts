@@ -12,6 +12,7 @@ import { ApiFailure, N8nCredential } from '#src/core/n8n/n8n.model';
  * leaves the file as it was.
  */
 export async function syncCredentials(input: SyncInput, write: CredentialsWriter): Promise<SyncReport> {
+  input.progress.start('read-credentials');
   const listed = await input.client.listCredentials();
   if (!listed.ok) {
     return failed(describeFailure(listed.error));

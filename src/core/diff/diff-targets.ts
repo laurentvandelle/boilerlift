@@ -1,3 +1,6 @@
+import { TargetProgress } from '#src/core/common/progress.model';
+import { targetProgress } from '#src/core/common/progress';
+import { loadOnce } from '#src/core/common/load-once';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { CredentialEntry } from '#src/core/compile/credential.model';
 import { loadWorkflows } from '#src/core/compile/load-workflows';
@@ -17,8 +20,9 @@ import { credentialStop, selectWorkflows, stopsStatus } from '#src/core/status/s
  * through its own list, as deploy does, and a marker that does not resolve stops that target, as it stops status.
  * GET calls only: it writes nothing, to the instance or to the project.
  */
-export async function readDiffTargets({ targets, name }: DiffTargetsInput, { loadCredentialsFiles, loadWorkflowFiles, lock: store }: DiffPorts): Promise<TargetDiff[]> {
+export async function readDiffTargets({ targets, name }: DiffTargetsInput, { loadCredentialsFiles, loadWorkflowFiles: load, lock: store, progress }: DiffPorts): Promise<TargetDiff[]> {
   const credentials = await loadCredentialsFiles(CREDENTIALS_DIR);
+  const loadWorkflowFiles = await loadOnce(targets.map(({ workflows }) => workflows), load);
   const diffs: TargetDiff[] = [];
   for (const target of targets) {
     const loaded = loadWorkflows(await loadWorkflowFiles(target.workflows));
@@ -37,7 +41,7 @@ export async function readDiffTargets({ targets, name }: DiffTargetsInput, { loa
       diffs.push({ kind: 'unknown-workflow', target, name: name ?? '', available: selected.error });
       continue;
     }
-    const report = await readDiff(target, selected.value, managed, targetCredentials(credentials, target.name));
+    const report = await readDiff(target, selected.value, managed, targetCredentials(credentials, target.name), targetProgress(progress, target.name));
     diffs.push({ kind: 'report', target, report, named: name !== undefined });
   }
   return diffs;
@@ -49,13 +53,15 @@ async function readDiff(
   workflows: LocalWorkflow[],
   managed: ReadonlyMap<StableName, WorkflowId>,
   credentials: readonly CredentialEntry[],
+  progress: TargetProgress,
 ): Promise<DiffReport> {
   const { client } = target;
-  const resolved = await resolveCredentials({ workflows, client, target: target.name, credentials, command: 'diff' });
+  const resolved = await resolveCredentials({ workflows, client, target: target.name, credentials, command: 'diff', progress });
   if (!resolved.ok) {
     const stop = credentialStop(resolved.error);
     return stop.error === undefined ? { workflows: [] } : { workflows: [], error: stop.error };
   }
+  const starting = progress.pass('read-draft', resolved.value.filter(({ stableName }) => managed.has(stableName)).length);
   const reads: ManagedRead[] = [];
   for (const workflow of resolved.value) {
     const id = managed.get(workflow.stableName);
@@ -63,6 +69,7 @@ async function readDiff(
       reads.push({ workflow });
       continue;
     }
+    starting(workflow.stableName);
     const draft = await client.getWorkflow(id);
     reads.push({ workflow, id, draft });
     if (!draft.ok && stopsStatus(draft.error)) {

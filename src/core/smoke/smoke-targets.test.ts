@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { fakeProgress } from '#src/core/common/progress.fake';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { fakeSmokeFile, fakeSmokeLoader } from '#src/core/compile/smoke.fake';
 import { SmokeDefinition } from '#src/core/compile/smoke.model';
@@ -50,6 +51,7 @@ function plan(n8n: FakeN8n, { smoke = SMOKE, lock = {}, id }: Setup = {}): Promi
       loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [ORDERS, REPORT].map(fakeWorkflowFile) }),
       loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(ORDERS.path, smoke)] }),
       lock: fakeLockStore({ text: Object.keys(lock).length === 0 ? undefined : fakeLockText(lock) }).store,
+      progress: fakeProgress().progress,
     },
   );
 }
@@ -61,7 +63,7 @@ async function smokeRun(n8n: FakeN8n, setup: Setup = {}, now = 0): Promise<{ rep
     throw new Error(`expected smoke tests to run, got ${planned.kind}`);
   }
   const clock = fakeClock(now);
-  const [run] = await runSmokeTargets(planned.plans, { timeoutMs: TIMEOUT_MS, clock, runId: () => 'run1' });
+  const [run] = await runSmokeTargets(planned.plans, { timeoutMs: TIMEOUT_MS, clock, runId: () => 'run1', progress: fakeProgress().progress });
   return { report: run?.report, sleeps: clock.sleeps };
 }
 
@@ -117,7 +119,7 @@ describe('planSmokeTargets', () => {
 
     const planned = await planSmokeTargets(
       { targets: [fakeConnectedTarget('dev', n8n.client)] },
-      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFile(REPORT)] }), loadSmokeFiles: fakeSmokeLoader({}), lock: fakeLockStore().store },
+      { loadCredentialsFiles: NO_LISTS, loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFile(REPORT)] }), loadSmokeFiles: fakeSmokeLoader({}), lock: fakeLockStore().store, progress: fakeProgress().progress },
     );
 
     expect([planned.kind, n8n.calls]).toEqual(['nothing-to-run', []]);
@@ -258,11 +260,12 @@ describe('runSmokeTargets', () => {
       loadWorkflowFiles: fakeWorkflowLoader({ './workflows': [fakeWorkflowFile(ORDERS)] }),
       loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(ORDERS.path, SMOKE)] }),
       lock: fakeLockStore().store,
+      progress: fakeProgress().progress,
     };
     const targets = [fakeConnectedTarget('dev', dev.client, { url: 'https://dev.example.com' }), fakeConnectedTarget('prod', prod.client, { url: 'https://prod.example.com' })];
     const planned = await planSmokeTargets({ targets }, ports);
 
-    const reports = await runSmokeTargets(planned.kind === 'needs-confirmation' ? planned.plans : [], { timeoutMs: TIMEOUT_MS, clock: fakeClock(), runId: () => 'run1', haltOnStop: true });
+    const reports = await runSmokeTargets(planned.kind === 'needs-confirmation' ? planned.plans : [], { timeoutMs: TIMEOUT_MS, clock: fakeClock(), runId: () => 'run1', haltOnStop: true, progress: fakeProgress().progress });
 
     expect([reports.map(({ target, report }) => [target.name, report.error]), prod.created]).toEqual([
       [['dev', { kind: 'read-failed', call: 'POST /api/v1/workflows', detail: 'HTTP 400: bad node' }]],

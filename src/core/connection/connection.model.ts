@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { ConnectionConfig } from '#src/core/config/config.model';
 import { N8nClient } from '#src/core/n8n/n8n.model';
 
@@ -33,4 +34,6 @@ export interface CheckConnectionInput {
   config: ConnectionConfig;
   /** Only the two read-only probes: `ping` never writes. */
   client: Pick<N8nClient, 'checkHealth' | 'checkApiKey'>;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }

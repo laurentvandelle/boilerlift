@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FakeLockFile, fakeContext, fakeLockFile, fakeProjectFolder, fakeSingleTarget } from '#src/cli/cli.fake';
+import { FakeLockFile, fakeContext, fakeLockFile, fakeProjectFolder, fakeSingleTarget, fakeProgressOutput } from '#src/cli/cli.fake';
 import { initCommand } from '#src/cli/commands/init/init.command';
 import { runCli } from '#src/cli/run-cli';
 import { CommandContext } from '#src/cli/cli.model';
@@ -239,6 +239,20 @@ describe('initCommand', () => {
       next: ['cd my-app', 'git init', 'npm install', 'cp .env.example .env, then fill in N8N_URL and N8N_API_KEY', 'npx lift ping'],
       exitCode: 12,
     });
+  });
+});
+
+describe('lift init progress', () => {
+  test('Should report the download, then the files, when it creates the project', async () => {
+    const progress = fakeProgressOutput();
+    const ctx = fakeContext({ ...fakeProjectFolder({ template: TEMPLATE }).context, progressOutput: progress.output });
+
+    await initCommand.run({ positionals: ['my-app'], values: {} }, ctx);
+
+    expect(progress.steps()).toEqual([
+      'Downloading the project template',
+      'Creating files',
+    ]);
   });
 });
 

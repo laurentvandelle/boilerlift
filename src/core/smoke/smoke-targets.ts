@@ -1,3 +1,6 @@
+import { TargetProgress } from '#src/core/common/progress.model';
+import { targetProgress } from '#src/core/common/progress';
+import { loadOnce } from '#src/core/common/load-once';
 import { CREDENTIALS_DIR, targetCredentials } from '#src/core/compile/credential-lists';
 import { CredentialsFile } from '#src/core/compile/credential.model';
 import { LocalSmoke } from '#src/core/compile/smoke.model';
@@ -45,9 +48,12 @@ export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1_000;
  */
 export async function planSmokeTargets({ targets, id }: SmokeTargetsInput, ports: SmokePorts): Promise<SmokePlan> {
   const credentials = await ports.loadCredentialsFiles(CREDENTIALS_DIR);
+  const folders = targets.map(({ workflows }) => workflows);
+  const loadWorkflowFiles = await loadOnce(folders, ports.loadWorkflowFiles);
+  const loadSmokeFiles = await loadOnce(folders, ports.loadSmokeFiles);
   const plans: TargetSmokePlan[] = [];
   for (const target of targets) {
-    plans.push(await planTarget(target, id, credentials, ports));
+    plans.push(await planTarget(target, id, credentials, { ...ports, loadWorkflowFiles, loadSmokeFiles }));
   }
   const ready = everyTargetReady(plans);
   if (!ready.ok) {
@@ -85,23 +91,27 @@ async function planTarget(target: ConnectedTarget, id: string | undefined, crede
     return { kind: 'ready', target, smokes: [], untested };
   }
   const { client } = target;
+  const progress = targetProgress(ports.progress, target.name);
   const resolved = await resolveCredentials({
     workflows: tested,
     client,
     target: target.name,
     credentials: targetCredentials(credentials, target.name),
     command: 'smoke',
+    progress,
   });
   if (!resolved.ok) {
     const stop = credentialStop(resolved.error);
     return stop.error === undefined ? { kind: 'ready', target, smokes: [], untested } : { kind: 'stopped', target, error: stop.error };
   }
+  const starting = progress.pass('plan-smoke', resolved.value.length);
   const planned: PlannedSmoke[] = [];
   for (const workflow of resolved.value) {
     const smoke = paired.value.get(workflow.stableName);
     if (smoke === undefined) {
       continue;
     }
+    starting(workflow.stableName);
     const id = managed.get(workflow.stableName);
     if (id === undefined) {
       planned.push({ workflow, smoke, differs: false });
@@ -131,6 +141,7 @@ export async function planSmokeTests(
   workflows: readonly LocalWorkflow[],
   smokes: ReadonlyMap<StableName, LocalSmoke>,
   credentials: readonly CredentialsFile[],
+  progress: TargetProgress,
 ): Promise<Result<PlannedSmoke[], StatusError>> {
   const tested = workflows.filter((workflow) => smokes.has(workflow.stableName));
   if (tested.length === 0) {
@@ -142,12 +153,15 @@ export async function planSmokeTests(
     target: target.name,
     credentials: targetCredentials(credentials, target.name),
     command: 'publish',
+    progress,
   });
   if (!resolved.ok) {
     const stop = credentialStop(resolved.error);
     return stop.error === undefined ? ok([]) : err(stop.error);
   }
+  const starting = progress.pass('plan-smoke', resolved.value.length);
   return ok(resolved.value.flatMap((workflow) => {
+    starting(workflow.stableName);
     const smoke = smokes.get(workflow.stableName);
     return smoke === undefined ? [] : [{ workflow, smoke, differs: false }];
   }));
@@ -184,14 +198,18 @@ async function runTarget({ target, smokes, untested }: ReadyPlan, options: Smoke
     return { results: [], untested, leftovers: none };
   }
   const { client } = target;
+  const progress = targetProgress(options.progress, target.name);
+  progress.start('list-workflows');
   // The longest maximum wait among the smoke tests of the run, so a smoke temp workflow of a run still going is left alone.
   const swept = await sweepTemps(client, (workflow) => isLeftover(workflow, options.clock.now(), sweepAgeMs));
   if (!swept.ok) {
     return { results: [], untested, leftovers: none, error: swept.error };
   }
   const leftovers = swept.value;
+  const starting = progress.pass('smoke', smokes.length);
   const results: SmokeResult[] = [];
   for (const planned of smokes) {
+    starting(planned.workflow.stableName);
     const { result, stop } = await runSmoke(client, planned, options);
     results.push(result);
     if (stop !== undefined) {

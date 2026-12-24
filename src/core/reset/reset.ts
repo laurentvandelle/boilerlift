@@ -8,9 +8,9 @@ import { decideResetScope } from '#src/core/reset/reset.rules';
  * stay for the other targets on the instance is decided by `decideResetScope` (`reset.rules.ts`). It never writes; the
  * removal is `applyRemoval`.
  */
-export async function planReset({ client, managed, others, mode }: PlanResetInput): Promise<ResetPlan> {
+export async function planReset({ client, managed, others, mode, progress }: PlanResetInput): Promise<ResetPlan> {
   const { removed, kept } = decideResetScope(managed, others);
-  const read = await readWorkflowsToRemove(client, removed, mode);
+  const read = await readWorkflowsToRemove(client, removed, mode, progress);
   if (!read.ok) {
     return { kind: 'stopped', error: read.error };
   }

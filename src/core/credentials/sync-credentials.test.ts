@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NO_PROGRESS } from '#src/core/common/progress';
 import { fakeWorkflowFileUsing } from '#src/core/compile/credential.fake';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { fakeCredentialsWriter } from '#src/core/credentials/credentials.fake';
@@ -27,7 +28,7 @@ async function sync({
   n8n = fakeN8n({ credentials }),
 }: SyncOptions = {}): Promise<{ report: SyncReport; writer: FakeCredentialsWriter; n8n: FakeN8n }> {
   const writer = fakeCredentialsWriter();
-  const report = await syncCredentials({ target: 'dev', client: n8n.client, files, knownTypes }, writer.write);
+  const report = await syncCredentials({ target: 'dev', client: n8n.client, files, knownTypes, progress: NO_PROGRESS }, writer.write);
   return { report, writer, n8n };
 }
 
@@ -210,7 +211,7 @@ declare module 'boilerlift' {
   test('Should fail with write-failed and the reason when the file cannot be written', async () => {
     const writer = fakeCredentialsWriter({ failWith: 'EACCES: permission denied' });
 
-    const report = await syncCredentials({ target: 'dev', client: fakeN8n().client, files: [], knownTypes: new Map() }, writer.write);
+    const report = await syncCredentials({ target: 'dev', client: fakeN8n().client, files: [], knownTypes: new Map(), progress: NO_PROGRESS }, writer.write);
 
     expect(report).toMatchObject({ status: 'failed', error: { kind: 'write-failed', path: FILE, detail: 'EACCES: permission denied' } });
   });

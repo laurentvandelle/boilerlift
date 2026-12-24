@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { LocalWorkflow, StableName } from '#src/core/compile/workflow.model';
 import { Result } from '#src/core/common/result';
 import { describeFailure } from '#src/core/deliver/deploy-failure';
@@ -15,7 +16,8 @@ import { ApiAnswer, ApiFailure, N8nClient, N8nWorkflow, WorkflowId } from '#src/
  * read. It never writes. The actions are decided by `decideSteps` (`plan-deploy.rules.ts`).
  */
 export async function planDeploy(input: DeployInput): Promise<DeployPlan> {
-  const { client, managed } = input;
+  const { client, managed, progress } = input;
+  progress.start('check-nodes');
   const spec = decideSpec(await client.readApiSpec());
   if (!spec.ok) {
     return stoppedPlan(spec.error);
@@ -30,7 +32,7 @@ export async function planDeploy(input: DeployInput): Promise<DeployPlan> {
     const { error } = resolved;
     return { ...stoppedPlan(error.kind === 'list-failed' ? describeFailure(error.failure) : error), ...checked.value };
   }
-  const drafts = await readDrafts(resolved.value, managed, client);
+  const drafts = await readDrafts(resolved.value, managed, client, progress);
   return { ...decideSteps(resolved.value, managed, drafts), ...checked.value };
 }
 
@@ -39,13 +41,16 @@ async function readDrafts(
   workflows: LocalWorkflow[],
   managed: ReadonlyMap<StableName, WorkflowId>,
   client: N8nClient,
+  progress: TargetProgress,
 ): Promise<Map<StableName, Result<ApiAnswer<N8nWorkflow>, ApiFailure>>> {
   const drafts = new Map<StableName, Result<ApiAnswer<N8nWorkflow>, ApiFailure>>();
+  const starting = progress.pass('read-draft', workflows.filter(({ stableName }) => managed.has(stableName)).length);
   for (const workflow of byStableName(workflows)) {
     const id = managed.get(workflow.stableName);
     if (id === undefined) {
       continue;
     }
+    starting(workflow.stableName);
     const draft = await client.getWorkflow(id);
     drafts.set(workflow.stableName, draft);
     if (!draft.ok && stopsReading(draft.error)) {

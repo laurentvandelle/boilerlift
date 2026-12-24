@@ -32,6 +32,7 @@ export type SmokeDeps = Deps<
   | 'sleep'
   | 'within'
   | 'newRunId'
+  | 'progress'
 >;
 
 /**

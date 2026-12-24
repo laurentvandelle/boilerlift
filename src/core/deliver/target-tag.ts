@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { StableName } from '#src/core/compile/workflow.model';
 import { describeFailure } from '#src/core/deliver/deploy-failure';
 import { DeployReport, DeployResult, DeployWarning } from '#src/core/deliver/deploy.model';
@@ -31,11 +32,16 @@ export async function addTargetTag(
   current: ReadonlyMap<StableName, N8nTag[]>,
   client: N8nClient,
   name: string,
+  progress: TargetProgress,
 ): Promise<DeployReport> {
   const todo = report.error === undefined ? untagged(report.results, current, name) : [];
-  if (todo.length === 0) {
+  const [first] = todo;
+  if (first === undefined) {
     return { ...report, tag: { name, added: 0 } };
   }
+  const starting = progress.pass('tag', todo.length);
+  // The first step also covers the lookup of the tag.
+  starting(first.stableName);
   const tag = await findOrCreateTag(client, name);
   if (!tag.ok) {
     const warnings = todo.map((workflow) => tagFailed(workflow, name, tag.error));
@@ -43,7 +49,10 @@ export async function addTargetTag(
   }
   const warnings: DeployWarning[] = [];
   let added = 0;
-  for (const workflow of todo) {
+  for (const [index, workflow] of todo.entries()) {
+    if (index > 0) {
+      starting(workflow.stableName);
+    }
     if (workflow.id === undefined) {
       continue;
     }

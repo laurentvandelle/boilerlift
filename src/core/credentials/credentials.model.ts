@@ -1,3 +1,4 @@
+import { TargetProgress } from '#src/core/common/progress.model';
 import { CredentialEntry, MissingCredential } from '#src/core/compile/credential.model';
 import { WorkflowFile } from '#src/core/compile/workflow.model';
 import { Result } from '#src/core/common/result';
@@ -14,6 +15,8 @@ export interface SyncInput {
   files: readonly WorkflowFile[];
   /** The type of each key of the lists the project held before the sync, so a key gone from the instance keeps its type. */
   knownTypes: ReadonlyMap<string, string>;
+  /** Told of each progress step on the target as it starts. */
+  progress: TargetProgress;
 }
 
 /**

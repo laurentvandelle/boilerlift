@@ -61,7 +61,7 @@ export const statusCommand: CommandDefinition = defineCommand({
     },
     json: { type: 'boolean', description: 'Print the status as JSON', format: true },
   },
-  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile'],
+  needs: ['targets', 'isDirectory', 'loadCredentialsFiles', 'loadWorkflowFiles', 'readLockFile', 'progress'],
   prepare: async ({ format, options }, { targets: { config, selected }, isDirectory }) => {
     const managed = options.text('managed');
     if (managed !== undefined && managed !== 'true' && managed !== 'false') {
@@ -77,9 +77,9 @@ export const statusCommand: CommandDefinition = defineCommand({
     return ok(filter);
   },
   modes: {},
-  default: async (filter, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile }, { target: selection }): Promise<StatusOutput> => {
+  default: async (filter, { targets, loadCredentialsFiles, loadWorkflowFiles, readLockFile, progress }, { target: selection }): Promise<StatusOutput> => {
     const format: StatusFormat = { named: selection.kind !== 'default', managed: filter.managed };
-    const statuses = await readStatusTargets({ config: targets.config, targets: targets.selected, filter }, { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) } });
+    const statuses = await readStatusTargets({ config: targets.config, targets: targets.selected, filter }, { loadCredentialsFiles, loadWorkflowFiles, lock: { read: () => readLockFile(LOCK_FILE) }, progress });
     return statuses.map((status) => renderTargetStatus(status, format));
   },
   render: (runs, { format, target }) => renderTargets(runs, { json: format.json, all: target.kind === 'all' }),
