@@ -49,26 +49,30 @@ export function loadSmokes(files: readonly SmokeFile[]): Result<LocalSmoke[], Lo
   return problems.length > 0 ? err(problems) : ok(smokes);
 }
 
-type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'samples' | 'expected' | 'timeoutMs' | 'before' | 'after'>;
+type SmokeFields = Pick<LocalSmoke, 'trigger' | 'input' | 'mocks' | 'expected' | 'timeoutMs' | 'before' | 'after'>;
 
 /** The fields of a smoke test, or a sentence saying what is missing. */
 function toSmoke(content: unknown): Result<SmokeFields, string> {
   if (!isRecord(content)) {
     return err('must export a smoke test: export default defineSmoke({ trigger, input, expected })');
   }
+  // `samples` is the former name of `mocks`: ignored in silence, its nodes would run for real.
+  if ('samples' in content) {
+    return err('samples is now called mocks: rename samples to mocks');
+  }
   const trigger = typeof content.trigger === 'string' && content.trigger.trim() !== '' ? content.trigger : undefined;
   const before = content.before === undefined ? undefined : hookOf(content.before);
   const after = content.after === undefined ? undefined : hookOf(content.after);
   // With `before`, `input` may be left out: the one `before` returns is checked when it runs.
   const input = content.input === undefined && before !== undefined ? undefined : itemList(content.input);
-  const samples = content.samples === undefined ? {} : itemsByNode(content.samples);
+  const mocks = content.mocks === undefined ? {} : itemsByNode(content.mocks);
   const expected = itemsByNode(content.expected);
   const timeout = content.timeout;
   const timeoutValid = timeout === undefined || (typeof timeout === 'number' && Number.isFinite(timeout) && timeout > 0);
   if (
     trigger === undefined ||
     (input === undefined && before === undefined) ||
-    samples === undefined ||
+    mocks === undefined ||
     expected === undefined ||
     !timeoutValid ||
     before === null ||
@@ -77,7 +81,7 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
     const missing = [
       trigger === undefined && 'trigger (a node name)',
       input === undefined && before === undefined && 'input (a list of items)',
-      samples === undefined && 'samples (node names to lists of items, when set)',
+      mocks === undefined && 'mocks (node names to lists of items, when set)',
       expected === undefined && 'expected (node names to lists of items)',
       !timeoutValid && 'timeout (a number of seconds above 0, when set)',
       before === null && 'before (a function, when set)',
@@ -88,7 +92,7 @@ function toSmoke(content: unknown): Result<SmokeFields, string> {
   return ok({
     trigger,
     ...(input === undefined ? {} : { input }),
-    samples,
+    mocks,
     expected,
     ...(typeof timeout === 'number' ? { timeoutMs: timeout * 1_000 } : {}),
     ...(before === undefined ? {} : { before }),

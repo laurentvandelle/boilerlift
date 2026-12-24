@@ -173,7 +173,7 @@ export function renderConfirmation(plans: readonly ReadyPlan[]): string {
   return [
     'lift smoke runs these workflows on n8n, each as a smoke temp workflow built from its local file:',
     ...withSmokes.map(confirmationList),
-    `Their nodes run for real, except the nodes with samples: they can send messages or write data. Run ${count === 1 ? '1 smoke test' : `${count} smoke tests`}? [y/N] `,
+    `Their nodes run for real, except the nodes with mocks: they can send messages or write data. Run ${count === 1 ? '1 smoke test' : `${count} smoke tests`}? [y/N] `,
   ].join('\n\n');
 }
 

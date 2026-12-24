@@ -483,7 +483,7 @@ describe('publishCommand smoke tests', () => {
           '^ daily-report  draft not yet published, will be smoke tested, then published',
           '^ weekly        draft not yet published, will be published, no smoke test',
           '',
-          'The smoke tests run their nodes for real, except the nodes with samples: they can send messages or write data.',
+          'The smoke tests run their nodes for real, except the nodes with mocks: they can send messages or write data.',
           '',
           'Publish 2 workflows? [Y/n] ',
         ].join('\n'),
@@ -573,6 +573,35 @@ describe('publishCommand smoke tests', () => {
     const result = await publishCommand.run(YES, ctx);
 
     expect([result.exitCode, result.stderr, published(n8n)]).toEqual([1, expect.stringContaining('Invalid smoke files. Nothing was published.'), []]);
+  });
+
+  test('Should run and publish nothing, exit 1 and say to rename samples when a smoke file still uses samples', async () => {
+    const { n8n, ctx } = smokeContext({}, { loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(REPORT.path, { ...SMOKE, samples: {} })] }) });
+
+    const result = await publishCommand.run(YES, ctx);
+
+    expect([result, n8n.created, published(n8n)]).toEqual([
+      {
+        exitCode: 1,
+        stdout: '',
+        stderr: [
+          '✗ workflows/daily-report.workflow.smoke.ts  samples is now called mocks: rename samples to mocks',
+          '',
+          'Invalid smoke files. Nothing was published.',
+          '',
+        ].join('\n'),
+      },
+      [],
+      [],
+    ]);
+  });
+
+  test('Should still publish when a smoke file uses samples and --skip-smoke is given', async () => {
+    const { n8n, ctx } = smokeContext({}, { loadSmokeFiles: fakeSmokeLoader({ './workflows': [fakeSmokeFile(REPORT.path, { ...SMOKE, samples: {} })] }) });
+
+    const result = await publishCommand.run({ positionals: [], values: { yes: true, 'skip-smoke': true } }, ctx);
+
+    expect([result.exitCode, published(n8n)]).toEqual([0, ['POST /api/v1/workflows/rep1/activate', 'POST /api/v1/workflows/wk1/activate']]);
   });
 });
 
@@ -704,7 +733,7 @@ that key in ./credentials/<target>.ts, as deploy sends it. A key that does not r
 stops publish before anything is published, as it stops deploy.
 Before publishing, publish runs the smoke test of each workflow it is about to publish that has
 a smoke file (<stable name>.workflow.smoke.ts, as lift smoke runs it), on every selected target,
-one after another. The nodes run for real, except the nodes with samples: they can send messages
+one after another. The nodes run for real, except the nodes with mocks: they can send messages
 or write data. A smoke test waits the timeout of its smoke file, or 5 minutes. If one fails or
 times out, the others still run, then nothing is published, on any target. If one cannot run
 (the instance cannot be reached, or the smoke temp workflow is not created), the smoke tests stop

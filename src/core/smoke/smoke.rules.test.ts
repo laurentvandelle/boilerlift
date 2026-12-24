@@ -33,7 +33,7 @@ function smokeOf(overrides: Partial<LocalSmoke> = {}): LocalSmoke & { input: Smo
     workflowPath: 'workflows/orders.workflow.ts',
     trigger: 'Every morning',
     input: [{ day: 'monday' }],
-    samples: { 'Get orders': [{ id: 1, total: 30 }] },
+    mocks: { 'Get orders': [{ id: 1, total: 30 }] },
     expected: { Format: [{ text: 'Order 1' }] },
     ...overrides,
   };
@@ -71,7 +71,7 @@ describe('pairSmokes', () => {
   });
 
   test('Should report every unknown node name and a trigger that is not a trigger node when the smoke file names them', () => {
-    const paired = pairSmokes([ORDERS], [smokeOf({ trigger: 'Format', samples: { Nope: [] }, expected: { Gone: [] } })]);
+    const paired = pairSmokes([ORDERS], [smokeOf({ trigger: 'Format', mocks: { Nope: [] }, expected: { Gone: [] } })]);
 
     expect(paired).toEqual(
       err([
@@ -79,16 +79,16 @@ describe('pairSmokes', () => {
           kind: 'invalid-shape',
           path: 'workflows/orders.workflow.smoke.ts',
           detail:
-            'trigger "Format" is not a trigger node (n8n-nodes-base.set); samples on "Nope": no node named "Nope" in workflows/orders.workflow.ts; expected on "Gone": no node named "Gone" in workflows/orders.workflow.ts',
+            'trigger "Format" is not a trigger node (n8n-nodes-base.set); mocks on "Nope": no node named "Nope" in workflows/orders.workflow.ts; expected on "Gone": no node named "Gone" in workflows/orders.workflow.ts',
         },
       ]),
     );
   });
 
-  test('Should report samples on the trigger when the smoke file gives some', () => {
-    const paired = pairSmokes([ORDERS], [smokeOf({ samples: { 'Every morning': [] } })]);
+  test('Should report mocks on the trigger when the smoke file gives some', () => {
+    const paired = pairSmokes([ORDERS], [smokeOf({ mocks: { 'Every morning': [] } })]);
 
-    expect(!paired.ok && paired.error[0]?.detail).toBe('samples on "Every morning": it is the trigger, whose output is the input of the smoke file');
+    expect(!paired.ok && paired.error[0]?.detail).toBe('mocks on "Every morning": it is the trigger, whose output is the input of the smoke file');
   });
 });
 
@@ -114,7 +114,7 @@ describe('buildSmokeTemp', () => {
     ]);
   });
 
-  test('Should replace the trigger and the sampled nodes by nodes of the same name that output them when it builds the smoke temp workflow', () => {
+  test('Should replace the trigger and the mocked nodes by nodes of the same name that output them when it builds the smoke temp workflow', () => {
     const outputs = temp.body.nodes.filter((node) => isRecord(node) && node.type === 'n8n-nodes-base.code');
 
     expect(outputs).toEqual([

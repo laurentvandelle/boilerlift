@@ -19,7 +19,7 @@ lift publish --json --yes          # the result as JSON, for scripts and AI agen
 Before it publishes anything, `publish` runs the smoke test of every workflow it is about to publish (a draft waiting to be published) that has a smoke file, on every selected target, one after another. Each runs as [`lift smoke`](smoke.md) runs it: a smoke temp workflow built from the local file, never the draft or the published version.
 
 > [!WARNING]
-> A smoke test runs for real on the instance. Every node runs, except the nodes with samples in the smoke file: a node that sends an email, posts a message or writes to a database does it, on every publish. Give a sample to each node you do not want to run, or publish with `--skip-smoke`.
+> A smoke test runs for real on the instance. Every node runs, except the nodes with mocks in the smoke file: a node that sends an email, posts a message or writes to a database does it, on every publish. Give a mock to each node you do not want to run, or publish with `--skip-smoke`.
 
 - Every smoke test passes: the drafts are published, each result carrying `smoke test passed (execution <id>)`.
 - A smoke test fails, or times out: the other smoke tests still run, so every failure shows, then nothing is published, on any target, and `publish` exits 5. A timed-out one fails with its timeout as its reason: `smoke test failed: timed out after 300 s`.
@@ -56,7 +56,7 @@ lift publish · dev (https://n8n.example.com)
 ✗ crm-import    differs from n8n, not published
   → lift deploy  first
 
-The smoke tests run their nodes for real, except the nodes with samples: they can send messages or write data.
+The smoke tests run their nodes for real, except the nodes with mocks: they can send messages or write data.
 
 Publish 2 workflows? [Y/n]
 ```
