@@ -130,11 +130,15 @@ With Boilerlift, the file in your Git repository is the source of truth: every c
 
 ### Why is my n8n API key refused?
 
-The key is wrong, incomplete or was deleted. Create a new one in n8n under Settings → n8n API, put it in `.env`, then run `lift ping` again. When your workflows use `credential()`, the key also needs the `credential:list` scope, or the command exits 9. [`lift ping`](commands/ping.md)
+The key is wrong, incomplete or was deleted. Create a new one in n8n under Settings → n8n API, put it in `.env`, then run `lift ping` again. When your workflows use `credential()`, the key also needs the `credential:list` scope, or the command exits 9. When they use community nodes, `lift deploy` needs the `communityPackage:list` scope to check them: without it, it deploys with a warning. [`lift ping`](commands/ping.md)
 
 ### What if my n8n instance is too old for Boilerlift?
 
 Boilerlift needs n8n 2.35.0 or later ([Requirements](https://github.com/laurentvandelle/boilerlift#requirements)). `lift ping` cannot check the version, because the n8n API does not expose it, but `lift deploy` reads the instance's API spec before writing anything: when the instance cannot save drafts, it stops, changes nothing and exits 6. [`lift deploy`](commands/deploy.md)
+
+### Why does deploy say a community node is missing?
+
+A workflow uses a node from an npm package that the instance does not have, could not load, or has in an older version, so the workflow could not run there. `lift deploy` stops that target before writing anything and exits 16. Install or update the package in n8n under Settings → Community nodes, then deploy again. If you installed the package by hand on the server, n8n does not list it: use `lift deploy --skip-node-check`. [Community nodes](commands/deploy.md#community-nodes)
 
 ### What if Boilerlift cannot reach my n8n instance?
 

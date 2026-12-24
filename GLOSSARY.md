@@ -20,6 +20,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Workflow link**: the URL of a workflow in the n8n editor of its instance, `<target url>/workflow/<id>`. `deploy`, `publish` and `status` show it for each workflow that exists on the instance. _Avoid_: n8n URL, editor URL.
 - **Local workflow**: a workflow file that passed every check, ready to deploy: its stable name, path, name, nodes, connections and settings, and its pin data when the file has a `pinData` key.
 - **Node**: one step of an n8n workflow, as the export lists it under `nodes`. _Avoid_: node for the runtime; write Node.js.
+- **Community node**: a node that comes from an npm package installed on the instance; neither a native n8n node nor a private `CUSTOM.*` node.
 - **Code node**: the n8n node that runs JavaScript written by the workflow author; in a workflow file, its parameters are built from a TypeScript function.
 - **Connection**: a link from the output of one node to another node, as the export lists it under `connections`. _Avoid_: connection for the instance connection.
 - **Pin data**: the sample output a workflow pins on its nodes, keyed by node name (`pinData`). Deploy sends it; a workflow with no `pinData` key keeps the pins of its instance, and `{}` clears them.
@@ -47,6 +48,7 @@ It deploys them to the user's own n8n instance as drafts, and the published vers
 - **Plan**: what a deploy would do, worked out from reads only: one action per local workflow, the warnings, and the blocker if one stopped it. A dry run shows the plan; a real deploy applies it.
 - **Action**: what deploy does with one local workflow: `created`, `recreated` (its recorded id answers 404, so it is created again from code), `updated`, `skipped`, `restored`, `failed` or `not-processed` (a blocker stopped the run first).
 - **Blocker**: a failure that stops the whole run: the instance cannot be reached, it rejects the API key, it cannot save drafts, or the lock file cannot be written after a create. A failure on one workflow is not a blocker. _Avoid_: fatal, stop.
+- **Missing node**: a community node the instance of a target cannot run as the workflow file writes it: its package is not installed or failed to load, the package does not have the node, or its `typeVersion` is newer than the installed one.
 - **Dry run**: `deploy --dry-run` computes deploy's plan and writes nothing.
 - **Removed**: a workflow removed from the project: the lock file records it for an instance, but no workflow file in the folder of any target on that instance has its stable name any more. `lift status` shows it as `removed`, with `lift clean` next. A workflow another target on the same instance still has a file for is not removed. _Avoid_: deleted, orphan.
 - **Clean**: `lift clean`, archiving the removed workflows of a target after a `[y/N]` confirmation (or `--yes` / `--force`), and dropping their entries from the lock file. With `--delete`, it deletes them for good instead, archiving each one first. It never touches a workflow the lock file does not record. _Avoid_: prune.
