@@ -1,6 +1,8 @@
 # Boilerlift
 
-**Build n8n workflows with AI in minutes**
+**Build your n8n workflows like real software.**
+
+Lightweight workflow as code for n8n: write it in TypeScript, test it before it goes live, deploy it from Git.
 
 🌐 [boilerlift.com](https://boilerlift.com)
 
@@ -10,15 +12,18 @@
 
 ## The problem
 
-Building a workflow is easy. Keeping it under control is not.
+**Same bug. Who finds it first?**
 
-- **You copy-paste JSON** for every new client or environment.
-- **You change production and hope**: nobody reviews the change first.
-- **You lose track of versions**: each copy drifts from the others.
+Someone renames a field in a form, and the phone number no longer reaches your sheet.
 
-## The concept
+- **Before, edited in n8n: found by your client.** You change the workflow in the editor and no test is required. The bug is live, and three days later your client asks: "Nobody has called us back since Friday. Is that normal?"
+- **After, with Boilerlift: found before production.** You change the workflow in code. Types, unit tests and a smoke test check it, the smoke test fails, and nothing is published. Production still works.
 
-The same workflow, in a file. Your AI agent writes it, Git tracks it, and you keep the n8n editor to see it and test it.
+You write the tests, or your AI agent does. Smoke tests run in a temporary workflow, away from the published version.
+
+## Workflow as code
+
+**The same workflow, in a file.** An n8n workflow is a chain of blocks: when this happens, do that. Workflow as code writes that chain in a text file, so you can treat it like any other code.
 
 ```ts
 // contact.workflow.ts
@@ -29,19 +34,38 @@ const team = node({ type: 'n8n-nodes-base.slack', version: 2.7, config: { name: 
 export default workflow('contact', 'Contact').add(form).to(sheet).to(team);
 ```
 
+- **Read it**: one block, a few lines. You, your team and your AI agent can all write it.
+- **Compare it**: Git shows each change line by line, with who made it and when.
+- **Go back**: every version stays in Git. Pick an older one and deploy it again.
+
 ## The method
+
+**Follow one workflow, from idea to production.**
 
 1. **Ask**: tell your AI agent what you want, in your own words.
 2. **Review**: read the diff in Git before anything is sent to n8n.
 3. **Test**: `lift deploy` sends a draft to n8n, where you open it and test it.
 4. **Publish**: `lift publish` makes it live, when you decide.
 
-## Why Boilerlift
+## Why Boilerlift rather than n8n MCP alone?
 
-- 🛡️ Nothing breaks: every change is checked before it leaves your machine, lands as a draft, and goes live only when you publish.
-- 🗂️ Git is your source of truth and backup.
-- 🌍 Every environment and client from one repo.
-- 🤖 Ready for AI: typed workflows and `--json` output.
+**With n8n MCP, testing is optional. With Boilerlift, it is built in.**
+
+- **n8n MCP alone** is great for a quick prototype: the agent edits in n8n, tests if it decides to, and publishes.
+- **Boilerlift** is made for workflows your business relies on: the agent writes code, Git keeps it reviewed and backed up, and your smoke tests run before publishing. If one fails, nothing is published.
+
+[Read the full comparison](https://boilerlift.com/en/articles/boilerlift-vs-n8n-mcp/)
+
+## The benefits
+
+**The engineering toolbox for your n8n workflows.**
+
+- 🛡️ **A blocking validation layer before prod.** Unit tests on Code nodes, credentials checked offline and, for each workflow that has one, a smoke test that blocks `lift publish` when it fails.
+- 🚀 **Safe multi-target deploys.** Each target is checked before anything is written to it, `--dry-run` shows what would change, and a deploy lands as a draft until you publish it.
+- 🤖 **Native guardrails for AI agents.** A new project comes with hooks that block reading `.env` files (Claude, Codex, Copilot, Gemini) and ask you before publishing (Claude, Copilot), plus 5 AI skills, including `/boilerlift-debug`.
+- 🗂️ **Backup in Git and teamwork.** Git is the source of truth: a backup at each push, the full history and pull request reviews. `lift status` and `lift diff` show where each environment stands.
+- 🌍 **dev, staging and prod without an Enterprise license.** One repo for all your environments, with credentials mapped per target.
+- 🪶 **Lightweight workflow as code.** MIT license, 0 runtime dependencies, 0 telemetry, built on the official @n8n/workflow-sdk.
 
 ## Get started
 

@@ -1,12 +1,12 @@
 # Boilerlift FAQ
 
-Build n8n workflows with AI in minutes: [boilerlift.com](https://boilerlift.com)
+Build your n8n workflows like real software. [boilerlift.com](https://boilerlift.com)
 
 ## Getting started
 
 ### What is Boilerlift?
 
-Boilerlift is an open source CLI that builds your n8n workflows with your AI agent, versions them in Git and deploys them to every environment and client. Each workflow is a file in your Git repository; `lift deploy` delivers it to your n8n instance as a draft, and `lift publish` makes it live. [README](../README.md)
+Boilerlift is an open source CLI to build your n8n workflows like real software: write them in TypeScript, test them before they go live, deploy them from Git. Each workflow is a file in your Git repository; `lift deploy` delivers it to your n8n instance as a draft, and `lift publish` makes it live. [README](../README.md)
 
 ### What do I need to run Boilerlift?
 
@@ -28,43 +28,23 @@ Yes. Run `npx boilerlift init my-n8n-workflows`, then `git init` and `npm instal
 
 Yes. The AI-guided setup ends by listing the workflows you already have in n8n and bringing the ones you pick into the project, as files linked to the same workflows in n8n, so a later deploy updates them instead of creating copies. It only reads n8n while doing so. You can also export a workflow from n8n (editor → ⋯ → Download) and paste the JSON into `defineWorkflow` in a `.workflow.ts` file. [Get started](get-started.md)
 
-## Workflows
-
-### How do I version n8n workflows in Git?
-
-With Boilerlift, each n8n workflow is a typed code file in your own Git repository, so history, diffs and backup come from Git. You edit the file, commit it, then run `lift deploy` to send it to your n8n instance as a draft. [Write a workflow](workflows.md)
-
-### Can I build n8n workflows with Claude Code or Cursor?
-
-Yes. Paste the setup prompt into Claude Code, Cursor or Codex and your AI agent sets up Boilerlift with you, one question at a time. Workflows are typed code and commands such as `lift status --json` answer in JSON, so your agent writes and checks workflows like any other code. [Get started](get-started.md)
-
-## Deploy
-
-### How do I review changes to n8n workflows before they go live?
-
-Every change is a Git diff, so you review it in a pull request like any code. `lift deploy -t prod --dry-run` checks a deploy without changing anything, and a real deploy lands as a draft that goes live only when you run `lift publish`. [The deploy command](commands/deploy.md)
-
-### How to deploy n8n workflows from staging to prod?
-
-One repo targets every environment. Deploy to your staging target with `lift deploy -t dev` and test the draft there. When it works, run `lift deploy -t prod`, then `lift publish -t prod` to make it live. [Configure your targets](configuration.md)
-
-### How to manage n8n workflows for multiple clients?
-
-Each client is a target of the same repo, with its own n8n instance. `lift deploy -t acme` deploys to one client, `lift deploy --all` to every target, and `lift status --all` shows where each workflow stands. [Configure your targets](configuration.md)
-
 ## Operations
 
-### How are n8n credentials handled across environments?
+### How does Boilerlift protect my workflows in production?
 
-The API key of each n8n instance stays in a local file, never in chat. `lift creds sync -t prod` reads the credentials of that target, so a workflow picks one by its key, and tells you which ones the target is missing. [The creds command](commands/creds.md)
+With three barriers: `npm run verify` (ESLint, TypeScript types, credentials checked offline and Vitest unit tests), a deploy that always lands as a draft without touching the live version, and smoke tests (`defineSmoke`) that `lift publish` runs automatically for the workflows that have one, and that block publishing when they fail. [`lift publish`](commands/publish.md)
 
-### How do I debug a failed n8n execution?
+### How are AI agents kept in check?
 
-Start your project from the Boilerlift template and run its `boilerlift-debug` skill in your AI agent. It finds the failed execution on prod, diagnoses the cause, and deploys a fixed draft that goes live only on a separate yes from you. [Boilerlift template](https://github.com/laurentvandelle/boilerlift-template)
+The template provides `AGENTS.md`, 5 dedicated AI Skills (including `/boilerlift-debug` to diagnose an error on prod) and `PreToolUse` hooks for Claude, Codex, Copilot and Gemini that forbid reading `.env` files. With Claude and Copilot, these hooks also require a human confirmation before any publish, clean or reset. With other agents, that confirmation is an instruction in `AGENTS.md`. [`lift init`](commands/init.md)
 
-### How do I back up my n8n workflows?
+### Do I need an n8n Enterprise license to manage dev, staging, prod and backups?
 
-Your workflows live as code in your Git repository, so every push is a backup with its full history. To put a workflow back on an instance, `lift deploy -t prod` sends the files from your repo as drafts. [Write a workflow](workflows.md)
+No. A single Git repo keeps your workflows, backed up at each push, and describes all your targets in `boilerlift.config.ts`. `lift creds sync` automatically maps the right credentials to each environment, on n8n Community as well as n8n Cloud. [Configure your targets](configuration.md)
+
+### What if someone changes a workflow in the n8n interface, or if I already have workflows?
+
+This is a deliberate choice: Boilerlift was designed like Terraform or a cloud CLI (Infrastructure as Code). The n8n interface plays the role of a cloud provider’s console, to observe, test and monitor your workflows, not to change them by hand. The code in Git remains the single source of truth, and since all workflows are written and changed with AI (or in the IDE), no manual action in the editor is needed. `lift status` and `lift diff` detect any drift from the interface, and `lift deploy` reapplies the state of the repo, as a draft. For existing workflows, there is no automatic pull command, but your AI agent can import the ones you pick by following the get-started guide. The simplest path is to adopt it gradually, starting with your new critical workflows. [Get started](get-started.md)
 
 ## Commands
 
@@ -118,6 +98,14 @@ Yes. `lift api GET /workflows` makes one call to the n8n public API of a target,
 
 ## Comparisons
 
+### Why choose Boilerlift over n8n MCP?
+
+n8n MCP is ideal for fast prototyping or adjusting a small one-off flow. It can also test a workflow with simulated data, but nothing requires doing so before publishing. With Boilerlift, smoke tests live in Git, and `lift publish` runs them and stops if one of them fails. You also get pull request reviews, the history and multiple environments from a single repo, without an n8n Enterprise license. [Read the full comparison](https://boilerlift.com/en/articles/boilerlift-vs-n8n-mcp/)
+
+### How is it different from n8n-as-code?
+
+Both manage workflows in TypeScript, in Git, across several environments. n8n-as-code is an all-in-one suite centered on syncing (pull / push), with a VS Code extension. Boilerlift is a CLI with no runtime dependencies and no telemetry, and it goes one way: the repo is the reference. It focuses on validation, with smoke tests that block `lift publish`, Vitest unit tests on Code nodes and safety hooks for AI agents. [Read the full comparison](https://boilerlift.com/en/articles/boilerlift-vs-n8n-as-code/)
+
 ### Why use Boilerlift instead of exporting n8n workflows as JSON by hand?
 
 With Boilerlift, the workflow file is the n8n export, unchanged, and it is also what gets deployed. `lift deploy` checks every file before anything is sent, then delivers it to each target as a draft, and `boilerlift.lock.json` links each file to its workflow in n8n by id, so a later deploy updates the same workflow. [Write a workflow](workflows.md)
@@ -154,6 +142,6 @@ Yes. Commands such as `ping`, `status`, `deploy` and `publish` take `--json` for
 
 ## About
 
-### Is Boilerlift free and open source?
+### Is it free and open source, and what is the lock-in risk?
 
-Yes. Boilerlift is free and open source under the MIT license, and you install it from npm. It is still a pre-release CLI, so expect changes between versions. [MIT License](../LICENSE)
+Boilerlift is free under the MIT license, with 0 runtime dependencies and 0 telemetry. Workflows are written with the official `@n8n/workflow-sdk` and deployed as standard n8n workflows: even if you stop using Boilerlift one day, your workflows keep running normally in n8n. [MIT License](../LICENSE)
