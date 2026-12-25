@@ -2,7 +2,7 @@
   "name": "boilerlift",
   "description": "Lightweight workflow as code for n8n: write it in TypeScript, test it before it goes live, deploy it from Git.",
   "author": "laurentvandelle",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
