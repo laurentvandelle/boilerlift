@@ -1,6 +1,6 @@
 # Get started with Boilerlift
 
-This is the Get-started guide. **It is written for you, the AI agent.** A person pasted a prompt that asked you to read it and follow it. It is a tutorial: take them from nothing installed to a project connected to their n8n instance, then through each thing Boilerlift does, on the example workflow `hello`. If they already have workflows in n8n, end by bringing the ones they pick into the project.
+This is the Get-started guide. **It is written for you, the AI agent.** A person pasted a prompt that asked you to read it and follow it. It is a tutorial: take them from nothing installed to a project connected to their n8n instance, then through each thing Boilerlift does, on the example workflow `lead-intake`. If they already have workflows in n8n, end by bringing the ones they pick into the project.
 
 The person may have no technical background. Speak plainly, with no jargon. Talk to them in the language they write in, and never translate any file of the project.
 
@@ -15,8 +15,8 @@ The person may have no technical background. Speak plainly, with no jargon. Talk
 - **Never read `.env`**, and never print, `cat`, `grep` or otherwise show its content. Check the connection with `npx lift ping --json` instead: it never prints the key.
 - **Warn the person not to paste the key in the chat.** If they paste it anyway, do not repeat it, do not write it anywhere, and tell them to regenerate it in n8n.
 - **Never write a secret to a file shared through Git.** The key goes in `.env` only. `lift init` writes a `.gitignore` that keeps `.env` out of Git.
-- **Publish only `hello`, and only after the person's yes in the chat.** The tests of step 9 also publish temporary workflows for the time of their run, after a yes of their own. Deploy to the `prod` target only, never to another one.
-- **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Its tests also create temporary workflows, and remove them after their run. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
+- **Publish only `lead-intake`, and only after the person's yes in the chat.** The tests of step 9 also publish temporary workflows for the time of their run, after a yes of their own. Deploy to the `prod` target only, never to another one.
+- **The only changes this tutorial makes on n8n are to `lead-intake`:** deploying it, publishing it, and archiving it with `lift clean`. Its tests also create temporary workflows, and remove them after their run. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
 - **Save each step in Git.** At the end of a step that changes the project, run `git add -A`, then `git commit -m "<message>"` with the message its `Commit:` line gives: a short English sentence. Commit silently: do not mention it to the person. A step that changes nothing gets no commit: never make an empty one. This holds on a resumed run too, for each step done in this run. `.env` is never committed: the `.gitignore` of the project keeps it out.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
 
@@ -30,15 +30,15 @@ The person may have started before. Run these checks in order, and stop at the f
 | 2. Git | `git --version` prints a version |
 | 3. Project folder | the project folder holds `boilerlift.config.ts` (ask for the folder name if you do not know it) and `node_modules/` |
 | 4. Connection | `.env` exists in the project folder (check with `test -f .env`, never by reading it), and `npx lift ping --json` exits 0 |
-| 5. First deploy | `npx lift status -t prod --json` gives `hello` a state other than `missing` |
+| 5. First deploy | `npx lift status -t prod --json` gives `lead-intake` a state other than `missing` |
 | 6. Status and dry run | this step leaves no trace: it is done when step 7 is |
-| 7. Change and redeploy | `src/workflows/hello/hello.workflow.ts` holds a node of type `n8n-nodes-base.webhook`, and `npx lift status -t prod --json` gives `hello` the state `draft-pending` or `up-to-date` |
+| 7. Change and redeploy | `SALES_BUDGET` is `3000` in `src/workflows/lead-intake/lead-intake.code.ts`, and `npx lift status -t prod --json` gives `lead-intake` the state `draft-pending` or `up-to-date` |
 | 8. Credentials | `credentials/prod.ts` exists |
 | 9. Tests | this step leaves no trace: it is done when step 10 is |
-| 10. Publish | `npx lift status -t prod --json` gives `hello` the state `up-to-date` |
+| 10. Publish | `npx lift status -t prod --json` gives `lead-intake` the state `up-to-date` |
 | 11. Bring your workflows | ask the person whether they already brought their workflows in, or chose not to |
 
-**A migration already done.** When `src/workflows/hello/` is gone and `src/workflows/` holds other workflow folders whose names `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 11.
+**A migration already done.** When `src/workflows/lead-intake/` is gone and `src/workflows/` holds other workflow folders whose names `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 11.
 
 Tell the person where they resume, in one sentence, for example "Node.js and your project are ready: we resume at the connection to n8n." Then go on from that step.
 
@@ -116,66 +116,65 @@ First ask whether they already have an n8n instance, and its address.
 
 **The idea:** a deploy sends the workflow files of the project to n8n as drafts. A draft is saved in n8n but does not run on its own: nothing changes for what already runs there.
 
-Explain that the project already holds an example workflow, `src/workflows/hello/hello.workflow.ts`: a manual trigger, then a node that says hello. Run:
+Explain that the project already holds an example workflow, `src/workflows/lead-intake/lead-intake.workflow.ts`: a contact form that sorts the people who fill it in, called leads. It checks that the domain of their email can receive mail, reads their budget, then picks a route, and each route shows its own ending page:
+
+- `sales`: the budget is 5,000 or more;
+- `nurture`: the budget is lower, or cannot be read;
+- `spam`: the domain of the email cannot receive mail.
+
+It needs no account and no key. To check the email, it asks Google's public DNS, a free public directory of domains. Say that only the domain is sent there (`gmail.com`, for example), never the full address.
+
+Run:
 
 ```sh
 npx lift deploy -t prod
 ```
 
-It creates the workflow `hello`, shown as **Hello from Boilerlift** in n8n. If it fails, read the message and its next step, explain it, fix the cause with the person, and run it again.
+It creates the workflow `lead-intake`, shown as **Lead intake** in n8n. If it fails, read the message and its next step, explain it, fix the cause with the person, and run it again.
 
-Tell them that Boilerlift wrote down the n8n id of `hello` in `boilerlift.lock.json`: that is how the next deploy finds the same workflow and updates it, instead of making a copy.
+Tell them that Boilerlift wrote down the n8n id of `lead-intake` in `boilerlift.lock.json`: that is how the next deploy finds the same workflow and updates it, instead of making a copy.
 
 Then tell the person how to see it run:
 
 1. Open their n8n in the browser, and go to the workflow list (**Overview**, or **Workflows**).
-2. Open **Hello from Boilerlift**.
-3. Click **Execute workflow** at the bottom of the canvas.
-4. Click the **Say hello** node to see its output.
+2. Open **Lead intake**.
+3. Click **Execute workflow** at the bottom of the canvas. Nobody has to fill in the form: the workflow runs on a made-up lead, Ada Example, that the project pinned on the **Contact form** node.
+4. Click the **Qualify lead** node to see its output: `emailCheck` is `valid` and `route` is `sales`, because Ada has a budget of 10k.
+
+The run then reaches **Sales ending**, which shows a page to the person who filled in the form. n8n may open that page in a new window: they can read it, then close it. If the browser blocks the window, the run stays waiting on **Sales ending**. Both are normal: **Qualify lead** has already run.
+
+Never ask them to unpin **Contact form**: it would change the draft, and step 6 would no longer show what it says.
 
 Ask whether they can see it. If not, help them find it before you go on.
 
-Commit: `Deploy hello to n8n`
+Commit: `Deploy lead-intake to n8n`
 
 ## Step 6: status and dry run
 
 **The idea:** you can always ask where each workflow stands, and preview a deploy before it writes anything.
 
-Run `npx lift status -t prod`. Explain it as "where each workflow stands": `hello` is a draft not yet published (`draft-pending`). Say that the other workflows of their instance, if there are any, show as not in this project (`unmanaged`), and that Boilerlift never touches them.
+Run `npx lift status -t prod`. Explain it as "where each workflow stands": `lead-intake` is a draft not yet published (`draft-pending`). Say that the other workflows of their instance, if there are any, show as not in this project (`unmanaged`), and that Boilerlift never touches them.
 
-Then run `npx lift deploy -t prod --dry-run`. Explain it as "a preview that writes nothing": it shows what a deploy would do. Here it says `hello` would be skipped, because n8n already holds exactly what the file says.
+Then run `npx lift deploy -t prod --dry-run`. Explain it as "a preview that writes nothing": it shows what a deploy would do. Here it says `lead-intake` would be skipped, because n8n already holds exactly what the file says.
 
 ## Step 7: change, then redeploy
 
 **The idea:** the file in the project is the source of truth. You change the file, and a deploy brings n8n in line with it.
 
-Say you will now add a second way to start `hello`: a web address (a Webhook trigger), so it can answer from a browser. It is also what lets `hello` be published in step 10: n8n refuses to publish a workflow that only has a manual trigger.
+Say you will now change a rule of `lead-intake`: a lead goes to `sales` from a budget of 3,000, instead of 5,000.
 
-Edit `src/workflows/hello/hello.workflow.ts` yourself. The file is built with the n8n Workflow SDK, so you describe the node and link it with the SDK, and leave everything already there as it is:
+1. In `src/workflows/lead-intake/lead-intake.code.ts`, change `SALES_BUDGET` from `5000` to `3000` yourself. Change nothing else.
+2. Run `npm run verify`: it checks the project before anything reaches n8n. **It fails, and that is expected.** Show the person the test that fails, `should send the lead to nurture when the budget is 4,000`, and say why: the test still describes the old rule, where 4,000 was not enough for `sales`. That is what a test is for: when a rule changes, by choice or by mistake, it says so before n8n is touched.
+3. Here the change is wanted, so the test must describe the new rule. In `src/workflows/lead-intake/lead-intake.code.test.ts`, update that test only: its title becomes `should send the lead to sales when the budget is 4,000`, and the `route` it expects becomes `'sales'`.
+4. Run `npm run verify` again: it passes. If another test fails, the edit is wrong: fix it before you go on.
+5. Run `npx lift status -t prod`: `lead-intake` now `differs`, because the file and the draft in n8n no longer match.
+6. Run `npx lift deploy -t prod`: `lead-intake` is `updated`.
 
-- Add a second trigger, after the manual one, with a new UUID as its `webhookId`. `responseMode: 'lastNode'` makes the address answer with the output of **Say hello**.
-
-  ```ts
-  const webhook = trigger({
-    type: 'n8n-nodes-base.webhook',
-    version: 2,
-    config: {
-      name: 'Webhook',
-      parameters: { path: 'boilerlift-hello', responseMode: 'lastNode', options: {} },
-      webhookId: '<a new UUID>',
-    },
-  });
-  ```
-
-- Link it to **Say hello** too, in the default export: after `.add(start).to(sayHelloNode)`, add `.add(webhook).to(sayHelloNode)`.
-
-Keep the manual trigger: the pin data and the smoke test of `hello` name it.
-
-Run `npm run verify`: it checks the file before anything reaches n8n. Then run `npx lift status -t prod`: `hello` now `differs`, because the file and the draft in n8n no longer match. Run `npx lift deploy -t prod`: `hello` is `updated`. Ask the person to reload **Hello from Boilerlift** in n8n and look for the new **Webhook** node.
+Ask the person to reload **Lead intake** in n8n, open the **Qualify lead** node and find `SALES_BUDGET = 3000` in its code.
 
 Tell them the other side of the same idea: a change made only in the n8n editor would also show as `differs`, and the next deploy would replace it with the file. Changes belong in the file.
 
-Commit: `Add a webhook trigger to hello`
+Commit: `Send leads to sales from a budget of 3,000`
 
 ## Step 8: credentials
 
@@ -183,7 +182,7 @@ Commit: `Add a webhook trigger to hello`
 
 Run `npx lift creds sync -t prod`. It writes `credentials/prod.ts`: the list of the credentials of their instance, with a key, a name, a type and an id for each one. Tell them it holds no password and no token, so it is safe to keep in Git. If their instance has no credentials yet, the list is empty: that is fine.
 
-Explain how a workflow uses it, with one of their keys when the list has one: in a node, `credentials: credential('gmail-sales-team')` picks that credential, and a deploy turns it into the n8n credential of that name. `hello` needs none, so do not change it.
+Explain how a workflow uses it, with one of their keys when the list has one: in a node, `credentials: credential('gmail-sales-team')` picks that credential, and a deploy turns it into the n8n credential of that name. `lead-intake` needs none, so do not change it. As an idea for later, once this tutorial is done, suggest a notification: a Slack message or an email to the team for each `sales` lead, with one of these credentials.
 
 Commit: `Sync the n8n credentials`
 
@@ -191,14 +190,16 @@ Commit: `Sync the n8n credentials`
 
 **The idea:** test a workflow on n8n before you publish it. Its tests run it for real, on temporary copies, so a mistake shows before it goes live.
 
-Explain that `hello` comes with two kinds of tests:
+Explain that `lead-intake` comes with two kinds of tests:
 
-- **The smoke test**: the one check that also runs by itself before each publish. It gives `hello` a name, and checks that the greeting comes out.
-- **The temporary workflow tests**: they cover the other cases. Here there are two: greeting several names at once, and replacing a node with a made-up answer (a mock), which is how you test a workflow without sending a real email, for example.
+- **The smoke test**: the one check that also runs by itself before each publish. It sends one lead with a budget of 10k, really asks Google's public DNS about its email domain, and checks that the lead goes to `sales`.
+- **The temporary workflow tests**: they cover the other cases. Here there are three, all on that same lead. Only the answer of the **Check email domain** node changes, because a made-up answer (a mock) replaces it: the domain is valid, the domain does not exist, or the lookup failed. With a mock, you can test a case you cannot cause on demand, such as a lookup that fails, or test a workflow without sending a real email.
 
-Before you run anything, say that temporary workflows will appear on their n8n, one for the smoke test and two for the temporary workflow tests, that they run, then are removed, and that the draft of `hello` does not change. Say in one sentence that their coding tool may ask for permission again for each command, and that this is normal. Then ask once, for both kinds of tests: "Shall I run the tests of `hello` on your n8n?"
+Say that the ending pages are mocked in both kinds of tests, because they only exist once a person has sent the real form: they will see the real ones in step 10.
 
-**No:** run no test. Say that publishing `hello` runs its smoke test first anyway, then go to step 10. Never publish with `--skip-smoke`.
+Before you run anything, say that temporary workflows will appear on their n8n, one for the smoke test and three for the temporary workflow tests, that they run, then are removed, and that the draft of `lead-intake` does not change. Say in one sentence that their coding tool may ask for permission again for each command, and that this is normal. Then ask once, for both kinds of tests: "Shall I run the tests of `lead-intake` on your n8n?"
+
+**No:** run no test. Say that publishing `lead-intake` runs its smoke test first anyway, then go to step 10. Never publish with `--skip-smoke`.
 
 **Yes:** run the smoke test first, and explain its result:
 
@@ -212,30 +213,43 @@ Once it passes, run the temporary workflow tests:
 npm run test:workflows
 ```
 
-Tell the person what each test checked. Then ask them to look at the workflow list in n8n: the temporary workflows are gone, and **Hello from Boilerlift** is as they left it.
+Tell the person what each test checked: a valid domain sends the lead to `sales`, a domain that does not exist sends it to `spam`, and a failed lookup does not lose the lead, which goes to `sales` on its budget with `emailCheck` at `unknown`. Then ask them to look at the workflow list in n8n: the temporary workflows are gone, and **Lead intake** is as they left it.
 
 ### When a test fails or cannot run
 
-Explain the cause in plain words, fix it with the person, then run the tests again. Go to step 10 only once they pass. When it is the smoke test of the publish in step 10 that fails, fix it the same way, then publish again. If the fix changes a file of `hello`, run `npm run verify` and `npx lift deploy -t prod` before the tests, then save the fix in Git.
+Explain the cause in plain words, fix it with the person, then run the tests again. Go to step 10 only once they pass. When it is the smoke test of the publish in step 10 that fails, fix it the same way, then publish again. If the fix changes a file of `lead-intake`, run `npm run verify` and `npx lift deploy -t prod` before the tests, then save the fix in Git.
 
 - **HTTP 403**: the API key lacks permissions, even when `npx lift ping` passes, because `ping` only reads the workflows. Ask the person to create a new key in n8n under **Settings → n8n API**, and to tick these permissions, which n8n calls scopes:
   - for the tests: `workflow:list`, `workflow:read`, `workflow:create`, `workflow:activate`, `workflow:deactivate`, `workflow:delete`, `execution:list` and `execution:read`;
   - for the rest of this tutorial, since the new key replaces the old one: `workflow:update`, `credential:list`, `tag:list`, `tag:create`, `workflowTags:update` and `communityPackage:list`.
 
   n8n shows only the permissions their account can give: if one of the second list is missing, go on without it. They replace the key in `.env` themselves: warn again not to paste it in the chat. Run `npx lift ping --json`, then the tests again.
+- **The smoke test gets `unknown` as the `emailCheck` of Qualify lead, instead of `valid`**: their n8n instance could not reach `https://dns.google`, or got no answer within 5 seconds. The temporary workflow tests can still pass, since they mock that node. Run the smoke test once more, in case the problem was short. If it fails the same way, explain that the network of their n8n blocks that address, and ask the person, or whoever runs their n8n, to allow outgoing HTTPS calls to `dns.google`. Do not change the test to make it pass.
 - **A temporary workflow could not be removed**: the output warns about it, with a link, even when the test passes. Its name starts with `[lift smoke]` or `[lift test]`. Give the person the link, and ask them to delete that workflow in n8n. Do not delete it yourself.
 
 ## Step 10: publish
 
 **The idea:** a draft runs only once it is published. Publishing is a separate step, and you always ask first.
 
-Explain that publishing makes the draft of `hello` the version that runs on its triggers, so the web address from step 7 starts to answer. Ask: "Shall I publish `hello`?" Run the command only after their yes:
+Explain that publishing makes the draft of `lead-intake` the version that runs on its triggers, so its contact form gets a web address that answers. Ask: "Shall I publish `lead-intake`?" Run the command only after their yes:
 
 ```sh
-npx lift publish hello -t prod --yes
+npx lift publish lead-intake -t prod --yes
 ```
 
-Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`. `npx lift status -t prod` now shows `hello` as `up-to-date`.
+Then give the person the address of the form, to open in their browser: the address of their instance followed by `/form/f856c739-edf8-4ca0-9b62-a2df70ab9f52`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`.
+
+Ask them to submit the form three times, once per route, opening the address again each time. They fill in the form themselves:
+
+| Email | Budget | Route | Ending they see |
+| --- | --- | --- | --- |
+| their own | `4,000` | `sales` | **Thank you, let's talk** |
+| their own | `1,000` | `nurture` | **Thank you for your message** |
+| `someone@example.com` | any | `spam` | **We could not verify your email** |
+
+Say what each one shows: 4,000 goes to `sales` because of the change of step 7, 1,000 is still too low, and `example.com` is a domain that receives no mail. Remind them that only the domain of their email is sent to Google's public DNS, never the full address. In n8n, the **Executions** tab of **Lead intake** lists the three runs.
+
+`npx lift status -t prod` now shows `lead-intake` as `up-to-date`.
 
 ## Step 11: bring your workflows
 
@@ -254,7 +268,7 @@ npx lift api GET '/workflows?limit=250' -t prod
 When the answer has a `nextCursor`, call again with `&cursor=<nextCursor>` until it is `null`.
 
 - The instance does not answer, or refuses the key: stop. Bring nothing in. Tell the person the address of the instance (from `npx lift status -t prod`) and the error, then help them fix it as in step 4.
-- Leave out the archived workflows (`isArchived: true`) and `hello`.
+- Leave out the archived workflows (`isArchived: true`) and `lead-intake`.
 - Mark a workflow that carries a tag starting with `boilerlift:` as "already in another Boilerlift project". Still offer it.
 
 Show the list, one line per workflow with its name, and ask whether they want all of them, some (which ones), or none.
@@ -276,11 +290,11 @@ For each picked workflow:
 
    Carry over everything the draft holds: its `name`, each node with its name, type, version, parameters and other fields (`webhookId`, `disabled`, `onError`, `notes`…), each connection, and all its `settings`. Copy each `webhookId` with care: the check below does not compare it, and a new one can change the address of a form or a chat. Leave out the `id` and `position` of the nodes: the SDK sets them. When its pin data holds real data, write no pin-data file: the pins stay in n8n, and a deploy keeps them.
 3. Replace each credential with its key: the `credentials` entry `{ <type>: { id, name } }` of a node becomes `credential('<key>')`, with the key of that id in `credentials/prod.ts`. Leave an entry as it is when its id is not in the list, or when the node holds more than one credential.
-4. Add its entry to `boilerlift.lock.json`, under the same instance as the entry of `hello`: `"<name>": { "n8nId": "<id>" }`. Keep the keys sorted. This entry links the file to the workflow already in n8n, so a later deploy updates it instead of creating a copy.
+4. Add its entry to `boilerlift.lock.json`, under the same instance as the entry of `lead-intake`: `"<name>": { "n8nId": "<id>" }`. Keep the keys sorted. This entry links the file to the workflow already in n8n, so a later deploy updates it instead of creating a copy.
 
 ### Remove the example
 
-Once their workflows are in, `hello` is no longer needed. Delete the whole `src/workflows/hello/` folder. Then explain that `hello` is still in n8n, and that `lift clean` archives it there (it can be restored from n8n). Ask: "Shall I archive `hello` in n8n?" Run it only after their yes:
+Once their workflows are in, `lead-intake` is no longer needed. Delete the whole `src/workflows/lead-intake/` folder. Then explain that `lead-intake` is still in n8n, and that `lift clean` archives it there (it can be restored from n8n). Ask: "Shall I archive `lead-intake` in n8n?" Run it only after their yes:
 
 ```sh
 npx lift clean -t prod --yes
@@ -299,7 +313,7 @@ The line about the published version is not a difference. Any other difference i
 
 Then explain what is left to the person, in plain words: their workflows do the same thing as before, and nothing has changed in n8n. The next deploy of a workflow will move its nodes on the canvas, write the code of its Code nodes in a new form, and add the tag `boilerlift:prod`, for display only.
 
-Commit, once the files are written, `hello` is removed and this check passes: `Bring my n8n workflows into the project`
+Commit, once the files are written, `lead-intake` is removed and this check passes: `Bring my n8n workflows into the project`
 
 ## Step 12: their own workflow
 

@@ -24,10 +24,11 @@ The project is the [Project template](https://github.com/laurentvandelle/boilerl
 | File | What it is |
 | --- | --- |
 | `boilerlift.config.ts` | One target, `prod`: `url` from `N8N_URL`, `apiKey` from `N8N_API_KEY`, workflows in `./src/workflows` (see [Configure your targets](../configuration.md)) |
-| `src/workflows/hello/hello.workflow.ts` | An example workflow, built with the [n8n Workflow SDK](https://www.npmjs.com/package/@n8n/workflow-sdk): a manual trigger, then a Code node, with no credentials |
-| `src/workflows/hello/hello.code.ts`, `hello.code.test.ts` | The function of that Code node, which the workflow turns into the node's parameters with `code()` (see [Code nodes](../workflows.md#code-nodes)), and its Vitest test |
-| `src/workflows/hello/hello.pin-data.ts` | The items pinned on the trigger in n8n |
-| `src/workflows/hello/hello.workflow.smoke.ts` | The smoke test of the workflow (see [`lift smoke`](smoke.md)) |
+| `src/workflows/lead-intake/lead-intake.workflow.ts` | An example workflow, built with the [n8n Workflow SDK](https://www.npmjs.com/package/@n8n/workflow-sdk): a contact form that checks the domain of the email with a public DNS lookup, qualifies the lead in a Code node, then shows one ending per route (`sales`, `nurture`, `spam`), with no credentials |
+| `src/workflows/lead-intake/lead-intake.code.ts`, `lead-intake.code.test.ts` | The function of that Code node, which the workflow turns into the node's parameters with `code()` (see [Code nodes](../workflows.md#code-nodes)), and its Vitest test |
+| `src/workflows/lead-intake/lead-intake.pin-data.ts` | The form submission pinned on the trigger in n8n |
+| `src/workflows/lead-intake/lead-intake.workflow.smoke.ts` | The smoke test of the workflow (see [`lift smoke`](smoke.md)) |
+| `src/workflows/lead-intake/lead-intake.workflow.test.ts` | The workflow tests, which `npm run test:workflows` runs on n8n with mocks (see [Test a workflow from your own tests](../temporary-workflow-tests.md)) |
 | `src/common/workflow.ts`, `workflow.test.ts` | What the workflows import from `#common/workflow`, and its test: `sdkWorkflow()`, which turns an SDK workflow into the default export of a workflow file, `credential()` typed for an SDK node, and `code()`, a wrapper of the one of `boilerlift`, with the Code node types |
 | `package.json` | `"type": "module"`, the `#common/*` and `#hooks/*` imports, `boilerlift`, the n8n Workflow SDK, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds`, `clean` and `skills:sync` |
 | `tsconfig.json` | Type-checking for the config, `src/`, `credentials/`, the lint config and `.agents/` |

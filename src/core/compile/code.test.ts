@@ -332,7 +332,7 @@ describe('code', () => {
     expect(result).toEqual(original);
   });
 
-  test('Should write the exact parameters when it converts the hello workflow of the project template', () => {
+  test('Should write the exact parameters when it converts a function written in TypeScript', () => {
     const sayHello = fromTypeScript(
       [
         'function sayHello({ $input }: AllItemsContext): Item[] {',
