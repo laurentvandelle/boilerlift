@@ -15,8 +15,8 @@ The person may have no technical background. Speak plainly, with no jargon. Talk
 - **Never read `.env`**, and never print, `cat`, `grep` or otherwise show its content. Check the connection with `npx lift ping --json` instead: it never prints the key.
 - **Warn the person not to paste the key in the chat.** If they paste it anyway, do not repeat it, do not write it anywhere, and tell them to regenerate it in n8n.
 - **Never write a secret to a file shared through Git.** The key goes in `.env` only. `lift init` writes a `.gitignore` that keeps `.env` out of Git.
-- **Publish only `hello`, and only after the person's yes in the chat.** Deploy to the `prod` target only, never to another one.
-- **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
+- **Publish only `hello`, and only after the person's yes in the chat.** The tests of step 9 also publish temporary workflows for the time of their run, after a yes of their own. Deploy to the `prod` target only, never to another one.
+- **The only changes this tutorial makes on n8n are to `hello`:** deploying it, publishing it, and archiving it with `lift clean`. Its tests also create temporary workflows, and remove them after their run. Bringing the person's workflows into the project only reads n8n: never create, update, tag, publish, archive or delete any other workflow, tag or credential, and run `lift api` with `GET` only.
 - **Save each step in Git.** At the end of a step that changes the project, run `git add -A`, then `git commit -m "<message>"` with the message its `Commit:` line gives: a short English sentence. Commit silently: do not mention it to the person. A step that changes nothing gets no commit: never make an empty one. This holds on a resumed run too, for each step done in this run. `.env` is never committed: the `.gitignore` of the project keeps it out.
 - These rules hold from the first step: the guardrails of the Agent kit exist only once `lift init` has run.
 
@@ -34,10 +34,11 @@ The person may have started before. Run these checks in order, and stop at the f
 | 6. Status and dry run | this step leaves no trace: it is done when step 7 is |
 | 7. Change and redeploy | `src/workflows/hello/hello.workflow.ts` holds a node of type `n8n-nodes-base.webhook`, and `npx lift status -t prod --json` gives `hello` the state `draft-pending` or `up-to-date` |
 | 8. Credentials | `credentials/prod.ts` exists |
-| 9. Publish | `npx lift status -t prod --json` gives `hello` the state `up-to-date` |
-| 10. Bring your workflows | ask the person whether they already brought their workflows in, or chose not to |
+| 9. Tests | this step leaves no trace: it is done when step 10 is |
+| 10. Publish | `npx lift status -t prod --json` gives `hello` the state `up-to-date` |
+| 11. Bring your workflows | ask the person whether they already brought their workflows in, or chose not to |
 
-**A migration already done.** When `src/workflows/hello/` is gone and `src/workflows/` holds other workflow folders whose names `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 10.
+**A migration already done.** When `src/workflows/hello/` is gone and `src/workflows/` holds other workflow folders whose names `boilerlift.lock.json` records, the person already brought their workflows in. Run checks 1 to 4 only, then resume at [Check the migration](#check-the-migration) in step 11.
 
 Tell the person where they resume, in one sentence, for example "Node.js and your project are ready: we resume at the connection to n8n." Then go on from that step.
 
@@ -148,7 +149,7 @@ Then run `npx lift deploy -t prod --dry-run`. Explain it as "a preview that writ
 
 **The idea:** the file in the project is the source of truth. You change the file, and a deploy brings n8n in line with it.
 
-Say you will now add a second way to start `hello`: a web address (a Webhook trigger), so it can answer from a browser. It is also what lets `hello` be published in step 9: n8n refuses to publish a workflow that only has a manual trigger.
+Say you will now add a second way to start `hello`: a web address (a Webhook trigger), so it can answer from a browser. It is also what lets `hello` be published in step 10: n8n refuses to publish a workflow that only has a manual trigger.
 
 Edit `src/workflows/hello/hello.workflow.ts` yourself. The file is built with the n8n Workflow SDK, so you describe the node and link it with the SDK, and leave everything already there as it is:
 
@@ -186,7 +187,45 @@ Explain how a workflow uses it, with one of their keys when the list has one: in
 
 Commit: `Sync the n8n credentials`
 
-## Step 9: publish
+## Step 9: test before you publish
+
+**The idea:** test a workflow on n8n before you publish it. Its tests run it for real, on temporary copies, so a mistake shows before it goes live.
+
+Explain that `hello` comes with two kinds of tests:
+
+- **The smoke test**: the one check that also runs by itself before each publish. It gives `hello` a name, and checks that the greeting comes out.
+- **The temporary workflow tests**: they cover the other cases. Here there are two: greeting several names at once, and replacing a node with a made-up answer (a mock), which is how you test a workflow without sending a real email, for example.
+
+Before you run anything, say that temporary workflows will appear on their n8n, one for the smoke test and two for the temporary workflow tests, that they run, then are removed, and that the draft of `hello` does not change. Say in one sentence that their coding tool may ask for permission again for each command, and that this is normal. Then ask once, for both kinds of tests: "Shall I run the tests of `hello` on your n8n?"
+
+**No:** run no test. Say that publishing `hello` runs its smoke test first anyway, then go to step 10. Never publish with `--skip-smoke`.
+
+**Yes:** run the smoke test first, and explain its result:
+
+```sh
+npx lift smoke -t prod --yes
+```
+
+Once it passes, run the temporary workflow tests:
+
+```sh
+npm run test:workflows
+```
+
+Tell the person what each test checked. Then ask them to look at the workflow list in n8n: the temporary workflows are gone, and **Hello from Boilerlift** is as they left it.
+
+### When a test fails or cannot run
+
+Explain the cause in plain words, fix it with the person, then run the tests again. Go to step 10 only once they pass. When it is the smoke test of the publish in step 10 that fails, fix it the same way, then publish again. If the fix changes a file of `hello`, run `npm run verify` and `npx lift deploy -t prod` before the tests, then save the fix in Git.
+
+- **HTTP 403**: the API key lacks permissions, even when `npx lift ping` passes, because `ping` only reads the workflows. Ask the person to create a new key in n8n under **Settings → n8n API**, and to tick these permissions, which n8n calls scopes:
+  - for the tests: `workflow:list`, `workflow:read`, `workflow:create`, `workflow:activate`, `workflow:deactivate`, `workflow:delete`, `execution:list` and `execution:read`;
+  - for the rest of this tutorial, since the new key replaces the old one: `workflow:update`, `credential:list`, `tag:list`, `tag:create`, `workflowTags:update` and `communityPackage:list`.
+
+  n8n shows only the permissions their account can give: if one of the second list is missing, go on without it. They replace the key in `.env` themselves: warn again not to paste it in the chat. Run `npx lift ping --json`, then the tests again.
+- **A temporary workflow could not be removed**: the output warns about it, with a link, even when the test passes. Its name starts with `[lift smoke]` or `[lift test]`. Give the person the link, and ask them to delete that workflow in n8n. Do not delete it yourself.
+
+## Step 10: publish
 
 **The idea:** a draft runs only once it is published. Publishing is a separate step, and you always ask first.
 
@@ -198,11 +237,11 @@ npx lift publish hello -t prod --yes
 
 Then give the person the address to open in their browser: the address of their instance followed by `/webhook/boilerlift-hello`. Take the address of the instance from the output of `npx lift status -t prod` (it is shown in the title line), never from `.env`. They should see an answer that ends with `"message": "Hello from Boilerlift"`. `npx lift status -t prod` now shows `hello` as `up-to-date`.
 
-## Step 10: bring your workflows
+## Step 11: bring your workflows
 
 **The idea:** the workflows they already have in n8n can live in the project too, as files, linked to the same workflows in n8n.
 
-Offer this step only once `npx lift ping --json` passes and steps 5 to 9 are done. Ask whether they want to bring workflows they already have in n8n into the project.
+Offer this step only once `npx lift ping --json` passes and steps 5 to 10 are done. Ask whether they want to bring workflows they already have in n8n into the project.
 
 ### List their workflows
 
@@ -220,7 +259,7 @@ When the answer has a `nextCursor`, call again with `&cursor=<nextCursor>` until
 
 Show the list, one line per workflow with its name, and ask whether they want all of them, some (which ones), or none.
 
-**None:** go to step 11.
+**None:** go to step 12.
 
 ### Name the files
 
@@ -262,7 +301,7 @@ Then explain what is left to the person, in plain words: their workflows do the 
 
 Commit, once the files are written, `hello` is removed and this check passes: `Bring my n8n workflows into the project`
 
-## Step 11: their own workflow
+## Step 12: their own workflow
 
 Congratulate them: Boilerlift is set up. Then explain how to create their own workflow, from this project folder:
 
