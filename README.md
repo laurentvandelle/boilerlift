@@ -62,7 +62,7 @@ export default workflow('contact', 'Contact').add(form).to(sheet).to(team);
 
 - 🛡️ **A blocking validation layer before prod.** Unit tests on Code nodes, credentials checked offline and, for each workflow that has one, a smoke test that blocks `lift publish` when it fails.
 - 🚀 **Safe multi-target deploys.** Each target is checked before anything is written to it, `--dry-run` shows what would change, and a deploy lands as a draft until you publish it.
-- 🤖 **Native guardrails for AI agents.** A new project comes with hooks that block reading `.env` files (Claude, Codex, Copilot, Gemini) and ask you before publishing (Claude, Copilot), plus 5 AI skills, including `/boilerlift-debug`.
+- 🤖 **Native guardrails for AI agents.** A new project comes with hooks that block reading `.env` files (Claude, Codex, Copilot, Gemini) and ask you before publishing (Claude, Copilot), plus 5 AI skills, including `/boilerlift-ship`, `/boilerlift-debug` and `/boilerlift-upgrade`.
 - 🗂️ **Backup in Git and teamwork.** Git is the source of truth: a backup at each push, the full history and pull request reviews. `lift status` and `lift diff` show where each environment stands.
 - 🌍 **dev, staging and prod without an Enterprise license.** One repo for all your environments, with credentials mapped per target.
 - 🪶 **Lightweight workflow as code.** MIT license, 0 runtime dependencies, 0 telemetry, built on the official @n8n/workflow-sdk.
@@ -93,7 +93,8 @@ Each Boilerlift release supports n8n from its minimum version on. On an instance
 - [Get started with an AI agent](https://github.com/laurentvandelle/boilerlift/blob/main/docs/get-started.md): the guide your agent follows
 - [Manual install](https://github.com/laurentvandelle/boilerlift/blob/main/docs/manual-install.md): install and set up Boilerlift yourself
 - [`lift init`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/init.md): create a project from the Project template, with the Agent kit for AI agents
-  - In a project, the `boilerlift-debug` skill finds the workflows that failed on prod, diagnoses the failure and fixes it up to a draft
+  - In a project, the `boilerlift-debug` skill finds the workflows that failed on prod, diagnoses the failure and fixes it up to a draft, then you choose to go live or not
+- [Move a project to a new version](https://github.com/laurentvandelle/boilerlift/blob/main/docs/upgrade.md): upgrade an existing project with its `boilerlift-upgrade` skill, or by hand
 - [Write a workflow](https://github.com/laurentvandelle/boilerlift/blob/main/docs/workflows.md)
 - [Configure your targets](https://github.com/laurentvandelle/boilerlift/blob/main/docs/configuration.md)
 - [`lift ping`](https://github.com/laurentvandelle/boilerlift/blob/main/docs/commands/ping.md): check the connection to your instance
