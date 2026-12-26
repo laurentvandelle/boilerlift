@@ -36,7 +36,7 @@ With three barriers: `npm run verify` (ESLint, TypeScript types, credentials che
 
 ### How are AI agents kept in check?
 
-The template provides `AGENTS.md`, 5 dedicated AI Skills (including `/boilerlift-debug` to diagnose an error on prod) and `PreToolUse` hooks for Claude, Codex, Copilot and Gemini that forbid reading `.env` files. With Claude and Copilot, these hooks also require a human confirmation before any publish, clean or reset. With other agents, that confirmation is an instruction in `AGENTS.md`. [`lift init`](commands/init.md)
+The template provides `AGENTS.md`, 5 dedicated AI Skills (including `/boilerlift-debug` to diagnose an error on prod and `/boilerlift-upgrade` to move to a new version) and `PreToolUse` hooks for Claude, Codex, Copilot and Gemini that forbid reading `.env` files. With Claude and Copilot, these hooks also require a human confirmation before any publish, clean or reset. With other agents, that confirmation is an instruction in `AGENTS.md`. [`lift init`](commands/init.md)
 
 ### Do I need an n8n Enterprise license to manage dev, staging, prod and backups?
 
@@ -51,6 +51,10 @@ This is a deliberate choice: Boilerlift was designed like Terraform or a cloud C
 ### How do I start a new Boilerlift project?
 
 Run `lift init my-app`. It creates the folder, which must be new or empty, with `boilerlift.config.ts`, an example workflow, `.env.example` and the Agent kit for AI agents, then prints the next steps. It never runs `git init` or `npm install`, and never writes `.env`. [`lift init`](commands/init.md)
+
+### How do I move an existing project to a new version of Boilerlift?
+
+Run `/boilerlift-upgrade` in Claude Code, or ask your AI agent to use the `boilerlift-upgrade` skill. It updates the `boilerlift` package and the files that came from the Project template, keeps what you changed, and asks you only about the real choices. It never publishes, so your live workflows keep running. A project too old to have the skill starts from a prompt to paste, and you can also do it by hand. [Upgrade guide](upgrade.md)
 
 ### How do I check that Boilerlift can reach my n8n instance?
 

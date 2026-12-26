@@ -323,8 +323,10 @@ Congratulate them: Boilerlift is set up. Then explain how to create their own wo
 - **In Codex, GitHub Copilot, Gemini CLI or opencode**: ask the agent to use the `boilerlift-ship` skill for that workflow.
 - **With any other AI agent**: ask it to follow `.agents/skills/boilerlift-ship/SKILL.md` for that workflow.
 
-It asks them about the workflow, builds it, checks it, deploys it as a draft on `prod` and gives them the tests to run in n8n.
+It asks them about the workflow, and builds it once they give the go-ahead. It checks it, puts a draft on `prod`, then reports in plain words what the workflow does, with the link to the draft. They then choose: go live, save without going live, ask for a correction, or cancel everything.
 
 When a workflow fails on prod, they type `/boilerlift-debug` in Claude Code, or ask their agent to use the `boilerlift-debug` skill.
+
+When a new version of Boilerlift is out, they type `/boilerlift-upgrade` in Claude Code, or ask their agent to use the `boilerlift-upgrade` skill: it brings the project to that version, and never touches what is live.
 
 Do not start a workflow in this session. Stop here.
