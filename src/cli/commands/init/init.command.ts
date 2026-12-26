@@ -9,7 +9,8 @@ const DESCRIPTION = `Creates a new Boilerlift project in folder, from the Projec
 lift: the tag v<version> of the boilerlift-template repository, fetched with git, so git must be
 installed. The folder is created when it is missing; one that exists must be empty, or hold
 only .git. init never writes into a folder that holds anything else: to bring an existing
-project to a new version, create a new one and move your files into it (docs/upgrade.md).
+project to a new version, use its boilerlift-upgrade skill, or the prompt for a project that
+does not have it yet (https://github.com/laurentvandelle/boilerlift/blob/main/docs/upgrade.md).
 
 The project holds boilerlift.config.ts with one target, prod, read from N8N_URL and
 N8N_API_KEY, an example workflow in src/workflows/lead-intake/lead-intake.workflow.ts with its

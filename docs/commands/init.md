@@ -15,7 +15,7 @@ While it runs, it shows what it is doing on stderr (`Downloading the project tem
 
 `lift init` needs [git](https://git-scm.com/downloads) on the PATH and a network connection: it fetches the Project template with `git clone --depth 1` of the tag `vX.Y.Z` of [boilerlift-template](https://github.com/laurentvandelle/boilerlift-template), where `X.Y.Z` is the version of `lift` that runs. The clone goes into a temp folder, which is removed afterwards.
 
-The folder must be new, empty, or hold only `.git`: init never writes into a folder that holds anything else. To bring an existing project to a new version of Boilerlift, see the [upgrade guide](../upgrade.md).
+The folder must be new, empty, or hold only `.git`: init never writes into a folder that holds anything else. To bring an existing project to a new version of Boilerlift, use its `boilerlift-upgrade` skill: see the [upgrade guide](../upgrade.md).
 
 ## What it writes
 
@@ -30,12 +30,14 @@ The project is the [Project template](https://github.com/laurentvandelle/boilerl
 | `src/workflows/lead-intake/lead-intake.workflow.smoke.ts` | The smoke test of the workflow (see [`lift smoke`](smoke.md)) |
 | `src/workflows/lead-intake/lead-intake.workflow.test.ts` | The workflow tests, which `npm run test:workflows` runs on n8n with mocks (see [Test a workflow from your own tests](../temporary-workflow-tests.md)) |
 | `src/common/workflow.ts`, `workflow.test.ts` | What the workflows import from `#common/workflow`, and its test: `sdkWorkflow()`, which turns an SDK workflow into the default export of a workflow file, `credential()` typed for an SDK node, and `code()`, a wrapper of the one of `boilerlift`, with the Code node types |
-| `package.json` | `"type": "module"`, the `#common/*` and `#hooks/*` imports, `boilerlift`, the n8n Workflow SDK, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds`, `clean` and `skills:sync` |
-| `tsconfig.json` | Type-checking for the config, `src/`, `credentials/`, the lint config and `.agents/` |
+| `package.json` | `"type": "module"`, the `#common/*` and `#hooks/*` imports, `boilerlift`, the n8n Workflow SDK, ESLint, TypeScript and Vitest as devDependencies, and the scripts `verify` (`lint`, `typecheck`, `test`), `test:workflows`, `ping`, `check` (`lift deploy --dry-run`), `deploy`, `status`, `n8n:publish`, `creds`, `clean` and `skills:sync` |
+| `tsconfig.json` | Type-checking for the config, `src/`, `credentials/`, the lint and test configs and `.agents/` |
+| `vitest.config.ts` | `npm test`: the tests that need no n8n, so every test but the workflow tests |
+| `vitest.workflows.config.ts` | `npm run test:workflows`: the workflow tests only, run on n8n |
 | `eslint.config.mts` | `npm run lint`: no relative import out of a folder, a workflow imports only its own folder and `src/common/`, a code file or a pin-data file imports nothing but types, a workflow file takes `code`, `credential` and `sdkWorkflow` from `#common/workflow`, only tests import Vitest |
 | `.env.example` | `N8N_URL=` and `N8N_API_KEY=`, with empty values |
 | `.gitignore` | `node_modules`, `.env` and `package-lock.json` |
-| `README.md` | How to get started, the skills and the files |
+| `README.md` | How to get started, the skills, the tests and the files |
 
 It also writes the Agent kit, for AI agents:
 
@@ -45,13 +47,14 @@ It also writes the Agent kit, for AI agents:
 | `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` | Point Claude Code, Gemini CLI and GitHub Copilot to `AGENTS.md` |
 | `src/workflows/AGENTS.md`, `src/common/AGENTS.md` | The rules of each folder |
 | `ARCHITECTURE.md`, `GLOSSARY.md` | The layout of the project, and the words of n8n and Boilerlift |
-| `docs/` | How to write the instruction files, the tests and an architecture decision |
-| `.agents/skills/boilerlift-ship/` | The entry skill: `/boilerlift-ship <what the workflow should do>` interviews the user, shows a mermaid diagram of the nodes and a short summary, and on the user's "Shared understanding" writes the files, checks them, deploys a draft on `prod` and gives the QA scenarios. It publishes only on a separate yes |
-| `.agents/skills/boilerlift-debug/` | `/boilerlift-debug [link]`, or the user saying a workflow failed: finds the managed workflows whose latest execution on `prod` ended in error (or reads the linked workflow or execution), diagnoses the failure, and once the user agrees with the change follows `boilerlift-ship` up to a draft on `prod` and its QA scenarios |
+| `docs/` | How to write and maintain the instruction files, the tests and an architecture decision, and which rules a check enforces |
+| `.agents/skills/boilerlift-ship/` | The entry skill: `/boilerlift-ship <what the workflow should do>` interviews the user, settles the n8n credentials on the way, and shows a mermaid diagram of the nodes and a short summary. Once the user gives the go-ahead, it writes the files in a temporary workspace next to the project folder, checks them, deploys a draft on `prod` and reports in plain words. The user then goes live, saves without going live, asks for a correction or cancels everything |
+| `.agents/skills/boilerlift-debug/` | `/boilerlift-debug [link]`, or the user saying a workflow failed: finds the managed workflows whose latest execution on `prod` ended in error (or reads the linked workflow or execution) and diagnoses the failure. Once the user agrees with the diagnosis and the change, it fixes the workflow in the same kind of workspace, and ends with the same final choice as `boilerlift-ship` |
+| `.agents/skills/boilerlift-upgrade/` | `/boilerlift-upgrade [version]`: brings the project to the latest version of Boilerlift, or to the one named. It shows what changes, asks only about the real choices, then upgrades in a workspace once the user gives the go-ahead. It never publishes (see the [upgrade guide](../upgrade.md)) |
 | `.agents/skills/boilerlift-interviewing/` | An interview on any topic, in rounds of multiple-choice questions, until shared understanding |
 | `.agents/skills/boilerlift-plan/` | The diagram and the summary of the workflow, shown in the chat only |
-| `.agents/skills/boilerlift-qa/` | The QA scenarios to run in n8n on the deployed draft |
-| `.claude/skills/` | The copy of these skills that Claude Code reads, written by `npm run skills:sync` (`.agents/scripts/sync-skills.ts`). Edit the skills in `.agents/skills/` only |
+| `.agents/scripts/` | What the skills run, with their tests: `workspace.ts` opens, saves and cancels the workspace, `upgrade.ts` compares the project with a newer template and applies what needs no decision, and `sync-skills.ts` writes the copies of the skills |
+| `.claude/skills/` | The copy of these skills that Claude Code reads, written by `npm run skills:sync`. Edit the skills in `.agents/skills/` only |
 | `.agents/hooks/` | The guard hook, `guard.ts`, with one adapter per coding agent and their tests. Where the agent's hooks can ask (Claude Code, GitHub Copilot), it asks the user before each Guarded command. It refuses to read a `.env` file (`.env.example` is fine) |
 | `.claude/settings.json`, `.codex/hooks.json`, `.gemini/settings.json`, `.github/hooks/guard.json` | Wire the hook for each agent |
 
