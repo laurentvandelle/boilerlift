@@ -193,11 +193,11 @@ Commit: `Sync the n8n credentials`
 Explain that `lead-intake` comes with two kinds of tests:
 
 - **The smoke test**: the one check that also runs by itself before each publish. It sends one lead with a budget of 10k, really asks Google's public DNS about its email domain, and checks that the lead goes to `sales`.
-- **The temporary workflow tests**: they cover the other cases. Here there are three, all on that same lead. Only the answer of the **Check email domain** node changes, because a made-up answer (a mock) replaces it: the domain is valid, the domain does not exist, or the lookup failed. With a mock, you can test a case you cannot cause on demand, such as a lookup that fails, or test a workflow without sending a real email.
+- **The temporary workflow tests**: they cover the other cases. Here there are five: a valid domain with a high budget, a valid domain with a low budget, a domain that does not exist, a lookup that fails, and an empty form. The **Check email domain** node never runs for real in them: a made-up answer (a mock) or a made-up failure replaces it. With a mock, you can test a case you cannot cause on demand, such as a lookup that fails, or test a workflow without sending a real email.
 
 Say that the ending pages are mocked in both kinds of tests, because they only exist once a person has sent the real form: they will see the real ones in step 10.
 
-Before you run anything, say that temporary workflows will appear on their n8n, one for the smoke test and three for the temporary workflow tests, that they run, then are removed, and that the draft of `lead-intake` does not change. Say in one sentence that their coding tool may ask for permission again for each command, and that this is normal. Then ask once, for both kinds of tests: "Shall I run the tests of `lead-intake` on your n8n?"
+Before you run anything, say that temporary workflows will appear on their n8n, one for the smoke test and five for the temporary workflow tests, that they run, then are removed, and that the draft of `lead-intake` does not change. Say in one sentence that their coding tool may ask for permission again for each command, and that this is normal. Then ask once, for both kinds of tests: "Shall I run the tests of `lead-intake` on your n8n?"
 
 **No:** run no test. Say that publishing `lead-intake` runs its smoke test first anyway, then go to step 10. Never publish with `--skip-smoke`.
 
@@ -213,7 +213,7 @@ Once it passes, run the temporary workflow tests:
 npm run test:workflows
 ```
 
-Tell the person what each test checked: a valid domain sends the lead to `sales`, a domain that does not exist sends it to `spam`, and a failed lookup does not lose the lead, which goes to `sales` on its budget with `emailCheck` at `unknown`. Then ask them to look at the workflow list in n8n: the temporary workflows are gone, and **Lead intake** is as they left it.
+Tell the person what each test checked: with a valid domain, a high budget sends the lead to `sales` and a low one to `nurture`; a domain that does not exist sends it to `spam`; a failed lookup does not lose the lead, which goes to `sales` on its budget with `emailCheck` at `unknown`; and an empty form goes to `nurture`. Then ask them to look at the workflow list in n8n: the temporary workflows are gone, and **Lead intake** is as they left it.
 
 ### When a test fails or cannot run
 
@@ -286,7 +286,7 @@ Show the names, and say each one becomes `src/workflows/<name>/<name>.workflow.t
 For each picked workflow:
 
 1. Read it with `npx lift api GET /workflows/<id> -t prod`. The file holds its current draft, not its published version. When `activeVersionId` is set and differs from `versionId`, tell the person by name that the file holds changes of the draft that are not published. When `activeVersionId` is `null`, tell them it was never published.
-2. Read `src/workflows/AGENTS.md`, then write the folder `src/workflows/<name>/` as it says: the workflow file `<name>.workflow.ts`, built with the n8n Workflow SDK, with its code, test, smoke and pin-data files. That file holds the rules of each one: do not work from memory. Write the smoke file, but do not run it.
+2. Read `src/workflows/AGENTS.md`, then write the folder `src/workflows/<name>/` as it says: the workflow file `<name>.workflow.ts`, built with the n8n Workflow SDK, with its code, code test, notes, smoke, workflow test and pin-data files. That file holds the rules of each one: do not work from memory. Write the smoke file and the workflow test file, but do not run them. The text of the sticky notes made by hand in n8n moves to the notes file.
 
    Carry over everything the draft holds: its `name`, each node with its name, type, version, parameters and other fields (`webhookId`, `disabled`, `onError`, `notes`…), each connection, and all its `settings`. Copy each `webhookId` with care: the check below does not compare it, and a new one can change the address of a form or a chat. Leave out the `id` and `position` of the nodes: the SDK sets them. When its pin data holds real data, write no pin-data file: the pins stay in n8n, and a deploy keeps them.
 3. Replace each credential with its key: the `credentials` entry `{ <type>: { id, name } }` of a node becomes `credential('<key>')`, with the key of that id in `credentials/prod.ts`. Leave an entry as it is when its id is not in the list, or when the node holds more than one credential.
@@ -304,14 +304,15 @@ npx lift clean -t prod --yes
 
 Run `npm run verify`, and fix a failure in the files until it passes. Then run `npx lift diff -t prod`: it compares each file with its draft in n8n, node by node, and writes nothing. It exits 15 when a workflow differs, which is expected here.
 
-Only two differences are accepted:
+Only three differences are accepted:
 
 - the `position` of nodes: the SDK lays the nodes out again;
-- the `parameters.jsCode` of the Code nodes whose JavaScript you moved to a function with `code()`. Read both versions, and make sure they do the same thing. `code()` also writes `parameters.mode`: when the draft has none, `"runOnceForAllItems"` shows as added, which is n8n's default and changes nothing.
+- the `parameters.jsCode` of the Code nodes whose JavaScript you moved to a function with `code()`. Read both versions, and make sure they do the same thing. `code()` also writes `parameters.mode`: when the draft has none, `"runOnceForAllItems"` shows as added, which is n8n's default and changes nothing;
+- the sticky notes: the ones of the notes file (`Note: overview`, `Note: section 1`…) show as added, and the ones made by hand, whose text you moved to the notes file, show as removed.
 
 The line about the published version is not a difference. Any other difference is a mistake in the file: compare it with the draft, fix the file, and run both commands again. A workflow that shows as missing has a wrong entry in `boilerlift.lock.json`. Never deploy to make a difference go away.
 
-Then explain what is left to the person, in plain words: their workflows do the same thing as before, and nothing has changed in n8n. The next deploy of a workflow will move its nodes on the canvas, write the code of its Code nodes in a new form, and add the tag `boilerlift:prod`, for display only.
+Then explain what is left to the person, in plain words: their workflows do the same thing as before, and nothing has changed in n8n. The next deploy of a workflow will move its nodes on the canvas, write the code of its Code nodes in a new form, replace its sticky notes with the ones of its notes file, and add the tag `boilerlift:prod`, for display only.
 
 Commit, once the files are written, `lead-intake` is removed and this check passes: `Bring my n8n workflows into the project`
 
